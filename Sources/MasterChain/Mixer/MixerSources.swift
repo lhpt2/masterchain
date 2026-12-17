@@ -156,6 +156,17 @@ struct MultichannelSourceStrip: View {
                 ForEach([2, 4, 6, 8, 10, 12, 16], id: \.self) { Text("\($0)").tag($0) }
             }
             Divider()
+            Toggle("Link all faders", isOn: Binding(get: { source.linksStripFaders }, set: { on in
+                model.updateSource(source.id, in: mix.id) { source in
+                    source.linksStripFaders = on
+                    // Linked: all at the first one's level.
+                    if on { source.setStripGainDB(0, source.stripGainDB(0)) }
+                }
+            }))
+            Toggle("Link all mutes", isOn: Binding(get: { source.linksStripMutes }, set: { on in
+                model.updateSource(source.id, in: mix.id) { $0.linksStripMutes = on }
+            }))
+            Divider()
             Button("Remove from the mix", role: .destructive) { model.removeSource(source.id, from: mix.id) }
         }
     }
@@ -186,9 +197,7 @@ private struct ChannelColumn: View {
             FaderHeightHandleIfLists()
             // Like every other strip's: red while muted.
             MuteButton(muted: muted) {
-                model.updateSource(source.id, in: mix.id) { source in
-                    if muted { source.mutedStrips.removeAll { $0 == strip } } else { source.mutedStrips.append(strip) }
-                }
+                model.updateSource(source.id, in: mix.id) { $0.toggleStripMute(strip) }
             }
             FaderArea {
                 Group {

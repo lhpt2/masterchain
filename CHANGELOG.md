@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Mixer: a multichannel source's context menu links all its faders (moving one sets all to its level) and all its mutes.
 - Mixer: the mute buttons of a multichannel source's columns turn red while muted, like all other mute buttons.
 - Mixer: a multichannel source's strip is as wide as its channel columns need (84 pt each), they share it evenly and no longer overlap; its width can still be dragged.
 - Own streams: a restart of the audio (settings, capture source, tap changes) keeps the interfaces' streams playing – they fade out briefly and in again instead of stopping and starting; only another combination or engine rate makes them anew.

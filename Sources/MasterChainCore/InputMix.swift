@@ -290,6 +290,9 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
     /// Per strip (channel): its level in dB after the source's (missing: 0), and the muted ones.
     public var stripGains: [Double] = []
     public var mutedStrips: [Int] = []
+    /// Its strips' faders as one group (moving one sets all to its level), and their mutes.
+    public var linksStripFaders = false
+    public var linksStripMutes = false
 
     /// A strip's level in dB.
     public func stripGainDB(_ strip: Int) -> Double {
@@ -297,11 +300,27 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
     }
 
     /// Sets a strip's level in dB.
+    /// Linked faders: all strips (as many as there are).
     public mutating func setStripGainDB(_ strip: Int, _ db: Double) {
-        while stripGains.count <= strip {
+        let count = linksStripFaders ? max(strip + 1, strips, stripGains.count) : strip + 1
+        while stripGains.count < count {
             stripGains.append(0)
         }
-        stripGains[strip] = db
+        if linksStripFaders {
+            stripGains = Array(repeating: db, count: count)
+        } else {
+            stripGains[strip] = db
+        }
+    }
+
+    /// Mutes a strip or turns it on again – linked mutes: all strips with it.
+    public mutating func toggleStripMute(_ strip: Int) {
+        let mute = !mutedStrips.contains(strip)
+        let affected = linksStripMutes ? Array(0 ..< max(strip + 1, strips)) : [strip]
+        mutedStrips.removeAll { affected.contains($0) }
+        if mute {
+            mutedStrips += affected
+        }
     }
 
     /// A strip's linear gain (its level and mute; the source's own comes on top).
@@ -375,7 +394,7 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
 
     /// Fields added later are optional when decoding.
     private enum CodingKeys: String, CodingKey {
-        case id, kind, gainDB, pan, muted, solo, chain, linkedGain, channels, chosenChannels, stripGains, mutedStrips, playedChannels, stripTargets
+        case id, kind, gainDB, pan, muted, solo, chain, linkedGain, channels, chosenChannels, stripGains, mutedStrips, playedChannels, stripTargets, linksStripFaders, linksStripMutes
     }
 
     public init(from decoder: Decoder) throws {
@@ -394,6 +413,8 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
         mutedStrips = try c.decodeIfPresent([Int].self, forKey: .mutedStrips) ?? []
         playedChannels = try c.decodeIfPresent(Int.self, forKey: .playedChannels) ?? 0
         stripTargets = try c.decodeIfPresent([Int].self, forKey: .stripTargets) ?? []
+        linksStripFaders = try c.decodeIfPresent(Bool.self, forKey: .linksStripFaders) ?? false
+        linksStripMutes = try c.decodeIfPresent(Bool.self, forKey: .linksStripMutes) ?? false
     }
 
     /// Its gains in a mix where some sources are soloed (`soloInMix`): silent unless it is one.

@@ -77,6 +77,7 @@ struct MixStrip: View {
         strip
             // Touched: the effects tab shows its chain.
             .simultaneousGesture(TapGesture().onEnded { model.touchMix(mix.id) })
+            .modifier(SelectableStrip(ref: .mix(mix.id)))
     }
 
     private var strip: some View {
@@ -141,6 +142,7 @@ struct MixStrip: View {
         .modifier(StripBackground(highlighted: true, tint: model.mixChain(of: mix.id).flatMap { model.pairColor($0) },
                                   key: "mix-\(mix.id.uuidString)"))
         .contextMenu {
+            SelectionMenu(ref: .mix(mix.id))
             Button("Rename…") { renameMix() }
             Button(model.isCollapsed(mix: mix.id) ? "Show its sources" : "Hide its sources") {
                 model.setCollapsed(!model.isCollapsed(mix: mix.id), mix: mix.id)

@@ -473,7 +473,18 @@ final class StereoRouter {
             }
         }
         try createTap(deviceUID: capturedUID)
-        output = Self.ownStreamsCombination(outputDeviceUID).map { StreamsOutput(combination: $0) { [weak self] in self?.onStreamsChanged?() } } ?? AggregateOutput()
+        // Own streams kept from the stop before (a restart): they play on, faded out until the
+        // new aggregate pushes again – if the combination is still the same.
+        let kept = keptStreams
+        keptStreams = nil
+        let combination = Self.ownStreamsCombination(outputDeviceUID)
+        if let kept, kept.combination != combination {
+            kept.stop()
+        }
+        output = combination.map { combination in
+            kept.flatMap { $0.combination == combination ? $0 : nil }
+                ?? StreamsOutput(combination: combination) { [weak self] in self?.onStreamsChanged?() }
+        } ?? AggregateOutput()
         try createAggregate(outputDeviceUID: outputDeviceUID, onlyTaps: output.ownStreams)
         if output.ownStreams {
             // The interfaces' inputs come through their streams (`AudioOutput.pull`).
@@ -490,6 +501,9 @@ final class StereoRouter {
         return BuiltDevices(sampleRate: rate, bufferFrames: frames,
                             channels: min(CA.channelCount(aggregateID, scope: kAudioObjectPropertyScopeOutput), Self.maxChannels))
     }
+
+    /// Setup queue only: the own streams a restart's stop left playing (see `stop(keepingStreams:)`).
+    private var keptStreams: StreamsOutput?
 
     /// Setup queue only: when it last destroyed an aggregate device.
     private var destroyedOnQueue: Date?
@@ -563,7 +577,7 @@ final class StereoRouter {
             startAfterSetup = (outputDeviceUID, captureUID, captureAll, before, done)
             return
         }
-        stop()
+        stop(keepingStreams: true)
         isSettingUp = true
         setupGeneration += 1
         let generation = setupGeneration
@@ -692,7 +706,7 @@ final class StereoRouter {
     /// and says how long to wait before `start` (at most half a second) – the caller waits
     /// without blocking the main thread.
     func settleTime() -> TimeInterval {
-        stop()
+        stop(keepingStreams: true)
         guard let lastStop else { return 0 }
         return max(0, 0.5 - Date().timeIntervalSince(lastStop))
     }
@@ -703,7 +717,10 @@ final class StereoRouter {
     /// the main thread must not wait for it. The audio thread leaves the engine alone at once;
     /// a start right after comes behind the teardown (the queue is serial).
     /// `waiting`: until it is done (quitting).
-    func stop(waiting: Bool = false) {
+    /// `keepingStreams`: a start follows – the interfaces' own streams keep playing (their
+    /// bridges fade out while nothing comes, and in again once the new setup pushes), so the
+    /// outputs don't stop and start again. A start with another combination stops them.
+    func stop(waiting: Bool = false, keepingStreams: Bool = false) {
         // Being set up: that setup takes down what it made, once it is back (see `setupOvertaken`).
         if isSettingUp {
             setupGeneration += 1
@@ -753,7 +770,14 @@ final class StereoRouter {
                 AudioHardwareDestroyAggregateDevice(aggregate)
                 self?.destroyedOnQueue = Date()
             }
-            output.stop()
+            if keepingStreams, let streams = output as? StreamsOutput {
+                self?.keptStreams?.stop()
+                self?.keptStreams = streams
+            } else {
+                output.stop()
+                self?.keptStreams?.stop()
+                self?.keptStreams = nil
+            }
             // The I/O has stopped: nothing uses the shared engine any more.
             if let engine {
                 mc_engine_free(engine)

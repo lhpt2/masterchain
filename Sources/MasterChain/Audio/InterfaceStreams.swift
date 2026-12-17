@@ -484,6 +484,10 @@ final class StreamsOutput: AudioOutput, @unchecked Sendable {
     var streams: [InterfaceStream] { table.streams }
 
     func prepare(engineRate: Double, engineFrames: Int) {
+        // Kept from before a restart: at another engine rate their bridges don't fit any more.
+        if let old = setup, old.rate != engineRate {
+            stop()
+        }
         setup = (engineRate, engineFrames, InterfaceStream.target(for: combination, engineRate: engineRate, engineFrames: engineFrames))
     }
 

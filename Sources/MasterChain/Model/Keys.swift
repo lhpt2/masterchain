@@ -48,6 +48,10 @@ enum Keys {
     static let devicesByPort = "devicesByUSBPort"
     /// Delay compensation per interface output too, not only per interface (Settings → Audio).
     static let delayPerOutput = "delayPerOutput"
+    /// "MasterChain System" is the system output while MasterChain runs (Settings → Audio).
+    static let systemOutputOnMasterChain = "systemOutputOnMasterChain"
+    /// The system output before (given back when MasterChain quits or the setting is off).
+    static let systemOutputBefore = "systemOutputBefore"
     /// The interface to play on while the chosen one is gone (empty: none) – Settings → Audio.
     static let fallbackDevice = "fallbackDeviceUID"
     /// Playing on the fallback: the interface it stands in for (switched back once it's there).

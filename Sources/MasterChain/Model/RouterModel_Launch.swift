@@ -99,6 +99,8 @@ extension RouterModel {
                 self?.captureJSFXStates()
                 // What plays to the MasterChain audioState.devices goes on where the stereo mix took it from.
                 if let self {
+                    // The system output back to the one before "MasterChain System".
+                    self.restoreSystemOutput()
                     let captured = self.capturesAllDevices ? CA.defaultOutputDeviceUID() : (self.captureDevice?.uid ?? CA.defaultOutputDeviceUID())
                     if let captured {
                         MasterChainDevices.handOver(to: captured)

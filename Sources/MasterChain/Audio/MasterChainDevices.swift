@@ -30,6 +30,12 @@ enum MasterChainDevices {
     /// At most this many devices (the standard ones and the added ones).
     static let maxCount = 16
 
+    /// The system output while MasterChain runs (Settings → Audio). It never goes away like an
+    /// interface, its channels never change – the tap never has to follow anything. Always made with the others, not removable, not a source of its own (the
+    /// stereo mix is what plays to it).
+    static let systemUID = uidPrefix + "system"
+    static let systemName = "MasterChain System"
+
     static func uid(_ number: Int) -> String {
         uidPrefix + "tab\(number)"
     }
@@ -179,7 +185,7 @@ enum MasterChainDevices {
 
     private static func readUsable() -> [(uid: String, name: String)] {
         existing().filter { device in
-            CA.deviceID(forUID: device.uid).map { CA.channelCount($0, scope: kAudioObjectPropertyScopeOutput) > 0 } ?? false
+            device.uid != systemUID && CA.deviceID(forUID: device.uid).map { CA.channelCount($0, scope: kAudioObjectPropertyScopeOutput) > 0 } ?? false
         }
     }
 
@@ -213,10 +219,10 @@ enum MasterChainDevices {
             setSubDevice(interfaceUID, on: id)
         }
         let there = Set(existing().map(\.uid))
-        for number in numbers where !there.contains(uid(number)) {
+        for (uid, name) in numbers.map({ (uid($0), name($0)) }) + [(systemUID, systemName)] where !there.contains(uid) {
             let description: [String: Any] = [
-                kAudioAggregateDeviceNameKey: name(number),
-                kAudioAggregateDeviceUIDKey: uid(number),
+                kAudioAggregateDeviceNameKey: name,
+                kAudioAggregateDeviceUIDKey: uid,
                 kAudioAggregateDeviceMainSubDeviceKey: interfaceUID,
                 // Visible to other applications (they play to it).
                 kAudioAggregateDeviceIsPrivateKey: false,
@@ -225,9 +231,9 @@ enum MasterChainDevices {
             ]
             var id = AudioObjectID(kAudioObjectUnknown)
             let status = AudioHardwareCreateAggregateDevice(description as CFDictionary, &id)
-            Log.audio.note("creating %@ on %@: %d (device %u)", name(number), interfaceUID, status, id)
+            Log.audio.note("creating %@ on %@: %d (device %u)", name, interfaceUID, status, id)
             if status != noErr {
-                return String(localized: "\(name(number)) could not be created (\(describeOSStatus(status))).")
+                return String(localized: "\(name) could not be created (\(describeOSStatus(status))).")
             }
             // Some systems leave a new aggregate without its sub-device (no channels): set it
             // once more on the device itself.

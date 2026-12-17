@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- New device “MasterChain System” (always made, not removable, not a source of its own). With “System output on MasterChain System while running” (default on, Settings → Audio, the reason explained there) it becomes the system output while MasterChain runs: unplugging an interface no longer changes the system output, so audio isn't set up anew for it. The one before comes back on quit or when it is turned off.
+- Audio output behind one interface (`AudioOutput`, `AggregateOutput`): the same as on the branch with own streams, for compatibility.
 - Overview: the “Windows” menu is a small toolbar with a symbol per window (the name as a tooltip).
 - Overview: the plugins are a panel like the mixer and matrix too, and there is the place “top”: each of the three at the top, left, right, bottom or off; several in one place stand side by side with handles between them. Default: plugins at the top, mixer at the bottom. The built-in views show the plugins at the top when they can't be seen anywhere.
 - Overview: when the mixer and matrix are in the same place, a handle between them divides the place (double-click: half and half); the division is remembered per place.

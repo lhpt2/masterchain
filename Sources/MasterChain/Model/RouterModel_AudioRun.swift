@@ -55,6 +55,8 @@ extension RouterModel {
         pendingStart = nil
         guard let device = selectedDevice else { return }
         audioState.combinationPresentAtStart = InterfaceCombination.current?.presentUIDs ?? []
+        // Before the taps are made: they tap the system output.
+        moveSystemOutputToMasterChain()
         audioState.phase = audioState.phase.settingUp
         let uid = device.uid
         // Set up off the main thread (Core Audio can take its time): the menu bar stays

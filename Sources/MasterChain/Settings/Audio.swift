@@ -42,9 +42,21 @@ private struct MasterChainDevicesSection: View {
     @Environment(RouterModel.self) private var model
     @AppStorage(Keys.masterChainDevicesByDefault) private var byDefault = true
     @AppStorage(Keys.masterChainDeviceCount) private var count = MasterChainDevices.defaultCount
+    @AppStorage(Keys.systemOutputOnMasterChain) private var systemOnMasterChain = true
 
     var body: some View {
         Section("MasterChain devices") {
+            Toggle("System output on “MasterChain System” while running", isOn: $systemOnMasterChain)
+                .onChange(of: systemOnMasterChain) {
+                    if model.audioState.isRunning {
+                        model.start()
+                    } else if !systemOnMasterChain {
+                        model.restoreSystemOutput()
+                    }
+                }
+            Text("Why: MasterChain takes what applications play from the system output. Is that an interface and you unplug it, macOS switches the system output to another device – MasterChain has to follow it and sets its capture up anew (a dropout). “MasterChain System” is never unplugged and keeps its channels, so nothing has to change. The one before comes back when MasterChain quits or this is off. The device is always there and can't be removed.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
             Toggle("Make the MasterChain devices by default (at launch)", isOn: $byDefault)
                 .onChange(of: byDefault) { model.masterChainDevicesSettingChanged() }
             Stepper(value: $count, in: 1 ... MasterChainDevices.maxCount) {

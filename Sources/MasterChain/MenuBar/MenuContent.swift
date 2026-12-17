@@ -334,8 +334,9 @@ struct ContentView: View {
                     }
                     .buttonStyle(.plain)
                     .help("Overview: columns of plugins with their graphics, the mixer below")
+                    #endif
 
-                    // EFFECTS
+                    // EFFECTS (Minimal: only the built-in EQ can be added)
                     Button {
                         model.showEffectsEditor()
                     } label: {
@@ -347,6 +348,7 @@ struct ContentView: View {
                     .buttonStyle(.plain)
                     .help("Effects window")
 
+                    #if !MINIMAL
                     // MIXER
                     Button {
                         model.showMixer()

@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- The “system output is an aggregate device” warning offers “MasterChain System” as the system output when that setting is on.
 - No “system output is an aggregate device” warning for “MasterChain System” (or another MasterChain device): their tap delivers.
 - New device “MasterChain System” (always made, not removable, not a source of its own). With “System output on MasterChain System while running” (default on, Settings → Audio, the reason explained there) it becomes the system output while MasterChain runs: unplugging an interface no longer changes the system output, so audio isn't set up anew for it. The one before comes back on quit or when it is turned off.
 - Audio output behind one interface (`AudioOutput`, `AggregateOutput`): the same as on the branch with own streams, for compatibility.

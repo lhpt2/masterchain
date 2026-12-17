@@ -10,7 +10,8 @@ BUNDLE_ID = de.masterchain.app
 
 # --- edition -------------------------------------------------------------------------------
 # What is built (see Sources/MasterChain/Features.swift): full (JSFX with graphics, Audio Units),
-# graphics (JSFX with graphics) or basic (JSFX without graphics). One branch for all of them.
+# graphics (JSFX with graphics), basic (JSFX without graphics) or minimal (only the menu bar:
+# everything that plays onto the outputs, the built-in EQ). One branch for all of them.
 EDITION ?= full
 
 # --- paths ---------------------------------------------------------------------------------

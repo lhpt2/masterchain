@@ -6,11 +6,15 @@ import PackageDescription
 /// - `full`: JSFX with graphics and Audio Units.
 /// - `graphics`: JSFX with graphics, no Audio Units (their files aren't built).
 /// - `basic`: JSFX without their graphics, no Audio Units.
+/// - `minimal`: only the menu bar – everything that plays (one fixed stereo sum) onto the
+///   outputs, the built-in EQ as the only effect; no mixes, no other windows (`MINIMAL`).
 let edition = ProcessInfo.processInfo.environment["MASTERCHAIN_EDITION"] ?? "full"
 let auFiles = ["Plugins/AUNode.swift", "Plugins/AUViews.swift", "Plugins/AUWindow.swift"]
 let (editionExcludes, editionDefines): ([String], [SwiftSetting]) = switch edition {
 case "basic": (auFiles + ["Plugins/JSFXGraphicsView.swift"], [.define("JSFX")])
 case "graphics": (auFiles, [.define("JSFX"), .define("JSFX_GRAPHICS")])
+// (The JSFX code is built – not all of it is marked – but nothing offers or loads JSFX.)
+case "minimal": (auFiles + ["Plugins/JSFXGraphicsView.swift"], [.define("JSFX"), .define("MINIMAL")])
 default: ([], [.define("JSFX"), .define("JSFX_GRAPHICS"), .define("AUDIO_UNITS"), .define("CLAP")])
 }
 

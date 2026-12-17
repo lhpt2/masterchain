@@ -99,13 +99,15 @@ struct RoutingView: View {
             HStack {
                 Text("Outputs").font(.subheadline).foregroundStyle(.secondary)
                 Spacer()
-                Button {
-                    model.showRoutingMatrix()
-                } label: {
-                    Label("Matrix", systemImage: "square.grid.3x3")
-                }
-                .buttonStyle(.borderless)
-                .help("The routing as a matrix: sources down, output channels across (swap left and right there too)")
+                #if !MINIMAL
+                    Button {
+                        model.showRoutingMatrix()
+                    } label: {
+                        Label("Matrix", systemImage: "square.grid.3x3")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("The routing as a matrix: sources down, output channels across (swap left and right there too)")
+                #endif
                 // The same switch as in the routing matrix.
                 StereoLinkButton(unlinked: $singleChannels)
                     .controlSize(.small)

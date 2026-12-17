@@ -92,9 +92,11 @@ extension RouterModel {
         jsfxStateTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.captureJSFXStates() }
         }
-        reopenObserver = NotificationCenter.default.addObserver(forName: AppDelegate.reopened, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.showOverview() }
-        }
+        #if !MINIMAL
+            reopenObserver = NotificationCenter.default.addObserver(forName: AppDelegate.reopened, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.showOverview() }
+            }
+        #endif
         terminationObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main,
         ) { [weak self] _ in

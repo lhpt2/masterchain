@@ -60,7 +60,13 @@ extension RouterModel {
 
     /// (A method: assigned in `init` itself, `didSet` wouldn't run.)
     func loadMixes() {
-        let setup = InputMixStorage.decode(defaults.data(forKey: Keys.inputMixes))
+        #if MINIMAL
+            // Its own: the other editions' mixes stay as they are (the same settings).
+            let saved = defaults.data(forKey: Keys.minimalMix) ?? defaults.data(forKey: Keys.inputMixes)
+            let setup = InputMixStorage.decode(saved)
+        #else
+            let setup = InputMixStorage.decode(defaults.data(forKey: Keys.inputMixes))
+        #endif
         sourceChains = setup.chains
         loadSourceInputGains()
         // Names saved with spaces at their ends (before they were trimmed) without them.
@@ -76,8 +82,25 @@ extension RouterModel {
     func writeMixes() {
         let setup = InputMixSetup(mixes: inputMixes, chains: sourceChains)
         if let data = InputMixStorage.encode(setup) {
-            defaults.set(data, forKey: Keys.inputMixes)
+            #if MINIMAL
+                defaults.set(data, forKey: Keys.minimalMix)
+            #else
+                defaults.set(data, forKey: Keys.inputMixes)
+            #endif
         }
+    }
+
+    /// The minimal edition's mixes: one, everything that plays as it is (the stereo sum) – the
+    /// one of `mixes` that plays everything else keeps its place on the outputs.
+    static func minimalMixes(_ mixes: [InputMix]) -> [InputMix] {
+        var mix = mixes.first { $0.sources.contains { $0.kind == .others } } ?? mixes.first ?? InputMix(name: "")
+        mix.sources = [MixSource(kind: .others)]
+        mix.intoMixes = []
+        mix.intoRoutes = [:]
+        if mix.outputPairs.isEmpty {
+            mix.setRoutes(InputMix.RouteBit.straight, onPair: 0)
+        }
+        return [mix]
     }
 
     func writeEffects() {

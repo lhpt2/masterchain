@@ -120,7 +120,11 @@ extension RouterModel {
         get { mixerState.inputMixes }
         set {
             let old = mixerState.inputMixes
-            mixerState.inputMixes = newValue
+            #if MINIMAL
+                mixerState.inputMixes = Self.minimalMixes(newValue)
+            #else
+                mixerState.inputMixes = newValue
+            #endif
             inheritStereoChains(from: old)
             mixesChanged()
         }

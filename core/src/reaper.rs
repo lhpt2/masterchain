@@ -848,6 +848,7 @@ fn source_of(track: &Chunk) -> Option<MixSource> {
         solo,
         chain: ext_value(track, "chain"),
         linked_gain: ext_value(track, "linked").is_some_and(|v| v == "1"),
+        extra: Default::default(),
     })
 }
 
@@ -873,7 +874,7 @@ pub fn tracks_to_mixer(text: &str, name: &str) -> ImportedMixer {
         .collect();
 
     let mut result = ImportedMixer::default();
-    let mut loose = InputMix { id: Uuid::new_v4(), name: name.into(), sources: vec![], volume_db: 0.0, muted: false, solo: false, pan: 0.0, output_pairs: vec![0], pair_routes: BTreeMap::new(), into_mixes: vec![], into_routes: BTreeMap::new() };
+    let mut loose = InputMix { id: Uuid::new_v4(), name: name.into(), sources: vec![], volume_db: 0.0, muted: false, solo: false, pan: 0.0, output_pairs: vec![0], pair_routes: BTreeMap::new(), into_mixes: vec![], into_routes: BTreeMap::new(), extra: Default::default() };
     let mut depth = 0i32;
     let mut current: Option<InputMix> = None;
     let mut used_keys: std::collections::BTreeSet<String> = Default::default();
@@ -910,7 +911,7 @@ pub fn tracks_to_mixer(text: &str, name: &str) -> ImportedMixer {
                 output_pairs.push(0);
             }
             let pair_routes = ext_value(t, "routes").map(|s| parse_routes(&s)).unwrap_or_default();
-            let mix = InputMix { id, name: if track_name.is_empty() { "Mix".into() } else { track_name.clone() }, sources: vec![], volume_db, muted, solo, pan, output_pairs, pair_routes, into_mixes: vec![], into_routes: BTreeMap::new() };
+            let mix = InputMix { id, name: if track_name.is_empty() { "Mix".into() } else { track_name.clone() }, sources: vec![], volume_db, muted, solo, pan, output_pairs, pair_routes, into_mixes: vec![], into_routes: BTreeMap::new(), extra: Default::default() };
             let key = mix.chain_key();
             let mut skipped = result.skipped_effects;
             let chain = chain_of(t, &key, &mix.name, &mut skipped);
@@ -1201,13 +1202,13 @@ mod tests {
     }
 
     fn mixer() -> Mixer {
-        let music = MixSource { id: Uuid::new_v4(), kind: SourceKind::App { bundle_id: "com.apple.Music".into(), name: "Music".into() }, gain_db: -3.0, pan: -0.25, muted: false, solo: false, chain: None, linked_gain: true };
-        let mic = MixSource { id: Uuid::new_v4(), kind: SourceKind::Input { channel: 0 }, gain_db: 2.0, pan: 0.0, muted: true, solo: false, chain: None, linked_gain: false };
-        let guitar = MixSource { id: Uuid::new_v4(), kind: SourceKind::InputPair { first_channel: 2 }, gain_db: 0.0, pan: 0.0, muted: false, solo: true, chain: None, linked_gain: false };
-        let mix = InputMix { id: Uuid::new_v4(), name: "Stream".into(), sources: vec![music, mic.clone(), guitar], volume_db: -6.0, muted: false, solo: false, pan: 0.1, output_pairs: vec![0, 2], pair_routes: [("2".into(), 6)].into(), into_mixes: vec![], into_routes: BTreeMap::new() };
+        let music = MixSource { id: Uuid::new_v4(), kind: SourceKind::App { bundle_id: "com.apple.Music".into(), name: "Music".into() }, gain_db: -3.0, pan: -0.25, muted: false, solo: false, chain: None, linked_gain: true, extra: Default::default() };
+        let mic = MixSource { id: Uuid::new_v4(), kind: SourceKind::Input { channel: 0 }, gain_db: 2.0, pan: 0.0, muted: true, solo: false, chain: None, linked_gain: false, extra: Default::default() };
+        let guitar = MixSource { id: Uuid::new_v4(), kind: SourceKind::InputPair { first_channel: 2 }, gain_db: 0.0, pan: 0.0, muted: false, solo: true, chain: None, linked_gain: false, extra: Default::default() };
+        let mix = InputMix { id: Uuid::new_v4(), name: "Stream".into(), sources: vec![music, mic.clone(), guitar], volume_db: -6.0, muted: false, solo: false, pan: 0.1, output_pairs: vec![0, 2], pair_routes: [("2".into(), 6)].into(), into_mixes: vec![], into_routes: BTreeMap::new(), extra: Default::default() };
         let mut mic2 = mic.clone();
         mic2.chain = Some("input:0#B".into());
-        let rec = InputMix { id: Uuid::new_v4(), name: "Recording".into(), sources: vec![mic2], volume_db: 0.0, muted: false, solo: false, pan: 0.0, output_pairs: vec![1], pair_routes: BTreeMap::new(), into_mixes: vec![], into_routes: BTreeMap::new() };
+        let rec = InputMix { id: Uuid::new_v4(), name: "Recording".into(), sources: vec![mic2], volume_db: 0.0, muted: false, solo: false, pan: 0.0, output_pairs: vec![1], pair_routes: BTreeMap::new(), into_mixes: vec![], into_routes: BTreeMap::new(), extra: Default::default() };
         let c = chain();
         Mixer {
             chains: vec![

@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Mixer: moving a source to another mix, reordering mixes or a linked fader no longer drops what the app keeps of mixes and sources beyond the core's fields (the core hands unknown fields back as they came).
 - Mixer: a plain click on a strip leaves only it marked (the others' marks go).
 - Mixer: a click on an empty spot of a strip marks it too (before only on its controls).
 - Build fix: an output strip's ID can be had off the main actor (strip marking).

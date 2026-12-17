@@ -119,7 +119,11 @@ extension RouterModel {
     var inputMixes: [InputMix] {
         get { mixerState.inputMixes }
         set {
-            mixerState.inputMixes = newValue
+            #if MINIMAL
+                mixerState.inputMixes = Self.minimalMixes(newValue)
+            #else
+                mixerState.inputMixes = newValue
+            #endif
             mixesChanged()
         }
     }

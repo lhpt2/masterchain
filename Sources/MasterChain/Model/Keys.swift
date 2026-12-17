@@ -41,6 +41,8 @@ enum Keys {
     static let colorCodePairs = "colorCodePairs"
     static let currentStates = "currentStatesByDevice"
     static let newAppMixIDs = "newAppMixIDs"
+    /// The minimal edition's one mix (apart from the other editions' mixes).
+    static let minimalMix = "minimalMix"
     static let dockedMixID = "dockedMixID"
     static let device = "outputDeviceUID"
     /// Identical interfaces (the same model) on different USB ports told apart (default: no – an

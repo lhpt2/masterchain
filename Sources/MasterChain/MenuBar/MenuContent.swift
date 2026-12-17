@@ -301,8 +301,10 @@ struct ContentView: View {
                         .font(.callout)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
-                    Button("Show") { model.showMixer() }
-                        .controlSize(.small)
+                    #if !MINIMAL
+                        Button("Show") { model.showMixer() }
+                            .controlSize(.small)
+                    #endif
                     Button("Reset") { model.viewState.clips.removeAll() }
                         .controlSize(.small)
                 }
@@ -320,6 +322,7 @@ struct ContentView: View {
                 Spacer(minLength: 0)
 
                 HStack(spacing: 6) {
+                    #if !MINIMAL
                     // OVERVIEW
                     Button {
                         model.showOverview()
@@ -355,6 +358,7 @@ struct ContentView: View {
                     }
                     .buttonStyle(.plain)
                     .help("Input mixer: mixes of applications and inputs, each with its own effect chain")
+                    #endif
 
                     #if !MINIMAL
                         // RACKS - opens custom popover
@@ -373,17 +377,19 @@ struct ContentView: View {
                         .help("Rack: the plugins of one chain in a window of their own – also usable as a desktop widget")
                     #endif
 
-                    // GRAPH
-                    Button {
-                        model.showGraph()
-                    } label: {
-                        glassToolbarItem(
-                            icon: "point.3.connected.trianglepath.dotted",
-                            title: "Graph",
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .help("Audio graph: sources → mixes → outputs; drag to reroute")
+                    #if !MINIMAL
+                        // GRAPH
+                        Button {
+                            model.showGraph()
+                        } label: {
+                            glassToolbarItem(
+                                icon: "point.3.connected.trianglepath.dotted",
+                                title: "Graph",
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .help("Audio graph: sources → mixes → outputs; drag to reroute")
+                    #endif
 
                     // SETTINGS - opens custom popover
                     Button {
@@ -437,7 +443,9 @@ struct ContentView: View {
 
             if let device = model.selectedDevice {
                 RoutingView(device: device)
-                MenuMixesView()
+                #if !MINIMAL
+                    MenuMixesView()
+                #endif
                 VolumeKeysView()
                 Divider()
                 EffectsSummaryView()

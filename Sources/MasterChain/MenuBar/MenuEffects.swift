@@ -191,7 +191,12 @@ struct EffectsSummaryView: View {
             ChainBypassToggle(pair: pair)
             PairColorDot(pair: pair)
             Button {
-                model.showEffectsEditor(pair: pair)
+                #if MINIMAL
+                    // No effects window: its EQ.
+                    model.showEQ(of: pair)
+                #else
+                    model.showEffectsEditor(pair: pair)
+                #endif
             } label: {
                 HStack {
                     Text(model.entityLabel(pair))
@@ -264,9 +269,11 @@ struct EffectOpenButtons: View {
                 .buttonStyle(.borderless)
                 .disabled(!model.canOpenWindow(slot.id))
                 .help("Open the effect's own window")
-            Button { model.showEffectsEditor(pair: pair, slot: slot.id) } label: { Image(systemName: "slider.horizontal.3") }
-                .buttonStyle(.borderless)
-                .help("Show this effect in the effects window")
+            #if !MINIMAL
+                Button { model.showEffectsEditor(pair: pair, slot: slot.id) } label: { Image(systemName: "slider.horizontal.3") }
+                    .buttonStyle(.borderless)
+                    .help("Show this effect in the effects window")
+            #endif
         }
     }
 }

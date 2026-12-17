@@ -96,9 +96,14 @@ extension RouterModel {
     /// The mixes applications that start playing (without a rule) arrive in, in the mixer's
     /// order – one at least (the stored choice, else the first mix).
     var newAppMixes: [UUID] {
-        let chosen = Set(mixerState.newAppMixIDs)
-        let valid = inputMixes.map(\.id).filter { chosen.contains($0) }
-        return valid.isEmpty ? inputMixes.first.map { [$0.id] } ?? [] : valid
+        #if MINIMAL
+            // None: everything plays in the one sum.
+            return []
+        #else
+            let chosen = Set(mixerState.newAppMixIDs)
+            let valid = inputMixes.map(\.id).filter { chosen.contains($0) }
+            return valid.isEmpty ? inputMixes.first.map { [$0.id] } ?? [] : valid
+        #endif
     }
 
     /// A saved chain (its file name) applications without a rule get in their mixes (Rules →

@@ -72,7 +72,7 @@ extension RouterModel {
     }
 
     /// A stable strip ID for an output pair's plugin views.
-    static func outputStripID(_ pair: Int) -> UUID {
+    nonisolated static func outputStripID(_ pair: Int) -> UUID {
         UUID(uuidString: String(format: "0000FFFF-0000-0000-0000-%012d", pair)) ?? UUID()
     }
 

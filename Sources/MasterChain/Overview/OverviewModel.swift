@@ -61,6 +61,10 @@ struct SavedOverviewView: Codable, Equatable, Identifiable {
     var columns: [OverviewColumn]
     var showsMixer: Bool
     var mixerHeight: Double
+    /// The routing matrix's side ("", "left", "right") and width; nil (older views, the
+    /// built-in ones): as it is.
+    var matrixSide: String? = nil
+    var matrixWidth: Double? = nil
 }
 
 /// A built-in overview view.
@@ -105,7 +109,9 @@ extension RouterModel {
         let view = SavedOverviewView(id: views.first { $0.name == name }?.id ?? UUID(), name: name,
                                      columns: overviewColumns,
                                      showsMixer: defaults.object(forKey: Keys.overviewShowsMixer) as? Bool ?? true,
-                                     mixerHeight: defaults.object(forKey: Keys.overviewMixerHeight) as? Double ?? 380)
+                                     mixerHeight: defaults.object(forKey: Keys.overviewMixerHeight) as? Double ?? 380,
+                                     matrixSide: defaults.string(forKey: Keys.overviewMatrixSide) ?? "",
+                                     matrixWidth: defaults.object(forKey: Keys.overviewMatrixWidth) as? Double ?? 420)
         if let index = views.firstIndex(where: { $0.name == name }) {
             views[index] = view
         } else {
@@ -119,6 +125,8 @@ extension RouterModel {
         overviewColumns = view.columns
         defaults.set(view.showsMixer, forKey: Keys.overviewShowsMixer)
         defaults.set(view.mixerHeight, forKey: Keys.overviewMixerHeight)
+        if let side = view.matrixSide { defaults.set(side, forKey: Keys.overviewMatrixSide) }
+        if let width = view.matrixWidth { defaults.set(width, forKey: Keys.overviewMatrixWidth) }
         for column in view.columns {
             if column.showsRack {
                 claimRackInterfaces(column)
@@ -253,7 +261,9 @@ extension RouterModel {
     func currentOverviewData() -> Data? {
         try? JSONEncoder().encode(SavedOverviewView(name: "", columns: overviewColumns,
                                                     showsMixer: defaults.object(forKey: Keys.overviewShowsMixer) as? Bool ?? true,
-                                                    mixerHeight: defaults.object(forKey: Keys.overviewMixerHeight) as? Double ?? 380))
+                                                    mixerHeight: defaults.object(forKey: Keys.overviewMixerHeight) as? Double ?? 380,
+                                                    matrixSide: defaults.string(forKey: Keys.overviewMatrixSide) ?? "",
+                                                    matrixWidth: defaults.object(forKey: Keys.overviewMatrixWidth) as? Double ?? 420))
     }
 
     /// A scene's overview view, shown.

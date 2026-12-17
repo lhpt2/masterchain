@@ -117,9 +117,49 @@ struct SourceStrip: View {
     }
 }
 
-/// One channel of a source of more than two: its own chain, mute and fader (after the
-/// source's), its meter.
-struct ChannelStrip: View {
+/// A source of more than two channels: one strip, its icon and name over a column per
+/// channel – each with its own chain, mute, fader (after the source's), meter and the mix
+/// channel it plays on.
+struct MultichannelSourceStrip: View {
+    @Environment(RouterModel.self) private var model
+    let mix: InputMix
+    let source: MixSource
+
+    var body: some View {
+        VStack(spacing: 4) {
+            StripHeader {
+                SourceIcon(kind: source.kind)
+            } title: {
+                Text(model.sourceName(source.kind))
+            }
+            .contentShape(Rectangle())
+            // Dragged by its head: the whole source.
+            .draggable(RouterModel.MixerDrag.source(mix: mix.id, source: source.id).text) {
+                SourceDragPreview(kind: source.kind)
+            }
+            HStack(alignment: .top, spacing: 2) {
+                ForEach(0 ..< source.strips, id: \.self) { strip in
+                    ChannelColumn(mix: mix, source: source, strip: strip)
+                }
+            }
+        }
+        .modifier(StripBackground(tint: model.mixChain(of: mix.id).flatMap { model.pairColor($0) },
+                                  key: "source-\(source.id.uuidString)"))
+        .contextMenu {
+            Picker("Channels", selection: Binding(get: { source.chosenChannels ?? 0 }, set: { count in
+                model.updateSource(source.id, in: mix.id) { $0.chosenChannels = count == 0 ? nil : count }
+            })) {
+                Text("As it plays (\(max(source.channels, 2)), up to \(MixSource.shownStrips) unless more play)").tag(0)
+                ForEach([2, 4, 6, 8, 10, 12, 16], id: \.self) { Text("\($0)").tag($0) }
+            }
+            Divider()
+            Button("Remove from the mix", role: .destructive) { model.removeSource(source.id, from: mix.id) }
+        }
+    }
+}
+
+/// One channel's column in a multichannel source's strip.
+private struct ChannelColumn: View {
     @Environment(RouterModel.self) private var model
     let mix: InputMix
     let source: MixSource
@@ -127,26 +167,18 @@ struct ChannelStrip: View {
 
     var body: some View {
         let key = source.stripKey(strip)
-        let name = InputMix.channelName(strip, of: source.strips)
+        let name = "\(strip + 1)"
         let muted = source.mutedStrips.contains(strip)
+        let target = source.stripTarget(strip)
+        let channels = max(mix.channels, source.strips)
         VStack(spacing: 4) {
-            StripHeader {
-                Text(name).font(.caption.weight(.bold)).monospacedDigit()
-            } title: {
-                Text(model.sourceName(source.kind)).font(.caption2).foregroundStyle(.secondary)
-            }
-            .contentShape(Rectangle())
-            // Dragged by its head: the whole source.
-            .draggable(RouterModel.MixerDrag.source(mix: mix.id, source: source.id).text) {
-                SourceDragPreview(kind: source.kind)
-            }
             StripFXList(chainIndex: model.sourceChain(ofKey: key), effects: model.sourceChainEntry(key).effects,
                         stripID: source.id, place: "mixer-\(mix.id.uuidString)-\(strip)",
-                        rackHelp: Text("This channel's effect chain in a window of its own"),
-                        editorHelp: Text("This channel's effect chain, in the Effects tab"),
+                        rackHelp: Text("Channel \(name)'s effect chain in a window of its own"),
+                        editorHelp: Text("Channel \(name)'s effect chain, in the Effects tab"),
                         onRack: { if let chain = model.sourceChain(ofKey: key) { model.showEffectsTab(chain: chain) } },
                         onEditor: { if let chain = model.sourceChain(ofKey: key) { model.showEffectsTab(chain: chain) } }) {
-                EmptyView()
+                Text(name).font(.caption2.weight(.bold)).monospacedDigit()
             }
             FaderHeightHandleIfLists()
             Button("M") {
@@ -161,7 +193,7 @@ struct ChannelStrip: View {
             FaderArea {
                 Group {
                     VerticalFader(db: source.stripGainDB(strip), range: MixSource.gainRange,
-                                  help: Text("Channel \(name)'s level, after the source's (double-click: 0 dB)"),
+                                  help: Text("Channel \(name)'s level (double-click: 0 dB)"),
                                   name: "\(model.sourceName(source.kind)) \(name)")
                     { db in
                         model.updateSource(source.id, in: mix.id) { $0.setStripGainDB(strip, db) }
@@ -170,20 +202,23 @@ struct ChannelStrip: View {
                 }
                 .meterScale(MixSource.gainRange, retro: false)
             }
-            Text(String(format: "%+.1f dB", source.stripGainDB(strip))).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
-            Color.clear.frame(height: stripFooterHeight)
-        }
-        .modifier(StripBackground(tint: model.mixChain(of: mix.id).flatMap { model.pairColor($0) },
-                                  key: "strip-\(source.id.uuidString)-\(strip)"))
-        .contextMenu {
-            Picker("Channels", selection: Binding(get: { source.chosenChannels ?? 0 }, set: { count in
-                model.updateSource(source.id, in: mix.id) { $0.chosenChannels = count == 0 ? nil : count }
-            })) {
-                Text("As it plays (\(max(source.channels, 2)))").tag(0)
-                ForEach([2, 4, 6, 8, 10, 12, 16], id: \.self) { Text("\($0)").tag($0) }
+            // The mix channel it plays on, below its fader (like a mix's outputs).
+            Menu {
+                ForEach(0 ..< channels, id: \.self) { channel in
+                    Button {
+                        model.updateSource(source.id, in: mix.id) { $0.setStripTarget(strip, channel) }
+                    } label: {
+                        let title = InputMix.channelName(channel, of: channels)
+                        if channel == target { Label(title, systemImage: "checkmark") } else { Text(title) }
+                    }
+                }
+            } label: {
+                Text(InputMix.channelName(target, of: channels)).font(.caption)
             }
-            Divider()
-            Button("Remove from the mix", role: .destructive) { model.removeSource(source.id, from: mix.id) }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .frame(height: stripFooterHeight, alignment: .top)
+            .help(Text("The mix channel channel \(name) plays on"))
         }
     }
 }

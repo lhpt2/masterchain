@@ -28,9 +28,12 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
     /// Its chains work on each of its channels alone (else on each pair of them).
     public var chainsPerChannel = false
 
-    /// Its channels: as many as its widest source has (at least two).
+    /// Its channels: as many as its widest source has, or the highest one a strip plays on
+    /// (at least two).
     public var channels: Int {
-        max(2, sources.map { $0.strips > 1 ? $0.strips : 2 }.max() ?? 2)
+        max(2, sources.map { source in
+            source.strips > 1 ? max(source.strips, (0 ..< source.strips).map { source.stripTarget($0) + 1 }.max() ?? 0) : 2
+        }.max() ?? 2)
     }
 
     /// The engine runs it as stereo lanes: one per pair of its channels, or per channel
@@ -317,11 +320,33 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
         return copy
     }
 
+    /// How many of its channels played sound so far (the highest one's number).
+    public var playedChannels: Int = 0
+    /// Per strip: the channel of the mix it plays on (missing: its own number).
+    public var stripTargets: [Int] = []
+
     /// Its strips: one per channel when it has more than two (each with a chain of its own,
-    /// `stripKey`), else one.
+    /// `stripKey`), else one. At most `shownStrips`, unless sound played on more channels.
     public var strips: Int {
         let count = chosenChannels ?? channels
-        return count > 2 ? min(count, Self.maxChannels) : 1
+        guard count > 2 else { return 1 }
+        return min(count, Self.maxChannels, chosenChannels != nil ? Self.maxChannels : max(Self.shownStrips, playedChannels))
+    }
+
+    /// Strips shown of a source without a choice, unless more channels play.
+    public static let shownStrips = 6
+
+    /// The mix channel a strip plays on.
+    public func stripTarget(_ strip: Int) -> Int {
+        strip < stripTargets.count ? stripTargets[strip] : strip
+    }
+
+    /// Lets a strip play on a mix channel.
+    public mutating func setStripTarget(_ strip: Int, _ channel: Int) {
+        while stripTargets.count <= strip {
+            stripTargets.append(stripTargets.count)
+        }
+        stripTargets[strip] = channel
     }
 
     /// The most channels taken of a source (as the engine takes them of an application).
@@ -350,7 +375,7 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
 
     /// Fields added later are optional when decoding.
     private enum CodingKeys: String, CodingKey {
-        case id, kind, gainDB, pan, muted, solo, chain, linkedGain, channels, chosenChannels, stripGains, mutedStrips
+        case id, kind, gainDB, pan, muted, solo, chain, linkedGain, channels, chosenChannels, stripGains, mutedStrips, playedChannels, stripTargets
     }
 
     public init(from decoder: Decoder) throws {
@@ -367,6 +392,8 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
         chosenChannels = try c.decodeIfPresent(Int.self, forKey: .chosenChannels)
         stripGains = try c.decodeIfPresent([Double].self, forKey: .stripGains) ?? []
         mutedStrips = try c.decodeIfPresent([Int].self, forKey: .mutedStrips) ?? []
+        playedChannels = try c.decodeIfPresent(Int.self, forKey: .playedChannels) ?? 0
+        stripTargets = try c.decodeIfPresent([Int].self, forKey: .stripTargets) ?? []
     }
 
     /// Its gains in a mix where some sources are soloed (`soloInMix`): silent unless it is one.

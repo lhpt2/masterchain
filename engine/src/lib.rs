@@ -464,6 +464,8 @@ pub struct Params {
     main_balance: [AtomicU32; 2],
     /// Per captured application (`Inputs::app`): peaks since the last read, as captured.
     app_peaks: Vec<[AtomicU32; 2]>,
+    /// Per captured application: a bit per channel that played (above -80 dBFS) since the last read.
+    app_channels: Vec<AtomicU32>,
 }
 
 impl Params {
@@ -500,6 +502,7 @@ impl Params {
             main_gain: AtomicU32::new(1f32.to_bits()),
             main_balance: [AtomicU32::new(1f32.to_bits()), AtomicU32::new(1f32.to_bits())],
             app_peaks: (0..MAX_APPS).map(|_| [AtomicU32::new(0), AtomicU32::new(0)]).collect(),
+            app_channels: (0..MAX_APPS).map(|_| AtomicU32::new(0)).collect(),
         }
     }
 
@@ -568,6 +571,11 @@ impl Params {
     /// The Mac's mix: linear gain before the routing (volume, mute). Live.
     pub fn set_main_gain(&self, gain: f32) {
         self.main_gain.store(gain.to_bits(), Ordering::Relaxed);
+    }
+
+    /// The channels of a captured application that played since the last call (a bit each).
+    pub fn take_app_channels(&self, app: usize) -> u32 {
+        self.app_channels.get(app).map_or(0, |c| c.swap(0, Ordering::Relaxed))
     }
 
     /// A captured application's peaks (left, right; as captured) since the last call.
@@ -958,6 +966,12 @@ impl Core {
                 if peak > f32::from_bits(cell.load(Ordering::Relaxed)) {
                     cell.store(peak.to_bits(), Ordering::Relaxed);
                 }
+            }
+            let playing = (0..MAX_APP_CHANNELS)
+                .filter(|&c| inputs.app(app, c).is_some_and(|d| slice(d, offset, n).iter().any(|s| s.abs() > 1e-4)))
+                .fold(0u32, |m, c| m | 1 << c);
+            if playing != 0 {
+                self.params.app_channels[app].fetch_or(playing, Ordering::Relaxed);
             }
         }
 

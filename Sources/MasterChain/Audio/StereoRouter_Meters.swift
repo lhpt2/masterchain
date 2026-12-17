@@ -29,6 +29,12 @@ extension StereoRouter {
         return share("capture:" + key, (left, right), with: reader)
     }
 
+    /// Main thread: the channels of a capture (by its key) that played since the last call.
+    func takeCaptureChannels(_ key: String) -> UInt32 {
+        guard let rustEngine, let index = capturedApps.firstIndex(of: key) else { return 0 }
+        return mc_engine_take_app_channels(rustEngine, index)
+    }
+
     /// Main thread: a mix source's peaks after its chain (left, right, linear) since the
     /// reader's last call (index in `InputMixStorage.sources`).
     func takeSourceMeters(_ index: Int, reader: MeterReader = .interface) -> (left: Float, right: Float) {

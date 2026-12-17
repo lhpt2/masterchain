@@ -68,6 +68,29 @@ extension RouterModel {
         }
     }
 
+    /// Multichannel sources: sound on more channels than shown gives them their strips (once
+    /// a second).
+    func followPlayedChannels() {
+        var mixes = inputMixes
+        // Each capture read once (reading resets it), for all its strips in all mixes.
+        var played: [String: Int] = [:]
+        for m in mixes.indices {
+            for s in mixes[m].sources.indices where mixes[m].sources[s].channels > MixSource.shownStrips {
+                let key = mixes[m].sources[s].kind.key
+                if played[key] == nil {
+                    played[key] = 32 - router.takeCaptureChannels(key).leadingZeroBitCount
+                }
+                let played = played[key] ?? 0
+                if played > mixes[m].sources[s].playedChannels {
+                    mixes[m].sources[s].playedChannels = played
+                }
+            }
+        }
+        if mixes != inputMixes {
+            inputMixes = mixes
+        }
+    }
+
     /// Whether a mix's chains work on each of its channels alone (else on each pair).
     func setChainsPerChannel(_ id: UUID, _ on: Bool) {
         updateMix(id) { $0.chainsPerChannel = on }

@@ -26,12 +26,11 @@ struct MixGroup: View {
                     }
                     HStack(alignment: .top, spacing: 4) {
                         ForEach(shown) { source in
-                            // More than two channels: a strip per channel instead.
+                            // More than two channels: a column per channel in one strip.
                             if source.strips == 1 {
                                 SourceStrip(mix: mix, source: source)
-                            }
-                            ForEach(0 ..< (source.strips > 1 ? source.strips : 0), id: \.self) { strip in
-                                ChannelStrip(mix: mix, source: source, strip: strip)
+                            } else {
+                                MultichannelSourceStrip(mix: mix, source: source)
                             }
                         }
                         // No sources yet: the add strip, wider, says how they get here.

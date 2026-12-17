@@ -52,6 +52,7 @@ extension RouterModel {
         latencyTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.followLatencies()
+                self?.followPlayedChannels()
                 self?.checkSafetyMute()
                 self?.updateHealth()
             }

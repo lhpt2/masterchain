@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Minimal edition: Audio settings without channel names and without making, counting or placing MasterChain devices (only “MasterChain System” for the system output stays).
 - Minimal edition: settings only General, Audio and Advanced (search too); no overview shortcut, no launch scene.
 - Minimal edition: gains it has no control for are ignored when loading – the full version's mix level, pan, mute and solo, input gains, and the sources' and mixes' chains (only the outputs' chains play) – so nothing plays quieter all of a sudden.
 - Minimal edition: the effects window is back (menu bar button, output headers, each effect's button); adding an effect there adds the built-in EQ, the only one it has.

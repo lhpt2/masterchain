@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Own streams: the system output changing (unplugged) no longer sets audio up anew – the taps follow it live; only if Core Audio refuses or a tap's channel count changes is audio restarted.
 - Own streams: Settings → Audio shows each interface's inputs too (latency, waiting, ppm, dropouts).
 - Own streams (phase 4): the interfaces' inputs play into the engine through a clock bridge each (interface clock → engine clock), with the same fill as the outputs; a missing interface's inputs are silent. Fixed a build error (name clash of `output` in the IOProc).
 - Audio output behind one interface (`AudioOutput`): the aggregate device (`AggregateOutput`) or each interface on its own clock (`StreamsOutput`); the router and the model have no special cases for the own streams any more.

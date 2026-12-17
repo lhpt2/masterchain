@@ -183,6 +183,9 @@ Ergebnis der Suche nach fertigen Rust-Resamplern:
      (Fallback-Interface, sonst Systemausgabe) über einen eigenen Stream (`fold`: alle
      Engine-Ausgänge reihum auf seine Kanäle, addiert); er geht, sobald eines zurück ist.
      Das Füllziel ist mindestens 512 Frames groß, damit später kommende Interfaces passen.
+   - Systemausgabe wechselt (abgezogen): `StereoRouter.followSystemOutput` setzt die Beschreibung
+     des Haupt-Taps und der App-Taps live auf das neue Gerät, ohne Neustart. Neustart nur, wenn
+     Core Audio ablehnt oder sich die Kanalzahl eines Taps ändert.
    - Offen: Ändert ein Interface seine Rate oder Puffergröße
      während des Laufs, behält sein Stream die alten Werte bis zum nächsten Start.
 4. **Interface-Eingänge** über denselben Weg.

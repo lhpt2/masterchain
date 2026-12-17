@@ -262,8 +262,11 @@ extension RouterModel {
             Task { @MainActor in
                 guard let self else { return }
                 self.checkSystemOutput()
-                // Only while following the system output; a chosen device stays.
-                if self.audioState.isRunning, self.captureDevice == nil {
+                // Only while following the system output; a chosen device stays. Own streams:
+                // the taps follow it live (no interruption).
+                if self.audioState.isRunning, self.captureDevice == nil,
+                   !self.router.followSystemOutput(self.audioState.systemOutputUID)
+                {
                     self.start()
                 }
             }

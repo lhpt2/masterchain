@@ -258,8 +258,20 @@ final class InterfaceStream: @unchecked Sendable {
         self.procID = nil
     }
 
-    /// Fill (engine frames), overruns, underruns, drift correction (ppm); zeros once freed.
-    func status() -> (fill: UInt64, overruns: UInt64, underruns: UInt64, ppm: Int64) {
+    typealias Status = (fill: UInt64, overruns: UInt64, underruns: UInt64, ppm: Int64)
+
+    /// The outputs' bridge: fill (engine frames), overruns, underruns, drift correction (ppm);
+    /// zeros once freed.
+    func status() -> Status {
+        Self.status(stats)
+    }
+
+    /// The inputs' bridge (fill in the interface's frames); nil without inputs.
+    func inputStatus() -> Status? {
+        inputCarried > 0 ? Self.status(inputStats) : nil
+    }
+
+    private static func status(_ stats: OpaquePointer?) -> Status {
         guard stats != nil else { return (0, 0, 0, 0) }
         var fill: UInt64 = 0, overruns: UInt64 = 0, underruns: UInt64 = 0, ppm: Int64 = 0
         mc_bridge_stats(stats, &fill, &overruns, &underruns, &ppm)

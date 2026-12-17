@@ -82,10 +82,21 @@ private struct OwnStreamsSection: View {
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(.secondary)
                         }
+                        // Its inputs: the same wait the other way round (in its own frames).
+                        if let input = stream.inputStatus() {
+                            LabeledContent(String(localized: "\(name) – inputs")) {
+                                Text(String(format: "latency %.0f ms · waiting %.0f ms · %+lld ppm · dropouts %llu",
+                                            Double(stream.target) / stream.engineRate * 1000 + Double(stream.deviceFrames) / stream.deviceRate * 1000,
+                                            Double(input.fill) / stream.deviceRate * 1000,
+                                            input.ppm, input.underruns))
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
                     }
                 }
             }
-            Text("Instead of one aggregate device of all interfaces, MasterChain runs on the clock of what it captures and hands each interface its sound through a resampler that follows the interface's clock. Only with combined interfaces; the interfaces' inputs aren't available meanwhile.")
+            Text("Instead of one aggregate device of all interfaces, MasterChain runs on the clock of what it captures and hands each interface its sound through a resampler that follows the interface's clock. Only with combined interfaces; their inputs come the same way, with the same wait."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

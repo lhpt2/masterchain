@@ -37,6 +37,7 @@ version uses too.
 - Mixer: a mix's channel matrix (grid button next to its outputs) – each of its channels (L R C LFE Ls Rs … for surround) onto any output channels.
 - Surround mixes: an application with more than two channels (as its tap has them) gets a strip per channel in its mixes, each with a chain of its own (the mixer's “n ch” menu); a mix gets as many channels as its widest source and runs as lanes – per pair of channels or, with “Chains on each channel alone” (mix menu), per channel. Each mix channel plays on its own output channels. Still to come: the mix's chains on every lane (now only on its first two channels), a matrix for the channels.
 - Mixes route per channel: each channel of a mix plays on any output channels (saved as `outputs`; earlier routing of mixes is not read back – set it again). The engine takes every channel of a captured application (up to 16) and up to 64 mix lanes – groundwork for surround mixes.
+- Mixer: a click on an empty spot of a strip marks it too (before only on its controls).
 - Build fix: an output strip's ID can be had off the main actor (strip marking).
 - Mixer: clicking anywhere on a strip marks it – sources, mixes and outputs; ⌘ adds, ⇧ a range. Fader (by the same dB), mute, solo, pan and mono act on all marked; their context menus then offer mute/unmute all, all faders to 0 dB, a linked-fader or mute group of them and unmark.
 - Settings → Audio: the device the MasterChain devices are made on can be chosen (they have its output channels – one with enough for surround, e.g. BlackHole 16ch).

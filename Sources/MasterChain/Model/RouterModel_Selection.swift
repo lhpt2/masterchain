@@ -252,6 +252,8 @@ struct SelectableStrip: ViewModifier {
                         .allowsHitTesting(false)
                 }
             }
+            // The whole strip, its empty spots too (not only where controls are).
+            .contentShape(Rectangle())
             .simultaneousGesture(TapGesture().onEnded { model.clickStrip(ref) })
     }
 }

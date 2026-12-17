@@ -24,6 +24,7 @@ version uses too.
 - Own clock per interface (phase 5): safety margin to choose (“Safe” / “Low latency”: 1 instead of 4 ms reserve, no minimum buffer); the status shows each interface's whole latency and marks the fallback; the measured latencies (suggestion of the delay alignment) apply to the interfaces with a stream, the fallback too, and are measured again when one comes or goes.
 - Own clock per interface: when no interface of the combination is there, the fallback interface (else the system output) plays everything through a stream of its own – without a restart, at launch too; when one comes back, the fallback goes again.
 - Own clock per interface (phase 3): when an interface of the combination comes or goes, MasterChain no longer restarts – only its own stream is set up or taken down, the others play on without interruption. The engine keeps running without any interface too; they play again as soon as they are back.
+- Mixer: moving a source to another mix, reordering mixes or a linked fader no longer drops what the app keeps of mixes and sources beyond the core's fields (the core hands unknown fields back as they came).
 - Mixer: a plain click on a strip leaves only it marked (the others' marks go).
 - Mixer: a click on an empty spot of a strip marks it too (before only on its controls).
 - Build fix: an output strip's ID can be had off the main actor (strip marking).

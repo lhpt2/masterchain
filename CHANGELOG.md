@@ -90,9 +90,6 @@ version uses too.
 - Eigenes Aggregat, Phase 0: Testprogramm `Tools/own-aggregate-probe` (Tap-Aggregat als Takt, ein IOProc je Interface); Resampler-Recherche im Konzept (rubato).
 - Mixer: outputs can be in mute groups and fader links (output strip's context menu → Groups). A mute group mutes its outputs too; linked faders follow each other across mixes and outputs in dB (each in its range, outputs at most 0 dB).
 - Delay compensation: the latency of an interface at another sample rate (Bluetooth 44.1 kHz) is converted to engine frames for the alignment.
-- Delay compensation: next to the delay, the value last calculated shows too (“215.0 aligned + 35.0 by hand”).
-- Delay compensation: next to an interface's delay, your correction by hand since the last alignment shows (e.g. “+35.0 ms by hand”).
-- Delay compensation: “Align to the slowest interface” remembers what it set. What you change by hand afterwards (say, because a Bluetooth speaker reports too little latency) stays as a correction and is added again at the next alignment.
 - MasterChain devices that no longer exist (removed, or deleted in Audio MIDI Setup) no longer show in the mixer, matrix and graph. A device removed in the mixer leaves the mixes too.
 
 - Build: `make` builds the release (optimized as a whole module); `make debug` the quick incremental debug build, also combined: `make debug install`, `make debug run`. A release optimized per file (in parallel, 54 s instead of 1:43 from clean) still with `make SWIFT_WMO=0`.

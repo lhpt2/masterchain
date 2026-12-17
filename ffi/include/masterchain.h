@@ -150,6 +150,8 @@ void mc_engine_set_balance(McEngine *engine, size_t mix, float left, float right
 void mc_engine_set_mix_into(McEngine *engine, size_t mix, uint64_t left_low, uint64_t left_high,
                             uint64_t right_low, uint64_t right_high);
 void mc_engine_set_mix_order(McEngine *engine, const uint8_t *order, size_t count);
+/* The channels of a captured application that played since the last call (bit n: channel n). */
+uint32_t mc_engine_take_app_channels(McEngine *engine, size_t app);
 /* A captured application's peaks (as captured: `apps` of mc_engine_process) since the last
  * call. */
 void mc_engine_take_app_meters(McEngine *engine, size_t app, float *left, float *right);

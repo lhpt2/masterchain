@@ -366,6 +366,15 @@ pub unsafe extern "C" fn mc_engine_take_app_meters(engine: *mut McEngine, app: u
     })
 }
 
+/// The channels of a captured application that played since the last call (bit n: channel n).
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_take_app_channels(engine: *mut McEngine, app: usize) -> u32 {
+    guarded(0, || engine.as_ref().map_or(0, |e| e.params.take_app_channels(app)))
+}
+
 /// Balance (linear gains of the left and right side) of an input mix, or with `mix` =
 /// `usize::MAX` of the Mac's mix. Live.
 ///

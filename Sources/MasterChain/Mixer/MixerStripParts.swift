@@ -69,6 +69,9 @@ struct StripBackground: ViewModifier {
     var tint: Color?
     /// Its width is kept under this key (resizable by dragging its edge); nil: fixed.
     var key: String?
+    /// Channel columns side by side (a multichannel source): that much wider, never narrower
+    /// than they need.
+    var columns = 1
     /// Resized at its left edge (strips at the window's right, like the stereo mix's).
     var fromLeading = false
     /// The width while its edge is dragged.
@@ -77,7 +80,18 @@ struct StripBackground: ViewModifier {
     @State private var hovering = false
 
     private var defaultWidth: CGFloat {
-        highlighted ? 124 : 108
+        (highlighted ? 124 : 108) + CGFloat(columns - 1) * Self.columnWidth
+    }
+
+    /// What each further channel column adds (and needs at least).
+    static let columnWidth: CGFloat = 84
+
+    private var minimumWidth: CGFloat {
+        CGFloat(columns) * Self.columnWidth
+    }
+
+    private var maximumWidth: CGFloat {
+        RouterModel.stripWidthRange.upperBound * CGFloat(columns)
     }
 
     /// (Plain statements: as one expression of optionals and ternaries, these took the
@@ -87,7 +101,7 @@ struct StripBackground: ViewModifier {
             return dragWidth
         }
         guard let key else { return defaultWidth }
-        return model.mixerStripWidth(key, default: defaultWidth)
+        return max(model.mixerStripWidth(key, default: defaultWidth), minimumWidth)
     }
 
     private var fillColor: Color {
@@ -157,8 +171,8 @@ struct StripBackground: ViewModifier {
                 let start = model.mixerStripWidth(key, default: defaultWidth)
                 // Dragging the left edge to the left makes it wider.
                 let change = fromLeading ? -drag.translation.width : drag.translation.width
-                dragWidth = min(max(start + change, RouterModel.stripWidthRange.lowerBound),
-                                RouterModel.stripWidthRange.upperBound)
+                dragWidth = min(max(start + change, RouterModel.stripWidthRange.lowerBound, minimumWidth),
+                                maximumWidth)
             }
             .onEnded { _ in
                 if let dragWidth {

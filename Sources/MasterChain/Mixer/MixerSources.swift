@@ -139,12 +139,15 @@ struct MultichannelSourceStrip: View {
             }
             HStack(alignment: .top, spacing: 2) {
                 ForEach(0 ..< source.strips, id: \.self) { strip in
+                    // Equal shares of the strip's width; each column draws inside its own.
                     ChannelColumn(mix: mix, source: source, strip: strip)
+                        .frame(minWidth: 0, maxWidth: .infinity)
+                        .clipped()
                 }
             }
         }
         .modifier(StripBackground(tint: model.mixChain(of: mix.id).flatMap { model.pairColor($0) },
-                                  key: "source-\(source.id.uuidString)"))
+                                  key: "source-\(source.id.uuidString)-columns", columns: source.strips))
         .contextMenu {
             Picker("Channels", selection: Binding(get: { source.chosenChannels ?? 0 }, set: { count in
                 model.updateSource(source.id, in: mix.id) { $0.chosenChannels = count == 0 ? nil : count }

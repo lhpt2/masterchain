@@ -17,6 +17,16 @@ extension StereoRouter {
         tapsSystemDevice ? nil : tappedDeviceUID
     }
 
+    /// The device an application's tap is on: one it plays to alone with more than two channels
+    /// (surround to BlackHole, say – all of them taken), else `appTapDeviceUID`.
+    func appTapDevice(for processes: [AudioObjectID]) -> String? {
+        let devices = Set(processes.flatMap { CA.outputDevices(ofProcess: $0) })
+        guard devices.count == 1, let uid = devices.first, uid != tappedDeviceUID, !uid.hasPrefix(MasterChainDevices.uidPrefix),
+              CA.aggregateSubDevices(ofUID: uid) == nil, let id = CA.deviceID(forUID: uid),
+              CA.channelCount(id, scope: kAudioObjectPropertyScopeOutput) > 2 else { return appTapDeviceUID }
+        return uid
+    }
+
     func mainTapDescription(excluding exclude: [AudioObjectID]) -> CATapDescription {
         let description = if let outputUID = tappedDeviceUID, !tapsSystemDevice {
             // Tap the system output device's first stream as it is. A stereo mixdown would
@@ -289,7 +299,7 @@ extension StereoRouter {
         let bundleID = Self.captureApp(key) ?? key
         let objects = CA.processObjects(ofApp: bundleID, in: processes)
         if !objects.isEmpty {
-            let description = Self.appTapDescription(objects, uuid: uuid, bundleID: bundleID, deviceUID: appTapDeviceUID)
+            let description = Self.appTapDescription(objects, uuid: uuid, bundleID: bundleID, deviceUID: appTapDevice(for: objects))
             if AudioHardwareCreateProcessTap(description, &id) != noErr {
                 id = AudioObjectID(kAudioObjectUnknown)
             }
@@ -434,7 +444,7 @@ extension StereoRouter {
                 continue
             }
             guard objects != tap.processes else { continue }
-            if Self.update(tap: tap.id, Self.appTapDescription(objects, uuid: tap.uuid, bundleID: bundleID, deviceUID: appTapDeviceUID)) {
+            if Self.update(tap: tap.id, Self.appTapDescription(objects, uuid: tap.uuid, bundleID: bundleID, deviceUID: appTapDevice(for: objects))) {
                 Log.audio.note("%@ now has %ld audio processes (tap updated)", bundleID, objects.count)
                 appTaps[index].processes = objects
             } else {

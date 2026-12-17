@@ -281,11 +281,15 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
     /// How many channels it has (an application's as its tap last had them; 0: not known yet,
     /// as its kind has: an input one, the others two).
     public var channels: Int = 0
+    /// The channels chosen for it (nil: as its tap has them) – a device of 16 channels an
+    /// application plays 6 to, say.
+    public var chosenChannels: Int?
 
     /// Its strips: one per channel when it has more than two (each with a chain of its own,
     /// `stripKey`), else one.
     public var strips: Int {
-        channels > 2 ? min(channels, Self.maxChannels) : 1
+        let count = chosenChannels ?? channels
+        return count > 2 ? min(count, Self.maxChannels) : 1
     }
 
     /// The most channels taken of a source (as the engine takes them of an application).
@@ -314,7 +318,7 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
 
     /// Fields added later are optional when decoding.
     private enum CodingKeys: String, CodingKey {
-        case id, kind, gainDB, pan, muted, solo, chain, linkedGain, channels
+        case id, kind, gainDB, pan, muted, solo, chain, linkedGain, channels, chosenChannels
     }
 
     public init(from decoder: Decoder) throws {
@@ -328,6 +332,7 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
         chain = try c.decodeIfPresent(String.self, forKey: .chain)
         linkedGain = try c.decodeIfPresent(Bool.self, forKey: .linkedGain) ?? false
         channels = try c.decodeIfPresent(Int.self, forKey: .channels) ?? 0
+        chosenChannels = try c.decodeIfPresent(Int.self, forKey: .chosenChannels)
     }
 
     /// Its gains in a mix where some sources are soloed (`soloInMix`): silent unless it is one.

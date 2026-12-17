@@ -390,6 +390,7 @@ struct RemoteSettings: View {
         }
         Section {
             Toggle("Use MIDI controllers", isOn: $midiEnabled)
+            LinkedFadersNote()
             if midiEnabled {
                 Picker("MIDI input", selection: $midiInput) {
                     Text("All").tag("")
@@ -459,5 +460,25 @@ struct RemoteSettings: View {
         NSApp.activate()
         guard panel.runModal() == .OK, let url = panel.url else { return }
         try? RemoteControl.defaultPatternConfig.write(to: url, atomically: true, encoding: .utf8)
+    }
+}
+
+/// A note where faders are moved from outside (volume keys, controllers): linked faders move
+/// their links along. Only while a link holds two strips or more.
+struct LinkedFadersNote: View {
+    @Environment(RouterModel.self) private var model
+
+    var body: some View {
+        let links = model.mixerGroups.filter { $0.kind == .link && $0.members.count > 1 }
+        if !links.isEmpty {
+            Label {
+                Text("Linked faders: moving one moves the others of its link too (\(links.map(\.name).joined(separator: ", "))).")
+                    .font(.caption)
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: "link").foregroundStyle(.orange)
+            }
+            .help("Fader links are set in the mixer (a strip's Groups menu, the groups bar) and the matrix")
+        }
     }
 }

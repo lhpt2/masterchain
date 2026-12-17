@@ -30,6 +30,7 @@ struct GeneralSettings: View {
             Toggle("Volume keys also change outputs nothing plays to", isOn: Bindable(model.audioState).volumeKeysChangeIdleOutputs)
                 .disabled(!model.volumeKeysEnabled)
                 .help("Off: outputs nothing is routed to (no channel, no mix) keep their volume when the volume keys are pressed")
+            LinkedFadersNote()
             Picker("Quit in the Dock", selection: dockQuitChoice) {
                 ForEach(DockQuitBehavior.allCases) { Text($0.title).tag($0) }
             }

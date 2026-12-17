@@ -30,9 +30,8 @@ enum MasterChainDevices {
     /// At most this many devices (the standard ones and the added ones).
     static let maxCount = 16
 
-    /// Own streams: the system output while MasterChain runs (Settings → Audio). It never goes
-    /// away like an interface, its channels never change – the taps never have to follow
-    /// anything. Always made with the others, not removable, not a source of its own (the
+    /// The system output while MasterChain runs (Settings → Audio). It never goes away like an
+    /// interface, its channels never change – the tap never has to follow anything. Always made with the others, not removable, not a source of its own (the
     /// stereo mix is what plays to it).
     static let systemUID = uidPrefix + "system"
     static let systemName = "MasterChain System"

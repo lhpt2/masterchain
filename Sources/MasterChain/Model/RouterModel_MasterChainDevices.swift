@@ -36,7 +36,7 @@ extension RouterModel {
     /// `atLaunch`: none made when there are none – made once and all removed since (in Audio
     /// MIDI Setup, or by hand), they stay away until you make them (mixer, Settings → Audio).
     func masterChainDevicesSettingChanged(atLaunch: Bool = false) {
-        // "MasterChain System" is always there (own streams play the system output through it).
+        // "MasterChain System" is always there (the system output while MasterChain runs).
         guard MasterChainDevices.count > 0 || CA.deviceID(forUID: MasterChainDevices.systemUID) == nil else { return }
         let existing = MasterChainDevices.existing()
         if atLaunch, existing.isEmpty, defaults.bool(forKey: Keys.masterChainDevicesMade) { return }
@@ -44,15 +44,14 @@ extension RouterModel {
         createMasterChainDevices(quietly: true)
     }
 
-    /// Whether "MasterChain System" is to be the system output now: own streams on and the
-    /// setting (default on).
+    /// Whether "MasterChain System" is to be the system output now (Settings → Audio, default on).
     var systemOutputOnMasterChain: Bool {
-        defaults.bool(forKey: Keys.ownOutputStreams) && Stored.bool(Keys.systemOutputOnMasterChain, true)
+        Stored.bool(Keys.systemOutputOnMasterChain, true)
     }
 
-    /// Own streams: the system output on "MasterChain System" – an interface unplugged then
-    /// never changes the system output, so the taps never have to follow it (each change makes
-    /// Core Audio set the taps' aggregate up anew: dropouts). The one before is remembered.
+    /// The system output on "MasterChain System": an interface unplugged then never changes the
+    /// system output, so the tap never has to follow it (audio set up anew, or with own streams
+    /// the taps changed live – each change a dropout). The one before is remembered.
     func moveSystemOutputToMasterChain() {
         guard systemOutputOnMasterChain else { return restoreSystemOutput() }
         if CA.deviceID(forUID: MasterChainDevices.systemUID) == nil {

@@ -506,6 +506,11 @@ struct OutputMatrix: View {
                 if index < model.inputMixes.count {
                     mixRow(index, right: false)
                     mixRow(index, right: true)
+                    // A surround mix: a row for each of its further channels (stereo ones keep two).
+                    let mix = model.inputMixes[index]
+                    ForEach(2 ..< max(2, mix.channels), id: \.self) { channel in
+                        channelRow(index, channel: channel)
+                    }
                 }
             }
         }
@@ -602,6 +607,34 @@ struct OutputMatrix: View {
             ForEach(targetMixes, id: \.self) { target in
                 nestCell(index, right: right, target: target, toRight: false)
                 nestCell(index, right: right, target: target, toRight: true)
+            }
+        }
+    }
+
+    /// A further channel of a surround mix (3 on): a cell per output channel, each on its own;
+    /// nothing nested (only its first two channels play into other mixes).
+    private func channelRow(_ index: Int, channel: Int) -> some View {
+        let mix = model.inputMixes[index]
+        let color = model.pairColor(RouterModel.mixChainBase + index)
+        let title = model.mixName(index) + " " + InputMix.channelName(channel, of: mix.channels)
+        return HStack(spacing: 0) {
+            HStack(spacing: 4) {
+                if let color {
+                    Circle().fill(color).frame(width: 7, height: 7)
+                }
+                Text(title).font(cell < 22 ? .caption : .callout).lineLimit(1).truncationMode(.middle)
+                    .helpWhenTruncated(title)
+            }
+            .frame(width: labelWidth, alignment: .leading)
+            ForEach(Array(channels), id: \.self) { output in
+                let on = mix.outputs(ofChannel: channel).contains(output)
+                matrixCell(on: on, color: color, pairStart: output % 2 == 0) {
+                    model.updateMix(mix.id) { $0.setOutput(output, ofChannel: channel, !on) }
+                }
+                .help(on ? Text("\(title) plays on \(output + 1) – click: off") : Text("Play \(title) on \(output + 1)"))
+            }
+            ForEach(targetMixes, id: \.self) { _ in
+                Color.secondary.opacity(0.03).frame(width: 2 * cell, height: cell)
             }
         }
     }

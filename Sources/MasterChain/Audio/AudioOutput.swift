@@ -1,4 +1,7 @@
+import CoreAudio
 import Foundation
+import MasterChainCore
+import MasterChainRust
 
 /// Where the engine's outputs play (docs/OWN_AGGREGATE.md). `StereoRouter` and the model know
 /// only this: the aggregate device plays them itself (`AggregateOutput`), or each interface

@@ -14,7 +14,7 @@ BUNDLE_ID = de.masterchain.app
 # everything that plays onto the outputs, the built-in EQ). One branch for all of them.
 EDITION ?= full
 # Single parts on top of it (1/0), to leave out what isn't needed (a smaller app): JSFX (the ysfx
-# host; without it no internal EQ either), AUDIO_UNITS, CLAP, OWN_STREAMS (each combined
+# host; the built-in EQ is its own and stays), AUDIO_UNITS, CLAP, OWN_STREAMS (each combined
 # interface on its own clock via separate taps), MULTICHANNEL (mixes and sources with more
 # than two channels; without, every mix plays as stereo). `make JSFX=0 MULTICHANNEL=0`, say.
 JSFX         ?= 1

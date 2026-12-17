@@ -145,13 +145,10 @@ void mc_engine_set_main_gain(McEngine *engine, float gain);
 void mc_engine_set_balance(McEngine *engine, size_t mix, float left, float right);
 /* Nested mixes: the mixes a mix plays into (a bit per mix), after its fader, before their
  * chains; and the order the mixes are worked out in (one playing into another before it). Live. */
-/* Where mix `mix`'s sides play into the other mixes: per side, mix m's left bit 2m, its right
- * bit 2m + 1 (low and high 64 bits each), after its fader. Live. */
-void mc_engine_set_mix_into(McEngine *engine, size_t mix, uint64_t left_low, uint64_t left_high,
-                            uint64_t right_low, uint64_t right_high);
+/* Where mix `mix` plays into the other mixes: four bits per mix m (bits 4m … 4m + 3: left to
+ * left, left to right, right to left, right to right), after its fader. Live. */
+void mc_engine_set_mix_into(McEngine *engine, size_t mix, uint64_t mask);
 void mc_engine_set_mix_order(McEngine *engine, const uint8_t *order, size_t count);
-/* The channels of a captured application that played since the last call (bit n: channel n). */
-uint32_t mc_engine_take_app_channels(McEngine *engine, size_t app);
 /* A captured application's peaks (as captured: `apps` of mc_engine_process) since the last
  * call. */
 void mc_engine_take_app_meters(McEngine *engine, size_t app, float *left, float *right);
@@ -186,39 +183,34 @@ void mc_engine_set_limit_after_post(McEngine *engine, bool after);
  * their gains and applies its own. Mixes play where the routing takes them (sources 128 + 2m /
  * 129 + 2m) and on the output pairs chosen – always through the pairs' chains. */
 
-#define MC_MAX_MIXES 64
-#define MC_MAX_MIX_SOURCES 64
-#define MC_MAX_SOURCES 64
+#define MC_MAX_MIXES 16
+#define MC_MAX_MIX_SOURCES 32
+#define MC_MAX_SOURCES 32
 #define MC_SOURCE_CHAIN_BASE 64
 /* Input mix m's own effect chain: index MC_MIX_CHAIN_BASE + m in the chains; it runs on the sum
  * of the mix's sources, before its pan and gain. The stereo mix's (MC_MIX_CHAIN_BASE +
  * MC_MAIN_MIX) runs on the whole stereo mix (what was captured and its own sources), before its
  * gain and balance. */
-#define MC_MIX_CHAIN_BASE 128
+#define MC_MIX_CHAIN_BASE 96
 /* Output pair p's post-fader chain: index MC_POST_CHAIN_BASE + p; it runs after the pair's
  * volume, on what goes out, heard at the pair's post gains (mc_engine_set_post_gains). */
-#define MC_POST_CHAIN_BASE 193
+#define MC_POST_CHAIN_BASE 113
 /* All chains: the pairs', the mix sources', the input mixes', the stereo mix's, the post-fader. */
 /* Input mix m's post-fader chain: index MC_MIX_POST_CHAIN_BASE + m; after its gain and balance. */
-#define MC_MIX_POST_CHAIN_BASE 257
-#define MC_CHAINS 321
+#define MC_MIX_POST_CHAIN_BASE 177
+#define MC_CHAINS 193
 #define MC_MAX_APPS 32
-/* Channels taken of each captured application (`apps` of mc_engine_process). */
-#define MC_MAX_APP_CHANNELS 16
 /* The stereo mix's own sources (applications in no input mix with settings of their own): a
  * mix like the others (mc_engine_set_mix with this index), added to the captured stereo mix
  * before its gain. */
 #define MC_MAIN_MIX 16
 
-/* kind: 0 none, 1 channels `channel` and `channel` + 1 of captured application `index`
- * (stereo; the first again if there is no second), 2 device input `index` (mono), 3 device
+/* kind: 0 none, 1 captured application `index`, 2 device input `index` (mono), 3 device
  * inputs `index` and `index` + 1 (stereo), 4 what the main tap captures (everything that plays
- * in no mix of its own; `index` unused), 5 channel `channel` of captured application `index`
- * (mono). */
+ * in no mix of its own; `index` unused). */
 typedef struct {
     uint8_t kind;
     uint32_t index;
-    uint32_t channel;
 } McSourceInput;
 
 /* The mix sources (at most MC_MAX_SOURCES). Live. */
@@ -236,15 +228,16 @@ typedef struct {
     float gain_right;
 } McMixSource;
 
-/* A mix of more channels is several of these (a lane per pair or per channel), set up alike.
- * Live. */
-void mc_engine_set_mix(McEngine *engine, size_t mix, bool active, float gain,
+/* output_pairs: bit n adds the mix to pair n, before its chain (like the Mac's mix). Live. */
+void mc_engine_set_mix(McEngine *engine, size_t mix, bool active, float gain, uint64_t output_pairs,
                        const McMixSource *sources, size_t count);
-/* The output channels a mix's sides are added to (bit n: channel n; low and high 64 bits each),
- * before their pairs' chains (like the Mac's mix). Live. */
-void mc_engine_set_mix_outputs(McEngine *engine, size_t mix, uint64_t left_low, uint64_t left_high,
-                               uint64_t right_low, uint64_t right_high);
 
+
+/* Where an input mix's sides go on its output pairs (bit n: pair n, each): its left to the
+ * pair's left, left to right, right to left, right to right. Pairs with none set play as they
+ * are (left to left, right to right). Live. */
+void mc_engine_set_mix_routes(McEngine *engine, size_t mix, uint64_t left_to_left, uint64_t left_to_right,
+                              uint64_t right_to_left, uint64_t right_to_right);
 
 /* A mix source's peaks after its chain since the last call (linear). */
 void mc_engine_take_source_meters(McEngine *engine, size_t source, float *left, float *right);
@@ -276,8 +269,8 @@ void mc_engine_mix_loudness(McEngine *engine, size_t mix, float *momentary, floa
  * (at most `count`); returns how many it wrote. Main thread. */
 size_t mc_engine_take_channel_meters(McEngine *engine, float *peaks, size_t count);
 
-/* One I/O cycle (audio thread). `apps`: the captured applications, MC_MAX_APP_CHANNELS entries
- * each (null data for the channels one doesn't have; app_count ≤ MC_MAX_APPS). Output channels beyond the engine's are
+/* One I/O cycle (audio thread). `apps`: the captured applications, left and right of each
+ * (2 × app_count entries, app_count ≤ MC_MAX_APPS). Output channels beyond the engine's are
  * silenced. */
 void mc_engine_process(McEngine *engine, McInput left, McInput right,
                        const McInput *device, size_t device_count,

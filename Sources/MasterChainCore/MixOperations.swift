@@ -16,8 +16,13 @@ public extension InputMix {
 
     /// Plays on an output pair or not (off: its points there go too).
     mutating func setPlaying(onPair pair: Int, _ on: Bool) {
-        if on != outputPairs.contains(pair) {
-            setRoutes(on ? RouteBit.straight : 0, onPair: pair)
+        if on {
+            if !outputPairs.contains(pair) {
+                outputPairs = (outputPairs + [pair]).sorted()
+            }
+        } else {
+            outputPairs.removeAll { $0 == pair }
+            pairRoutes[String(pair)] = nil
         }
     }
 }

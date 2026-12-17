@@ -51,7 +51,7 @@ extension StereoRouter {
         let slots: UnsafeMutablePointer<Int>
         let widths: UnsafeMutablePointer<Int>
         let deviceInputs: UnsafeMutablePointer<Int>
-        /// Their channel descriptions for the engine (`maxAppChannels` each).
+        /// Their channel descriptions for the engine (left and right each).
         let inputs: UnsafeMutablePointer<McInput>
     }
 
@@ -88,11 +88,13 @@ extension StereoRouter {
         for app in 0 ..< appCount {
             let first = apps.slots[app]
             let width = apps.widths[app]
-            // All its channels (the engine takes a pair or one of them; one it doesn't have: none).
-            let there = first >= 0 && width > 0 && first + width <= appChannels
-            for c in 0 ..< maxAppChannels {
-                apps.inputs[app * maxAppChannels + c] = there && c < width
-                    ? described(Self.channel(input, inputChannels + first + c)) : McInput(data: nil, stride: 1, frames: 0)
+            if first >= 0, width > 0, first + width <= appChannels {
+                // Left and right: its first two channels (a mono one for both).
+                apps.inputs[2 * app] = described(Self.channel(input, inputChannels + first))
+                apps.inputs[2 * app + 1] = described(Self.channel(input, inputChannels + first + min(width - 1, 1)))
+            } else {
+                apps.inputs[2 * app] = McInput(data: nil, stride: 1, frames: 0)
+                apps.inputs[2 * app + 1] = McInput(data: nil, stride: 1, frames: 0)
             }
         }
         let indices = Mixer.tapChannelIndices(totalInputChannels: inputChannels, tapChannels: tapChannels)

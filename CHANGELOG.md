@@ -11,14 +11,6 @@ version uses too.
 
 ## Unreleased
 
-- Mixer: a multichannel source is one strip with a column per channel (one icon over them; each column its own chain, mute, fader, meter) and, below each fader, the mix channel it plays on. Up to 6 channels are shown unless sound plays on more.
-- Mixer: a source of more than two channels shows only its channel strips (no strip of its own); its channels and removal are in their context menu.
-- Mixer: a source of more than two channels gets a strip per channel after its own – each with its chain, mute, fader (after the source's) and meter.
-- Surround sources: an application that plays alone to a device of more than two channels (e.g. REAPER on BlackHole) is tapped on that device – all its channels, not a stereo mixdown. An application's or device's channels can be chosen in its strip (“n ch” menu: as it plays, or 2–16).
-- Routing window: a surround mix gets a row for each of its further channels (C, LFE, Ls, Rs …), each onto any output channels; stereo mixes keep their two rows.
-- Mixer: a mix's channel matrix (grid button next to its outputs) – each of its channels (L R C LFE Ls Rs … for surround) onto any output channels.
-- Surround mixes: an application with more than two channels (as its tap has them) gets a strip per channel in its mixes, each with a chain of its own (the mixer's “n ch” menu); a mix gets as many channels as its widest source and runs as lanes – per pair of channels or, with “Chains on each channel alone” (mix menu), per channel. Each mix channel plays on its own output channels. Still to come: the mix's chains on every lane (now only on its first two channels), a matrix for the channels.
-- Mixes route per channel: each channel of a mix plays on any output channels (saved as `outputs`; earlier routing of mixes is not read back – set it again). The engine takes every channel of a captured application (up to 16) and up to 64 mix lanes – groundwork for surround mixes.
 - Settings → Audio: the device the MasterChain devices are made on can be chosen (they have its output channels – one with enough for surround, e.g. BlackHole 16ch).
 - Menu bar: notices (errors, the safety mute, the aggregate warning, a clipped output) at the top under the title instead of at the bottom.
 - “MasterChain System” as system output: no more silence – a tap on it (an aggregate device) delivers nothing, so the stereo mix takes the global tap without the processes that play elsewhere (checked every two seconds), and the applications' taps take what they play wherever.

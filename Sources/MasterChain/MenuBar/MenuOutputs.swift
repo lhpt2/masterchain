@@ -257,6 +257,9 @@ struct RoutingView: View {
         let channels = [2 * pair, 2 * pair + 1].filter { $0 < shownChannels }
         let off = channels.allSatisfy { model.source(for: $0) == .off } && model.mixes(onPair: pair).isEmpty
         let beside = volumeBeside
+        // What it plays, with the interface's names of its channels: on its name and matrix only
+        // (on the whole card it would cover the volume controls' own tooltips).
+        let help = Text([model.outputPairName(pair), summary(pair, channels: channels)].compactMap(\.self).joined(separator: " · "))
         return HStack(spacing: 0) {
             // The pair's color (when color coding is on).
             if model.audioState.colorCodePairs {
@@ -268,9 +271,11 @@ struct RoutingView: View {
                     Text(text)
                         .font(.subheadline.weight(.semibold))
                         .monospacedDigit()
+                        .help(help)
                 }
                 HStack(alignment: .center, spacing: 8) {
                     pairMatrix(pair, channels: channels)
+                        .help(help)
                     if beside {
                         Spacer(minLength: 0)
                         PairVolumeControls(pair: pair)
@@ -286,8 +291,6 @@ struct RoutingView: View {
         .padding(.horizontal, 6)
         .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(off ? 0.04 : 0.09)))
         .opacity(off ? 0.65 : 1)
-        // What it plays, with the interface's names of its channels.
-        .help(Text([model.outputPairName(pair), summary(pair, channels: channels)].compactMap(\.self).joined(separator: " · ")))
     }
 
     /// Linked stereo pairs: one line – the pair's label and a cell per mix (on: plays on the pair,

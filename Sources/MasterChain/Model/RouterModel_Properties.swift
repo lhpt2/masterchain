@@ -119,7 +119,9 @@ extension RouterModel {
     var inputMixes: [InputMix] {
         get { mixerState.inputMixes }
         set {
+            let old = mixerState.inputMixes
             mixerState.inputMixes = newValue
+            inheritStereoChains(from: old)
             mixesChanged()
         }
     }

@@ -91,6 +91,33 @@ extension RouterModel {
         }
     }
 
+    /// A stereo strip that became a multichannel one: its chain (now channel 1's) on channel 2
+    /// as well – a copy, if channel 2 has none yet. (Back to stereo, channel 1's chain plays:
+    /// it is the source's own.)
+    func inheritStereoChains(from old: [InputMix]) {
+        func strips(_ source: MixSource, in mix: InputMix) -> Int {
+            mix.stereo ? 1 : source.strips
+        }
+        let before = Dictionary(old.flatMap { mix in mix.sources.map { ($0.id, strips($0, in: mix)) } }, uniquingKeysWith: { a, _ in a })
+        var chains = sourceChains
+        for mix in inputMixes {
+            for source in mix.sources where strips(source, in: mix) > 1 && before[source.id] == 1 {
+                let second = source.stripKey(1)
+                let stereo = sourceChainEntry(source.chainKey)
+                guard !stereo.effects.isEmpty, sourceChainEntry(second).effects.isEmpty else { continue }
+                let copy = ChainPreset(name: second, chain: stereo.effects, profiles: eqProfiles, window: { _ in nil }).instantiate()
+                if !copy.newProfiles.isEmpty {
+                    eqProfiles += copy.newProfiles
+                }
+                chains.removeAll { $0.key == second }
+                chains.append(SourceChain(key: second, effects: copy.slots, bypassed: stereo.bypassed, autoGain: stereo.autoGain))
+            }
+        }
+        if chains != sourceChains {
+            sourceChains = chains
+        }
+    }
+
     /// Whether a mix's chains work on each of its channels alone (else on each pair).
     func setChainsPerChannel(_ id: UUID, _ on: Bool) {
         updateMix(id) { $0.chainsPerChannel = on }

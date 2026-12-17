@@ -70,6 +70,12 @@ struct OverviewView: View {
             .padding(.horizontal, 10)
             .frame(height: barHeight)
             HStack(spacing: 0) {
+            // Only the matrix shown: it takes the whole window.
+            if !side.isEmpty, !showsPlugins, !showsMixer {
+                RoutingMatrixView()
+                    .padding(8)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
             if side == "left" {
                 matrix(width: width)
                 matrixBar(width: width, limit: matrixLimit, sign: 1)
@@ -78,6 +84,7 @@ struct OverviewView: View {
             if side == "right" {
                 matrixBar(width: width, limit: matrixLimit, sign: -1)
                 matrix(width: width)
+            }
             }
         }
             .frame(width: below.width, height: below.height)

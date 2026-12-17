@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Overview: when only one of plugins, mixer and matrix is shown, it takes the whole window (the matrix alone too).
 - Overview: in the top left corner there is a window bar – handle for moving, views, windows and “…” – always there, with the matrix on the left or without plugins too.
 - Overview: the plugin views can be hidden like the mixer and matrix (“…” → Plugins); the mixer then takes the place, the bar with the menus stays (without the title “Plugins” and its note). Views remember it.
 - Overview: adding a column/row, mixer and routing matrix are now in a “…” menu (as in the mixer); next to it only views and windows remain.

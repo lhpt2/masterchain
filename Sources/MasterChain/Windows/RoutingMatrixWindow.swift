@@ -14,16 +14,16 @@ struct StereoLinkButton: View {
         } label: {
             HStack(spacing: 4) {
                 chain
-                unlinked ? Text("Link stereo pairs") : Text("Unlink stereo pairs")
+                unlinked ? Text("Link channels") : Text("Unlink channels")
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
         .foregroundStyle(.primary)
-        .accessibilityLabel(unlinked ? Text("Stereo pairs unlinked") : Text("Stereo pairs linked"))
+        .accessibilityLabel(unlinked ? Text("Channels unlinked") : Text("Channels linked"))
         .help(unlinked
-            ? "Stereo pairs unlinked: each click sets one point only (also in the menu bar and the routing matrix). Click to link them."
-            : "Stereo pairs linked: a click routes left and right together, as they are or swapped. Click to unlink them.")
+            ? "Channels unlinked: each click sets one point only (also in the menu bar and the routing matrix). Click to link them."
+            : "Channels linked: a click routes left and right together, as they are or swapped; a multichannel mix into another mix takes its channels from 3 on along onto the same ones there. Click to unlink them.")
     }
 
     /// Closed (linked) or with a slash (unlinked).
@@ -696,7 +696,16 @@ struct OutputMatrix: View {
                     let wanted = toRight == right ? InputMix.RouteBit.straight : InputMix.RouteBit.swapped
                     new = bits == wanted ? 0 : wanted
                 }
-                model.updateMix(mix.id) { $0.setRoutes(intoMix: other.id, new) }
+                model.updateMix(mix.id) { mix in
+                    if singlePoints {
+                        mix.setRoutes(intoMix: other.id, new)
+                    } else {
+                        // Linked: its other channels come and go with left and right.
+                        mix.intoChannels[other.id.uuidString] = nil
+                        mix.setRoutes(intoMix: other.id, new)
+                        mix.linkChannels(intoMix: other.id, of: other.channels)
+                    }
+                }
             }
             .disabled(loop)
             .opacity(loop ? 0.35 : 1)

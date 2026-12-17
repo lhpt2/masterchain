@@ -462,7 +462,12 @@ struct OutputPairsMenu: View {
                         let on = mix.intoMixes.contains(other.id)
                         Button {
                             model.updateMix(mix.id) { mix in
+                                mix.intoChannels[other.id.uuidString] = nil
                                 mix.setRoutes(intoMix: other.id, on ? 0 : InputMix.RouteBit.straight)
+                                // Linked channels: from 3 on onto the same ones there as well.
+                                if !Stored.bool(Keys.routingMatrixSinglePoints, false) {
+                                    mix.linkChannels(intoMix: other.id, of: other.channels)
+                                }
                             }
                         } label: {
                             let title = model.mixName(index)

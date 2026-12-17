@@ -26,7 +26,7 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
     /// Where its sides go in those mixes (mix ID → bits; missing: as they are): see `RouteBit`.
     public var intoRoutes: [String: Int] = [:]
     /// Into those mixes beyond its first two channels' four points: per mix ID, per channel of
-    /// it (as text), the channels there it plays on (missing: channel 3 on onto 3 and so on).
+    /// it (as text), the channels there it plays on (missing: none; see `linkChannels`).
     public var intoChannels: [String: [String: [Int]]] = [:]
     /// Its chains work on each of its channels alone (else on each pair of them).
     public var chainsPerChannel = false
@@ -66,8 +66,17 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         guard intoMixes.contains(target) else { return [] }
         let bits = routes(intoMix: target)
         let points = channel < 2 ? Self.pairPoints.filter { bits & $0.0 != 0 && $0.1 == channel }.map(\.2) : []
-        let more = intoChannels[target.uuidString]?[String(channel)] ?? (channel >= 2 ? [channel] : [])
+        let more = intoChannels[target.uuidString]?[String(channel)] ?? []
         return (points + more).filter { $0 < count }
+    }
+
+    /// Into another mix (of `count` channels) with linked channels: its channels from 3 on onto
+    /// the same ones there, as left and right go together.
+    public mutating func linkChannels(intoMix target: UUID, of count: Int) {
+        guard intoMixes.contains(target) else { return }
+        for channel in 2 ..< max(2, min(channels, count)) {
+            intoChannels[target.uuidString, default: [:]][String(channel)] = [channel]
+        }
     }
 
     /// Lets one of its channels play on a channel of another mix (of `count`), or not.

@@ -172,7 +172,7 @@ extension StereoRouter {
         // the stereo mix).
         if key == Self.spareTarget {
             guard !own.isEmpty else { return nil }
-            return (Self.appTapDescription(own, uuid: tap.uuid, bundleID: "spare", deviceUID: tappedDeviceUID, listening: true), [])
+            return (Self.appTapDescription(own, uuid: tap.uuid, bundleID: "spare", deviceUID: appTapDeviceUID, listening: true), [])
         }
         if let deviceUID = Self.captureDevice(key) {
             let description = CATapDescription(excludingProcesses: own, deviceUID: deviceUID, stream: 0)
@@ -188,7 +188,7 @@ extension StereoRouter {
         // An application that doesn't play now: its processes as they were.
         let tapped = objects.isEmpty ? tap.processes : objects
         guard !tapped.isEmpty else { return nil }
-        return (Self.appTapDescription(tapped, uuid: tap.uuid, bundleID: bundleID, deviceUID: tappedDeviceUID,
+        return (Self.appTapDescription(tapped, uuid: tap.uuid, bundleID: bundleID, deviceUID: appTapDeviceUID,
                                        listening: dormant), tapped)
     }
 

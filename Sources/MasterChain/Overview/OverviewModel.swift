@@ -76,6 +76,8 @@ struct OverviewLayout: Codable, Equatable {
     var leftWidth = 420.0
     var rightWidth = 420.0
     var bottomHeight = 380.0
+    /// Per place shared by both panels: the left one's share of it.
+    var splits: [OverviewPlace: Double] = [:]
 
     func place(of panel: OverviewPanel) -> OverviewPlace {
         panel == .mixer ? mixerPlace : matrixPlace

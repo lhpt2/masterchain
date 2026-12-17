@@ -47,8 +47,6 @@ extension RouterModel {
         }
     }
 
-    /// Appends a flat built-in EQ to the pair's chain and returns the slot ID.
-    @discardableResult
     /// An output's EQ in its own window – added first if its chain has none (the minimal
     /// edition's one effect).
     func showEQ(of pair: Int) {
@@ -57,6 +55,8 @@ extension RouterModel {
         openJSFXGraphics(id)
     }
 
+    /// Appends a flat built-in EQ to the pair's chain and returns the slot ID.
+    @discardableResult
     func addEQ(to pair: Int) -> UUID? {
         guard chain(for: pair).count < EffectChain.maxSlotsPerPair else { return nil }
         let id = UUID()

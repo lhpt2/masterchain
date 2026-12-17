@@ -96,7 +96,7 @@ private struct OwnStreamsSection: View {
                     }
                 }
             }
-            Text("Instead of one aggregate device of all interfaces, MasterChain runs on the clock of what it captures and hands each interface its sound through a resampler that follows the interface's clock. Only with combined interfaces; their inputs come the same way, with the same wait."))
+            Text("Instead of one aggregate device of all interfaces, MasterChain runs on the clock of what it captures and hands each interface its sound through a resampler that follows the interface's clock. Only with combined interfaces; their inputs come the same way, with the same wait.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

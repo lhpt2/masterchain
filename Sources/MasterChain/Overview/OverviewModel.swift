@@ -56,31 +56,29 @@ struct OverviewColumn: Codable, Equatable, Identifiable {
 
 /// A panel the overview can show beside or below its plugins.
 enum OverviewPanel: String, Codable, CaseIterable {
-    case mixer, matrix
+    case plugins, mixer, matrix
 }
 
 /// Where a panel is in the overview.
 enum OverviewPlace: String, Codable, CaseIterable {
-    case hidden = "", left, right, bottom
+    case hidden = "", top, left, right, bottom
 }
 
-/// What the overview shows where: the plugins (in the middle), the mixer and the matrix at the
-/// left, right or bottom (sharing a place: side by side, the one placed later on the right), the
-/// docks' sizes. Kept in the defaults (the view follows them), and in saved views.
+/// What the overview shows where: the plugins, the mixer and the matrix at the top, left, right
+/// or bottom (sharing a place: side by side, the one placed later on the right), the docks'
+/// sizes. Kept in the defaults (the view follows them), and in saved views.
 struct OverviewLayout: Codable, Equatable {
-    var showsPlugins = true
-    var mixerPlace = OverviewPlace.bottom
-    var matrixPlace = OverviewPlace.hidden
+    var places: [OverviewPanel: OverviewPlace] = [.plugins: .top, .mixer: .bottom]
     /// The panels in the order they were placed (the later on the right).
-    var order: [OverviewPanel] = [.mixer, .matrix]
+    var order = OverviewPanel.allCases
     var leftWidth = 420.0
     var rightWidth = 420.0
     var bottomHeight = 380.0
-    /// Per place shared by both panels: the left one's share of it.
-    var splits: [OverviewPlace: Double] = [:]
+    /// Per place shared by two panels or more: each one's share of it (summing to 1).
+    var splits: [OverviewPlace: [Double]] = [:]
 
     func place(of panel: OverviewPanel) -> OverviewPlace {
-        panel == .mixer ? mixerPlace : matrixPlace
+        places[panel] ?? .hidden
     }
 
     /// The panels at a place, left to right.
@@ -90,7 +88,7 @@ struct OverviewLayout: Codable, Equatable {
 
     /// Puts a panel somewhere; it goes after the others (on the right where they share it).
     mutating func setPlace(_ place: OverviewPlace, of panel: OverviewPanel) {
-        if panel == .mixer { mixerPlace = place } else { matrixPlace = place }
+        places[panel] = place
         order.removeAll { $0 == panel }
         order.append(panel)
     }
@@ -200,9 +198,12 @@ extension RouterModel {
             [OverviewColumn(title: title, rackPair: chain == nil ? pair : nil, rackChain: chain,
                             isRow: true, fillsWidth: true)]
         }
-        // Built-in views are plugin views: they show them (the panels stay as they are).
+        // Built-in views are plugin views: they show them (at the top, unless they are shown
+        // somewhere already; the other panels stay as they are).
         var layout = OverviewLayout.current
-        layout.showsPlugins = true
+        if layout.place(of: .plugins) == .hidden {
+            layout.setPlace(.top, of: .plugins)
+        }
         return SavedOverviewView(name: preset.name, columns: columns, layout: layout)
     }
 

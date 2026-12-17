@@ -118,11 +118,14 @@ pub struct MixSource {
     /// Its fader linked with the same source's in other mixes (those linked too).
     #[serde(default)]
     pub linked_gain: bool,
+    /// What the app keeps that the core doesn't know (strips, channels, …): handed back as it came.
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 impl MixSource {
     pub fn new(kind: SourceKind) -> Self {
-        MixSource { id: Uuid::new_v4(), kind, gain_db: 0.0, pan: 0.0, muted: false, solo: false, chain: None, linked_gain: false }
+        MixSource { id: Uuid::new_v4(), kind, gain_db: 0.0, pan: 0.0, muted: false, solo: false, chain: None, linked_gain: false, extra: Default::default() }
     }
 
     /// The key of the effect chain it runs through.
@@ -186,11 +189,18 @@ pub struct InputMix {
     /// Where its sides go in those mixes (mix ID → bits, see `route_bit`; missing: straight).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub into_routes: BTreeMap<String, i64>,
+    /// What the app keeps that the core doesn't know: handed back as it came.
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 impl InputMix {
     pub fn new(name: &str) -> Self {
+<<<<<<< HEAD
         InputMix { id: Uuid::new_v4(), name: name.into(), sources: vec![], volume_db: 0.0, muted: false, solo: false, pan: 0.0, outputs: vec![], into_mixes: vec![], into_routes: BTreeMap::new() }
+=======
+        InputMix { id: Uuid::new_v4(), name: name.into(), sources: vec![], volume_db: 0.0, muted: false, solo: false, pan: 0.0, output_pairs: vec![], pair_routes: BTreeMap::new(), into_mixes: vec![], into_routes: BTreeMap::new(), extra: Default::default() }
+>>>>>>> own_aggregate
     }
 
     /// The key of its own chain (after its sources are summed).
@@ -433,6 +443,16 @@ pub fn limited(mut mixes: Vec<InputMix>) -> Vec<InputMix> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fields_of_the_app_pass_through() {
+        let json = r#"{"id":"00000000-0000-0000-0000-000000000001","sources":[{"kind":{"input":{"channel":0}},"channels":6,"stripGains":[1.5]}],"chainsPerChannel":true}"#;
+        let mix: InputMix = serde_json::from_str(json).unwrap();
+        let back = serde_json::to_value(&mix).unwrap();
+        assert_eq!(back["chainsPerChannel"], true);
+        assert_eq!(back["sources"][0]["channels"], 6);
+        assert_eq!(back["sources"][0]["stripGains"][0], 1.5);
+    }
 
     fn app(id: &str) -> MixSource {
         MixSource::new(SourceKind::App { bundle_id: id.into(), name: id.into() })

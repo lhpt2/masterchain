@@ -142,6 +142,16 @@ extension RouterModel {
         if !linked.isEmpty { setFaderDB(of: linked, db) }
     }
 
+    /// Sets the output pairs' volumes at once (volume keys, a speaker's buttons), and the fader
+    /// links of those whose level changed follow them.
+    func setPairVolumesFollowingLinks(_ volumes: [PairVolume]) {
+        let before = pairVolumes
+        pairVolumes = volumes
+        for pair in volumes.indices where pair < before.count && volumes[pair].level != before[pair].level {
+            followLinks(of: Self.outputStripID(pair), db: OutputFader.db(volumes[pair].level))
+        }
+    }
+
     /// The output pairs' volumes as they play: muted too by any mute group they are in.
     func volumesApplyingGroups(_ volumes: [PairVolume]) -> [PairVolume] {
         let groups = mixerState.mixerGroups

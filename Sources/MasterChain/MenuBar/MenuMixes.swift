@@ -19,6 +19,13 @@ struct DeviceButtonsPicker: View {
             if model.audioState.deviceButtonsTarget == .mixes {
                 DeviceButtonsChoice()
             }
+            // Linked faders move along with what the buttons change.
+            if model.mixerGroups.contains(where: { $0.kind == .link && $0.members.count > 1 }) {
+                Image(systemName: "link")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .help("Linked faders: what the buttons move takes the others of its link along")
+            }
         }
     }
 }

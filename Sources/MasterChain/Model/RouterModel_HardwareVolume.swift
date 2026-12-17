@@ -112,7 +112,7 @@ extension RouterModel {
             shiftMixes(mixes, levelDelta: delta, muted: muteChanged ? now.muted : nil)
             let others = target == .keys && volumeKeysEnabled
             let chosen = target == .mixes ? Set(audioState.deviceButtonPairs) : []
-            pairVolumes = pairVolumes.indices.map { pair in
+            setPairVolumesFollowingLinks(pairVolumes.indices.map { pair in
                 var volume = pairVolumes[pair]
                 if own.contains(pair) {
                     volume.level = now.level
@@ -124,7 +124,7 @@ extension RouterModel {
                     if muteChanged { volume.muted = now.muted }
                 }
                 return volume
-            }
+            })
             return
         }
         for pair in own.sorted() {

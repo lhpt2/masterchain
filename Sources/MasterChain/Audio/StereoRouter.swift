@@ -202,7 +202,23 @@ final class StereoRouter {
             var entries = [[McMixSource]](repeating: [], count: lanes[m].count)
             for source in mix.sources.prefix(InputMix.maxSources) {
                 let gains = source.channelGains(soloInMix: soloInMix)
-                if source.strips > 1 {
+                if source.strips > 1, mix.stereo {
+                    // Into a stereo mix: its channels mixed down (or only the first two), its own
+                    // level and balance on top.
+                    for strip in 0 ..< (source.firstTwoOnly ? 2 : source.strips) {
+                        guard let k = index[source.stripKey(strip)] else { continue }
+                        let share = source.firstTwoOnly ? (strip == 0 ? (Float(1), Float(0)) : (0, 1))
+                            : MixSource.downmixGains(ofChannel: strip, of: source.strips)
+                        guard share.0 > 0 || share.1 > 0 else { continue }
+                        let (left, right) = (InputMix.place(ofChannel: 0, perChannel: perChannel), InputMix.place(ofChannel: 1, perChannel: perChannel))
+                        if left.lane == right.lane {
+                            entries[left.lane].append(McMixSource(source: UInt32(k), gain_left: share.0 * gains.left, gain_right: share.1 * gains.right))
+                        } else {
+                            entries[left.lane].append(McMixSource(source: UInt32(k), gain_left: share.0 * gains.left, gain_right: 0))
+                            entries[right.lane].append(McMixSource(source: UInt32(k), gain_left: 0, gain_right: share.1 * gains.right))
+                        }
+                    }
+                } else if source.strips > 1 {
                     let level = max(gains.left, gains.right)
                     for strip in 0 ..< source.strips {
                         let level = level * source.stripGain(strip)

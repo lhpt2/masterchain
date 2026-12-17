@@ -76,6 +76,15 @@ struct SourceStrip: View {
                 Button("Single view…") { model.showSourceRack(source, in: mix.id) }
             #endif
             ChainChoiceMenu(mix: mix, source: source)
+            // A multichannel source in a stereo mix: how it becomes two channels.
+            if mix.stereo, source.strips > 1 {
+                Picker("Into stereo", selection: Binding(get: { source.firstTwoOnly }, set: { only in
+                    model.updateSource(source.id, in: mix.id) { $0.firstTwoOnly = only }
+                })) {
+                    Text("Mix all \(source.strips) channels down").tag(false)
+                    Text("Only the first two channels").tag(true)
+                }
+            }
             MixGroupsMenu(mix: source.id)
             // A strip of its own in another mix as well (the same chain).
             if source.kind != .others {

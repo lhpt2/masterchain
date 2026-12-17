@@ -27,11 +27,15 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
     public var intoRoutes: [String: Int] = [:]
     /// Its chains work on each of its channels alone (else on each pair of them).
     public var chainsPerChannel = false
+    /// A stereo output: its multichannel sources come in as two channels (each by its
+    /// `firstTwoOnly`), the mix stays at two.
+    public var stereo = false
 
     /// Its channels: as many as its widest source has, or the highest one a strip plays on
     /// (at least two).
     public var channels: Int {
-        max(2, sources.map { source in
+        guard !stereo else { return 2 }
+        return max(2, sources.map { source in
             source.strips > 1 ? max(source.strips, (0 ..< source.strips).map { source.stripTarget($0) + 1 }.max() ?? 0) : 2
         }.max() ?? 2)
     }
@@ -190,7 +194,7 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
 
     /// Fields added later are optional when decoding.
     private enum CodingKeys: String, CodingKey {
-        case id, name, sources, volumeDB, muted, solo, pan, outputs, intoMixes, intoRoutes, chainsPerChannel
+        case id, name, sources, volumeDB, muted, solo, pan, outputs, intoMixes, intoRoutes, chainsPerChannel, stereo
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -205,6 +209,9 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         try c.encode(outputs, forKey: .outputs)
         if chainsPerChannel {
             try c.encode(chainsPerChannel, forKey: .chainsPerChannel)
+        }
+        if stereo {
+            try c.encode(stereo, forKey: .stereo)
         }
         if !intoMixes.isEmpty {
             try c.encode(intoMixes, forKey: .intoMixes)
@@ -227,6 +234,7 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         intoRoutes = try c.decodeIfPresent([String: Int].self, forKey: .intoRoutes) ?? [:]
         outputs = try c.decodeIfPresent([[Int]].self, forKey: .outputs) ?? []
         chainsPerChannel = try c.decodeIfPresent(Bool.self, forKey: .chainsPerChannel) ?? false
+        stereo = try c.decodeIfPresent(Bool.self, forKey: .stereo) ?? false
     }
 }
 
@@ -293,6 +301,8 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
     /// Its strips' faders as one group (moving one sets all to its level), and their mutes.
     public var linksStripFaders = false
     public var linksStripMutes = false
+    /// In a stereo mix (`InputMix.stereo`): only its first two channels, else all mixed down.
+    public var firstTwoOnly = false
 
     /// A strip's level in dB.
     public func stripGainDB(_ strip: Int) -> Double {
@@ -352,6 +362,20 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
         return min(count, Self.maxChannels, chosenChannels != nil ? Self.maxChannels : max(Self.shownStrips, playedChannels))
     }
 
+    /// A channel's share of left and right when its source of `count` channels is mixed down
+    /// to stereo: L and R as they are, the center (5 channels or more) on both at -3 dB, the
+    /// LFE (6 or more) left out, the others to their side at -3 dB.
+    public static func downmixGains(ofChannel channel: Int, of count: Int) -> (left: Float, right: Float) {
+        let half: Float = 0.7071
+        switch channel {
+        case 0: return (1, 0)
+        case 1: return (0, 1)
+        case 2 where count >= 5: return (half, half)
+        case 3 where count >= 6: return (0, 0)
+        default: return channel % 2 == 0 ? (half, 0) : (0, half)
+        }
+    }
+
     /// Strips shown of a source without a choice, unless more channels play.
     public static let shownStrips = 6
 
@@ -394,7 +418,7 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
 
     /// Fields added later are optional when decoding.
     private enum CodingKeys: String, CodingKey {
-        case id, kind, gainDB, pan, muted, solo, chain, linkedGain, channels, chosenChannels, stripGains, mutedStrips, playedChannels, stripTargets, linksStripFaders, linksStripMutes
+        case id, kind, gainDB, pan, muted, solo, chain, linkedGain, channels, chosenChannels, stripGains, mutedStrips, playedChannels, stripTargets, linksStripFaders, linksStripMutes, firstTwoOnly
     }
 
     public init(from decoder: Decoder) throws {
@@ -415,6 +439,7 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
         stripTargets = try c.decodeIfPresent([Int].self, forKey: .stripTargets) ?? []
         linksStripFaders = try c.decodeIfPresent(Bool.self, forKey: .linksStripFaders) ?? false
         linksStripMutes = try c.decodeIfPresent(Bool.self, forKey: .linksStripMutes) ?? false
+        firstTwoOnly = try c.decodeIfPresent(Bool.self, forKey: .firstTwoOnly) ?? false
     }
 
     /// Its gains in a mix where some sources are soloed (`soloInMix`): silent unless it is one.

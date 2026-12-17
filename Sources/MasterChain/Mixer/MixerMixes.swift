@@ -27,7 +27,8 @@ struct MixGroup: View {
                     HStack(alignment: .top, spacing: 4) {
                         ForEach(shown) { source in
                             // More than two channels: a column per channel in one strip.
-                            if source.strips == 1 {
+                            // (Into a stereo mix: as two channels.)
+                            if source.strips == 1 || mix.stereo {
                                 SourceStrip(mix: mix, source: source)
                             } else {
                                 MultichannelSourceStrip(mix: mix, source: source)
@@ -164,6 +165,8 @@ struct MixStrip: View {
             // As many channels as its widest source: its chains on each pair of them or each alone.
             Toggle("Chains on each channel alone (\(mix.channels) channels)", isOn: Binding(
                 get: { mix.chainsPerChannel }, set: { model.setChainsPerChannel(mix.id, $0) }))
+            Toggle("Stereo output (multichannel sources as two channels)", isOn: Binding(
+                get: { mix.stereo }, set: { on in model.updateMix(mix.id) { $0.stereo = on } }))
             Divider()
             let position = model.mixerOrder.firstIndex(of: mix.id) ?? 0
             Button("Move left") { model.moveMix(mix.id, by: -1) }

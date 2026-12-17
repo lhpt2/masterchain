@@ -93,6 +93,7 @@ enum Keys {
     static let overviewMixerHeight = "overviewMixerHeight"
     static let overviewShortcut = "overviewShortcut"
     static let overviewShowsMixer = "overviewShowsMixer"
+    static let overviewShowsPlugins = "overviewShowsPlugins"
     /// Where the overview shows the routing matrix: "" (not), "left", "right".
     static let overviewMatrixSide = "overviewMatrixSide"
     static let overviewMatrixWidth = "overviewMatrixWidth"

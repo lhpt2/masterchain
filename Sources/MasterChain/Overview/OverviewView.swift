@@ -9,6 +9,7 @@ struct OverviewView: View {
     @AppStorage(Keys.overviewMixerHeight) private var mixerHeight: Double = 380
     /// The mixer half (hidden: the columns and rows reach the window's bottom).
     @AppStorage(Keys.overviewShowsMixer) private var showsMixer = true
+    @AppStorage(Keys.overviewShowsPlugins) private var showsPlugins = true
     /// The routing matrix at the left or right ("": not shown), and its width.
     @AppStorage(Keys.overviewMatrixSide) private var matrixSide = ""
     @AppStorage(Keys.overviewMatrixWidth) private var matrixWidth: Double = 420
@@ -104,11 +105,21 @@ struct OverviewView: View {
         let height = min(max(mixerHeight, smallest), limit)
         return Group {
             VStack(spacing: 0) {
-                // The columns take what the mixer leaves (they scroll); never push it out.
-                OverviewColumns()
-                    .frame(minHeight: 0, maxHeight: .infinity)
-                    .clipped()
-                if showsMixer {
+                // The columns take what the mixer leaves (they scroll); never push it out. Hidden:
+                // only their bar (with the menus) stays, the mixer takes the rest.
+                if showsPlugins {
+                    OverviewColumns()
+                        .frame(minHeight: 0, maxHeight: .infinity)
+                        .clipped()
+                } else {
+                    OverviewColumns()
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if showsMixer, !showsPlugins {
+                    InputMixerView(embedded: true)
+                        .frame(maxHeight: .infinity)
+                        .clipped()
+                } else if showsMixer {
                     ResizeBar(axis: .vertical, help: Text("Drag to change the mixer's height; double-click for its usual height")) { translation in
                         let start = dragStart ?? height
                         dragStart = start
@@ -300,6 +311,7 @@ struct ResizeBar: View {
 struct OverviewColumns: View {
     @Environment(RouterModel.self) private var model
     @AppStorage(Keys.overviewShowsMixer) private var showsMixer = true
+    @AppStorage(Keys.overviewShowsPlugins) private var showsPlugins = true
     @AppStorage(Keys.overviewMatrixSide) private var matrixSide = ""
 
     var body: some View {
@@ -330,6 +342,9 @@ struct OverviewColumns: View {
                         Label("Add row", systemImage: "rectangle.split.3x1")
                     }
                     Divider()
+                    Toggle(isOn: $showsPlugins) {
+                        Label("Plugins", systemImage: "puzzlepiece.extension")
+                    }
                     Toggle(isOn: $showsMixer) {
                         Label("Mixer", systemImage: "slider.vertical.3")
                     }
@@ -346,9 +361,11 @@ struct OverviewColumns: View {
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .help("More: add a column (effects one below the other) or a row (side by side), show the mixer, the routing matrix at the left or right")
+                .help("More: add a column (effects one below the other) or a row (side by side), show the plugins, the mixer, the routing matrix at the left or right")
             }
-            if model.overviewColumns.isEmpty {
+            if !showsPlugins {
+                EmptyView()
+            } else if model.overviewColumns.isEmpty {
                 VStack(spacing: 6) {
                     Text("No columns yet.")
                     Text("Add a column or a row above, then drag effects into it – from the effects window, the mixer or a rack.")

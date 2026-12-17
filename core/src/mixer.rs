@@ -196,11 +196,7 @@ pub struct InputMix {
 
 impl InputMix {
     pub fn new(name: &str) -> Self {
-<<<<<<< HEAD
-        InputMix { id: Uuid::new_v4(), name: name.into(), sources: vec![], volume_db: 0.0, muted: false, solo: false, pan: 0.0, outputs: vec![], into_mixes: vec![], into_routes: BTreeMap::new() }
-=======
-        InputMix { id: Uuid::new_v4(), name: name.into(), sources: vec![], volume_db: 0.0, muted: false, solo: false, pan: 0.0, output_pairs: vec![], pair_routes: BTreeMap::new(), into_mixes: vec![], into_routes: BTreeMap::new(), extra: Default::default() }
->>>>>>> own_aggregate
+        InputMix { id: Uuid::new_v4(), name: name.into(), sources: vec![], volume_db: 0.0, muted: false, solo: false, pan: 0.0, outputs: vec![], into_mixes: vec![], into_routes: BTreeMap::new(), extra: Default::default() }
     }
 
     /// The key of its own chain (after its sources are summed).

@@ -9,6 +9,11 @@ struct OverviewView: View {
     @AppStorage(Keys.overviewMixerHeight) private var mixerHeight: Double = 380
     /// The mixer half (hidden: the columns and rows reach the window's bottom).
     @AppStorage(Keys.overviewShowsMixer) private var showsMixer = true
+    /// The routing matrix at the left or right ("": not shown), and its width.
+    @AppStorage(Keys.overviewMatrixSide) private var matrixSide = ""
+    @AppStorage(Keys.overviewMatrixWidth) private var matrixWidth: Double = 420
+    @State private var matrixDragStart: Double?
+    @State private var matrixDragWidth: Double?
     @State private var dragStart: Double?
     /// The mixer's height while its bar is dragged (applied when the mouse is let go).
     @State private var dragHeight: Double?
@@ -41,6 +46,58 @@ struct OverviewView: View {
     }
 
     private func content(size: CGSize) -> some View {
+        // The routing matrix beside the columns and the mixer (they share the rest).
+        let side = matrixSide
+        let smallestMatrix = 220.0
+        let matrixLimit = max(Double(size.width) - 480, smallestMatrix)
+        let width = side.isEmpty ? 0 : min(max(matrixWidth, smallestMatrix), matrixLimit)
+        let rest = CGSize(width: max(size.width - (side.isEmpty ? 0 : CGFloat(width) + 8), 0), height: size.height)
+        return HStack(spacing: 0) {
+            if side == "left" {
+                matrix(width: width)
+                matrixBar(width: width, limit: matrixLimit, sign: 1)
+            }
+            columnsAndMixer(size: rest)
+            if side == "right" {
+                matrixBar(width: width, limit: matrixLimit, sign: -1)
+                matrix(width: width)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .overlay(alignment: side == "left" ? .leading : .trailing) {
+            if let matrixDragWidth {
+                ResizeGuide(axis: .horizontal, size: matrixDragWidth, total: Double(size.width))
+                    .offset(x: (side == "left" ? 1 : -1) * (CGFloat(matrixDragWidth) + 4))
+            }
+        }
+    }
+
+    private func matrix(width: Double) -> some View {
+        RoutingMatrixView()
+            .padding(8)
+            .frame(width: CGFloat(width))
+            .frame(maxHeight: .infinity)
+            .clipped()
+    }
+
+    /// The bar between the matrix and the rest (sign: +1 when dragging right widens it).
+    private func matrixBar(width: Double, limit: Double, sign: Double) -> some View {
+        ResizeBar(axis: .horizontal, help: Text("Drag to change the routing matrix's width; double-click for its usual width")) { translation in
+            let start = matrixDragStart ?? width
+            matrixDragStart = start
+            matrixDragWidth = min(max(start + sign * translation, 220), limit)
+        } onEnd: {
+            if let matrixDragWidth {
+                matrixWidth = matrixDragWidth
+            }
+            matrixDragWidth = nil
+            matrixDragStart = nil
+        } onReset: {
+            matrixWidth = 420
+        }
+    }
+
+    private func columnsAndMixer(size: CGSize) -> some View {
         // The mixer: at least a fifth of the overview (and what its strips need at the least).
         let smallest = max(Double(size.height) * 0.2, 260)
         let limit = max(Double(size.height) - 160, smallest)
@@ -243,6 +300,7 @@ struct ResizeBar: View {
 struct OverviewColumns: View {
     @Environment(RouterModel.self) private var model
     @AppStorage(Keys.overviewShowsMixer) private var showsMixer = true
+    @AppStorage(Keys.overviewMatrixSide) private var matrixSide = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -271,6 +329,16 @@ struct OverviewColumns: View {
                 .help("A row: its effects side by side, as high as the space above the mixer")
                 OverviewViewsMenu()
                 OverviewWindowsMenu()
+                Picker(selection: $matrixSide) {
+                    Text("No matrix").tag("")
+                    Text("Matrix left").tag("left")
+                    Text("Matrix right").tag("right")
+                } label: {
+                    Label("Routing matrix", systemImage: "square.grid.3x3")
+                }
+                .pickerStyle(.menu)
+                .fixedSize()
+                .help("Show the routing matrix at the left or right; it shares the room with the plugins and the mixer")
                 Toggle(isOn: $showsMixer) {
                     Label("Mixer", systemImage: "slider.vertical.3")
                 }

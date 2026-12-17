@@ -549,7 +549,7 @@ struct OutputMatrix: View {
                         Text(model.mixName(target)).font(.caption2.weight(.semibold)).lineLimit(1).truncationMode(.tail)
                         .helpWhenTruncated(model.mixName(target))
                     }
-                    .frame(width: 2 * cell)
+                    .frame(width: CGFloat(targetWidth(target)) * cell)
                     .help(Text("Into \(model.mixName(target)) (nested, after the fader)"))
                 }
             }
@@ -561,9 +561,12 @@ struct OutputMatrix: View {
                         .foregroundStyle(.secondary)
                         .frame(width: cell)
                 }
-                ForEach(targetMixes, id: \.self) { _ in
-                    Text(verbatim: "L").font(.caption2).foregroundStyle(.secondary).frame(width: cell)
-                    Text(verbatim: "R").font(.caption2).foregroundStyle(.secondary).frame(width: cell)
+                ForEach(targetMixes, id: \.self) { target in
+                    let count = targetWidth(target)
+                    ForEach(0 ..< count, id: \.self) { channel in
+                        Text(verbatim: InputMix.channelName(channel, of: count)).font(.caption2).foregroundStyle(.secondary)
+                            .lineLimit(1).minimumScaleFactor(0.6).frame(width: cell)
+                    }
                 }
             }
         }
@@ -607,12 +610,15 @@ struct OutputMatrix: View {
             ForEach(targetMixes, id: \.self) { target in
                 nestCell(index, right: right, target: target, toRight: false)
                 nestCell(index, right: right, target: target, toRight: true)
+                ForEach(2 ..< targetWidth(target), id: \.self) { to in
+                    channelNestCell(index, channel: right ? 1 : 0, target: target, to: to)
+                }
             }
         }
     }
 
-    /// A further channel of a surround mix (3 on): a cell per output channel, each on its own;
-    /// nothing nested (only its first two channels play into other mixes).
+    /// A further channel of a surround mix (3 on): a cell per output channel and per channel of
+    /// the other mixes, each on its own.
     private func channelRow(_ index: Int, channel: Int) -> some View {
         let mix = model.inputMixes[index]
         let color = model.pairColor(RouterModel.mixChainBase + index)
@@ -633,9 +639,39 @@ struct OutputMatrix: View {
                 }
                 .help(on ? Text("\(title) plays on \(output + 1) – click: off") : Text("Play \(title) on \(output + 1)"))
             }
-            ForEach(targetMixes, id: \.self) { _ in
-                Color.secondary.opacity(0.03).frame(width: 2 * cell, height: cell)
+            ForEach(targetMixes, id: \.self) { target in
+                ForEach(0 ..< targetWidth(target), id: \.self) { to in
+                    channelNestCell(index, channel: channel, target: target, to: to)
+                }
             }
+        }
+    }
+
+    /// The columns of a mix as a target: its channels (at least its two).
+    private func targetWidth(_ target: Int) -> Int {
+        target < model.inputMixes.count ? model.inputMixes[target].channels : 2
+    }
+
+    /// One channel of a mix into one channel of another (each point on its own). Not into
+    /// itself, nor into one that plays into it.
+    @ViewBuilder
+    private func channelNestCell(_ index: Int, channel: Int, target: Int, to: Int) -> some View {
+        if index < model.inputMixes.count, target < model.inputMixes.count, index != target {
+            let mixes = model.inputMixes
+            let mix = mixes[index], other = mixes[target]
+            let title = model.mixName(index) + " " + InputMix.channelName(channel, of: mix.channels)
+            let into = model.mixName(target) + " " + InputMix.channelName(to, of: other.channels)
+            let on = mix.targets(ofChannel: channel, intoMix: other.id, of: other.channels).contains(to)
+            let loop = !mix.intoMixes.contains(other.id) && mixes.wouldNest(mix.id, into: other.id)
+            matrixCell(on: on, color: model.pairColor(RouterModel.mixChainBase + target), pairStart: to % 2 == 0) {
+                model.updateMix(mix.id) { $0.setTarget(to, ofChannel: channel, intoMix: other.id, of: other.channels, !on) }
+            }
+            .disabled(loop)
+            .opacity(loop ? 0.35 : 1)
+            .help(loop ? Text("\(model.mixName(target)) plays into \(model.mixName(index)): that would be a loop")
+                : on ? Text("\(title) plays into \(into) – click: off") : Text("Play \(title) into \(into)"))
+        } else {
+            Color.secondary.opacity(0.03).frame(width: cell, height: cell)
         }
     }
 

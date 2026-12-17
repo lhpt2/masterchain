@@ -25,6 +25,9 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
     public var intoMixes: [UUID] = []
     /// Where its sides go in those mixes (mix ID → bits; missing: as they are): see `RouteBit`.
     public var intoRoutes: [String: Int] = [:]
+    /// Into those mixes beyond its first two channels' four points: per mix ID, per channel of
+    /// it (as text), the channels there it plays on (missing: channel 3 on onto 3 and so on).
+    public var intoChannels: [String: [String: [Int]]] = [:]
     /// Its chains work on each of its channels alone (else on each pair of them).
     public var chainsPerChannel = false
     /// A stereo output: its multichannel sources come in as two channels (each by its
@@ -58,6 +61,36 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         return channel < names.count ? names[channel] : "\(channel + 1)"
     }
 
+    /// The channels of another mix (of `count`) one of its channels plays on.
+    public func targets(ofChannel channel: Int, intoMix target: UUID, of count: Int) -> [Int] {
+        guard intoMixes.contains(target) else { return [] }
+        let bits = routes(intoMix: target)
+        let points = channel < 2 ? Self.pairPoints.filter { bits & $0.0 != 0 && $0.1 == channel }.map(\.2) : []
+        let more = intoChannels[target.uuidString]?[String(channel)] ?? (channel >= 2 ? [channel] : [])
+        return (points + more).filter { $0 < count }
+    }
+
+    /// Lets one of its channels play on a channel of another mix (of `count`), or not.
+    public mutating func setTarget(_ to: Int, ofChannel channel: Int, intoMix target: UUID, of count: Int, _ on: Bool) {
+        if channel < 2, to < 2 {
+            let point = Self.pairPoints.first { $0.1 == channel && $0.2 == to }?.0 ?? 0
+            let bits = routes(intoMix: target)
+            return setRoutes(intoMix: target, on ? bits | point : bits & ~point)
+        }
+        let key = target.uuidString
+        if !intoMixes.contains(target) {
+            intoMixes.append(target)
+            intoRoutes[key] = 0
+        }
+        var list = targets(ofChannel: channel, intoMix: target, of: count).filter { channel >= 2 || $0 >= 2 }
+        list.removeAll { $0 == to }
+        if on { list = (list + [to]).sorted() }
+        intoChannels[key, default: [:]][String(channel)] = list
+        if routes(intoMix: target) == 0 {
+            setRoutes(intoMix: target, 0)
+        }
+    }
+
     /// Where one of its channels is in its lanes: the lane, and the lane's side (0: left, 1:
     /// right – a channel alone in its lane keeps its side, so a stereo source needs no crossing).
     public static func place(ofChannel channel: Int, perChannel: Bool) -> (lane: Int, side: Int) {
@@ -69,11 +102,16 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         intoMixes.contains(target) ? intoRoutes[target.uuidString] ?? RouteBit.straight : 0
     }
 
-    /// Sets its points into another mix (0: not into it any more).
+    /// Sets its points into another mix (0: not into it any more, unless channels beyond the
+    /// first two play there).
     public mutating func setRoutes(intoMix target: UUID, _ bits: Int) {
-        if bits == 0 {
+        let key = target.uuidString
+        if bits == 0, intoChannels[key]?.values.contains(where: { !$0.isEmpty }) == true {
+            intoRoutes[key] = 0
+        } else if bits == 0 {
             intoMixes.removeAll { $0 == target }
-            intoRoutes[target.uuidString] = nil
+            intoRoutes[key] = nil
+            intoChannels[key] = nil
         } else {
             if !intoMixes.contains(target) { intoMixes.append(target) }
             intoRoutes[target.uuidString] = bits == RouteBit.straight ? nil : bits
@@ -194,7 +232,7 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
 
     /// Fields added later are optional when decoding.
     private enum CodingKeys: String, CodingKey {
-        case id, name, sources, volumeDB, muted, solo, pan, outputs, intoMixes, intoRoutes, chainsPerChannel, stereo
+        case id, name, sources, volumeDB, muted, solo, pan, outputs, intoMixes, intoRoutes, intoChannels, chainsPerChannel, stereo
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -219,6 +257,9 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         if !intoRoutes.isEmpty {
             try c.encode(intoRoutes, forKey: .intoRoutes)
         }
+        if !intoChannels.isEmpty {
+            try c.encode(intoChannels, forKey: .intoChannels)
+        }
     }
 
     public init(from decoder: Decoder) throws {
@@ -232,6 +273,7 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         pan = try c.decodeIfPresent(Double.self, forKey: .pan) ?? 0
         intoMixes = try c.decodeIfPresent([UUID].self, forKey: .intoMixes) ?? []
         intoRoutes = try c.decodeIfPresent([String: Int].self, forKey: .intoRoutes) ?? [:]
+        intoChannels = try c.decodeIfPresent([String: [String: [Int]]].self, forKey: .intoChannels) ?? [:]
         outputs = try c.decodeIfPresent([[Int]].self, forKey: .outputs) ?? []
         chainsPerChannel = try c.decodeIfPresent(Bool.self, forKey: .chainsPerChannel) ?? false
         stereo = try c.decodeIfPresent(Bool.self, forKey: .stereo) ?? false

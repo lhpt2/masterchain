@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Multichannel: every channel of a mix plays into any channel of other mixes (routing window: a column per channel of the target mix, a row per channel 3+); by default channel 3 on goes onto the same channel there.
 - Multichannel: a stereo strip that becomes a multichannel one keeps its chain on channel 1 and gets a copy on channel 2 (if channel 2 had none); back to stereo, channel 1's chain plays.
 - Multichannel: a mix can have a stereo output (its context menu): its multichannel sources then come in as normal two-channel strips, mixed down (center and surrounds at -3 dB, LFE left out) or with only their first two channels (the source's context menu).
 - Mixer: clicking anywhere on a strip marks it – sources, channel columns, mixes and outputs; ⌘ adds, ⇧ a range, a multichannel source's head marks all its columns. Fader (by the same dB), mute, solo, pan and mono act on all marked; their context menus then offer mute/unmute all, all faders to 0 dB, a linked-fader or mute group of them and unmark.

@@ -249,13 +249,14 @@ final class StereoRouter {
             }
             for target in mix.intoMixes {
                 guard let t = mixes.firstIndex(where: { $0.id == target }) else { continue }
-                let bits = mix.routes(intoMix: target)
-                for (bit, from, to) in [(1, 0, 0), (2, 0, 1), (4, 1, 0), (8, 1, 1)] where bits & bit != 0 {
-                    let source = InputMix.place(ofChannel: from, perChannel: perChannel)
-                    let goal = InputMix.place(ofChannel: to, perChannel: mixes[t].chainsPerChannel)
-                    guard goal.lane < lanes[t].count else { continue }
-                    let bit = 2 * lanes[t][goal.lane] + goal.side
-                    into[source.lane][source.side][bit / 64] |= 1 << UInt64(bit % 64)
+                for from in 0 ..< mix.channels {
+                    for to in mix.targets(ofChannel: from, intoMix: target, of: mixes[t].channels) {
+                        let source = InputMix.place(ofChannel: from, perChannel: perChannel)
+                        let goal = InputMix.place(ofChannel: to, perChannel: mixes[t].chainsPerChannel)
+                        guard goal.lane < lanes[t].count else { continue }
+                        let bit = 2 * lanes[t][goal.lane] + goal.side
+                        into[source.lane][source.side][bit / 64] |= 1 << UInt64(bit % 64)
+                    }
                 }
             }
             let balance = InputMix.balanceGains(mix.pan)

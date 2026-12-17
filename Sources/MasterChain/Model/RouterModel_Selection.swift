@@ -53,7 +53,7 @@ extension RouterModel {
     }
 
     /// A click anywhere on a strip: ⌘ adds or takes it out, ⇧ marks the range from the last one,
-    /// a plain click marks only it – unless it is marked already (its controls then act on all).
+    /// a plain click marks only it (the others' marks go).
     func clickStrip(_ ref: StripRef) {
         clickStrips([ref])
     }
@@ -76,7 +76,7 @@ extension RouterModel {
             selection.formUnion(refs)
             mixerState.selectedStrips = selection
             return
-        } else if !refs.allSatisfy(selection.contains) {
+        } else {
             selection = Set(refs)
         }
         mixerState.selectionAnchor = last

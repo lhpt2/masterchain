@@ -321,11 +321,14 @@ struct OverviewColumns: View {
                 WindowDragGrip()
                     .frame(width: 18, height: 18)
                     .help("Drag to move the window (⌘-drag anywhere works too)")
-                Text("Plugins").font(.headline)
-                Text("Drag effects here (from the mixer, the effects window or another column), or add them with a column's menu.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                // The plugin views' title: hidden with them (the menus stay).
+                if showsPlugins {
+                    Text("Plugins").font(.headline)
+                    Text("Drag effects here (from the mixer, the effects window or another column), or add them with a column's menu.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
                 Spacer()
                 OverviewViewsMenu()
                 OverviewWindowsMenu()

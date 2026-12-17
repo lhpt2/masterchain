@@ -52,8 +52,24 @@ struct OverviewView: View {
         let smallestMatrix = 220.0
         let matrixLimit = max(Double(size.width) - 480, smallestMatrix)
         let width = side.isEmpty ? 0 : min(max(matrixWidth, smallestMatrix), matrixLimit)
-        let rest = CGSize(width: max(size.width - (side.isEmpty ? 0 : CGFloat(width) + 8), 0), height: size.height)
-        return HStack(spacing: 0) {
+        // The window's bar on top: its grip in the corner, the views, windows and more.
+        let barHeight: CGFloat = 30
+        let below = CGSize(width: size.width, height: max(size.height - barHeight, 0))
+        let rest = CGSize(width: max(size.width - (side.isEmpty ? 0 : CGFloat(width) + 8), 0), height: below.height)
+        return VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                // Moves the window (the overlay has no title bar).
+                WindowDragGrip()
+                    .frame(width: 18, height: 18)
+                    .help("Drag to move the window (⌘-drag anywhere works too)")
+                OverviewViewsMenu()
+                OverviewWindowsMenu()
+                OverviewMoreMenu()
+                Spacer()
+            }
+            .padding(.horizontal, 10)
+            .frame(height: barHeight)
+            HStack(spacing: 0) {
             if side == "left" {
                 matrix(width: width)
                 matrixBar(width: width, limit: matrixLimit, sign: 1)
@@ -64,14 +80,9 @@ struct OverviewView: View {
                 matrix(width: width)
             }
         }
-        .frame(width: size.width, height: size.height)
-        // Moves the window (the overlay has no title bar): always in the top left corner.
-        .overlay(alignment: .topLeading) {
-            WindowDragGrip()
-                .frame(width: 18, height: 18)
-                .help("Drag to move the window (⌘-drag anywhere works too)")
-                .padding(10)
+            .frame(width: below.width, height: below.height)
         }
+        .frame(width: size.width, height: size.height)
         .overlay(alignment: side == "left" ? .leading : .trailing) {
             if let matrixDragWidth {
                 ResizeGuide(axis: .horizontal, size: matrixDragWidth, total: Double(size.width))
@@ -83,8 +94,6 @@ struct OverviewView: View {
     private func matrix(width: Double) -> some View {
         RoutingMatrixView()
             .padding(8)
-            // At the left: below the window's grip in the corner.
-            .padding(.top, matrixSide == "left" ? 22 : 0)
             .frame(width: CGFloat(width))
             .frame(maxHeight: .infinity)
             .clipped()
@@ -115,14 +124,11 @@ struct OverviewView: View {
         return Group {
             VStack(spacing: 0) {
                 // The columns take what the mixer leaves (they scroll); never push it out. Hidden:
-                // only their bar (with the menus) stays, the mixer takes the rest.
+                // the mixer takes the rest.
                 if showsPlugins {
                     OverviewColumns()
                         .frame(minHeight: 0, maxHeight: .infinity)
                         .clipped()
-                } else {
-                    OverviewColumns()
-                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if showsMixer, !showsPlugins {
                     InputMixerView(embedded: true)
@@ -325,55 +331,16 @@ struct OverviewColumns: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                // Room for the window's grip in the corner (when nothing is left of the plugins).
-                if matrixSide != "left" {
-                    Color.clear.frame(width: 18, height: 18)
-                }
-                // The plugin views' title: hidden with them (the menus stay).
-                if showsPlugins {
+            // The plugin views' title: hidden with them.
+            if showsPlugins {
+                HStack {
                     Text("Plugins").font(.headline)
                     Text("Drag effects here (from the mixer, the effects window or another column), or add them with a column's menu.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                    Spacer()
                 }
-                Spacer()
-                OverviewViewsMenu()
-                OverviewWindowsMenu()
-                // The rest in one menu, as in the mixer.
-                Menu {
-                    Button {
-                        model.overviewColumns.append(OverviewColumn(title: String(localized: "Column \(model.overviewColumns.count + 1)")))
-                    } label: {
-                        Label("Add column", systemImage: "rectangle.split.1x2")
-                    }
-                    Button {
-                        model.overviewColumns.append(OverviewColumn(title: String(localized: "Row \(model.overviewColumns.count + 1)"), isRow: true))
-                    } label: {
-                        Label("Add row", systemImage: "rectangle.split.3x1")
-                    }
-                    Divider()
-                    Toggle(isOn: $showsPlugins) {
-                        Label("Plugins", systemImage: "puzzlepiece.extension")
-                    }
-                    Toggle(isOn: $showsMixer) {
-                        Label("Mixer", systemImage: "slider.vertical.3")
-                    }
-                    Picker(selection: $matrixSide) {
-                        Text("No matrix").tag("")
-                        Text("Matrix left").tag("left")
-                        Text("Matrix right").tag("right")
-                    } label: {
-                        Label("Routing matrix", systemImage: "square.grid.3x3")
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help("More: add a column (effects one below the other) or a row (side by side), show the plugins, the mixer, the routing matrix at the left or right")
             }
             if !showsPlugins {
                 EmptyView()
@@ -411,6 +378,50 @@ struct OverviewColumns: View {
             }
         }
         .padding(10)
+    }
+}
+
+/// The overview's less used controls in one menu, as in the mixer.
+struct OverviewMoreMenu: View {
+    @Environment(RouterModel.self) private var model
+    @AppStorage(Keys.overviewShowsMixer) private var showsMixer = true
+    @AppStorage(Keys.overviewShowsPlugins) private var showsPlugins = true
+    @AppStorage(Keys.overviewMatrixSide) private var matrixSide = ""
+
+    var body: some View {
+                // The rest in one menu, as in the mixer.
+                Menu {
+                    Button {
+                        model.overviewColumns.append(OverviewColumn(title: String(localized: "Column \(model.overviewColumns.count + 1)")))
+                    } label: {
+                        Label("Add column", systemImage: "rectangle.split.1x2")
+                    }
+                    Button {
+                        model.overviewColumns.append(OverviewColumn(title: String(localized: "Row \(model.overviewColumns.count + 1)"), isRow: true))
+                    } label: {
+                        Label("Add row", systemImage: "rectangle.split.3x1")
+                    }
+                    Divider()
+                    Toggle(isOn: $showsPlugins) {
+                        Label("Plugins", systemImage: "puzzlepiece.extension")
+                    }
+                    Toggle(isOn: $showsMixer) {
+                        Label("Mixer", systemImage: "slider.vertical.3")
+                    }
+                    Picker(selection: $matrixSide) {
+                        Text("No matrix").tag("")
+                        Text("Matrix left").tag("left")
+                        Text("Matrix right").tag("right")
+                    } label: {
+                        Label("Routing matrix", systemImage: "square.grid.3x3")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("More: add a column (effects one below the other) or a row (side by side), show the plugins, the mixer, the routing matrix at the left or right")
     }
 }
 

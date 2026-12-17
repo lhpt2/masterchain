@@ -61,12 +61,10 @@ struct SavedOverviewView: Codable, Equatable, Identifiable {
     var columns: [OverviewColumn]
     var showsMixer: Bool
     var mixerHeight: Double
-    /// The routing matrix's side ("", "left", "right") and width; nil (older views, the
-    /// built-in ones): as it is.
-    var matrixSide: String? = nil
-    var matrixWidth: Double? = nil
-    /// The plugin views shown (nil: older views, as it is).
-    var showsPlugins: Bool? = nil
+    /// The routing matrix's side ("", "left", "right") and width.
+    var matrixSide = ""
+    var matrixWidth = 420.0
+    var showsPlugins = true
 }
 
 /// A built-in overview view.
@@ -128,9 +126,9 @@ extension RouterModel {
         overviewColumns = view.columns
         defaults.set(view.showsMixer, forKey: Keys.overviewShowsMixer)
         defaults.set(view.mixerHeight, forKey: Keys.overviewMixerHeight)
-        if let side = view.matrixSide { defaults.set(side, forKey: Keys.overviewMatrixSide) }
-        if let width = view.matrixWidth { defaults.set(width, forKey: Keys.overviewMatrixWidth) }
-        if let plugins = view.showsPlugins { defaults.set(plugins, forKey: Keys.overviewShowsPlugins) }
+        defaults.set(view.matrixSide, forKey: Keys.overviewMatrixSide)
+        defaults.set(view.matrixWidth, forKey: Keys.overviewMatrixWidth)
+        defaults.set(view.showsPlugins, forKey: Keys.overviewShowsPlugins)
         for column in view.columns {
             if column.showsRack {
                 claimRackInterfaces(column)
@@ -169,6 +167,8 @@ extension RouterModel {
         return SavedOverviewView(name: preset.name, columns: columns,
                                  showsMixer: defaults.object(forKey: Keys.overviewShowsMixer) as? Bool ?? true,
                                  mixerHeight: defaults.object(forKey: Keys.overviewMixerHeight) as? Double ?? 380,
+                                 matrixSide: defaults.string(forKey: Keys.overviewMatrixSide) ?? "",
+                                 matrixWidth: defaults.object(forKey: Keys.overviewMatrixWidth) as? Double ?? 420,
                                  showsPlugins: true)
     }
 

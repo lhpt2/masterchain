@@ -25,15 +25,8 @@ final class StereoRouter {
     var tapID = AudioObjectID(kAudioObjectUnknown)
     var aggregateID = AudioObjectID(kAudioObjectUnknown)
     var ioProcID: AudioDeviceIOProcID?
-    /// Interfaces with their own clock (`Keys.ownOutputStreams`): one stream each, in a table
-    /// the engine feeds; empty otherwise. Filled on the setup queue with the aggregate, changed
-    /// there as interfaces come and go (`updateOutputStreams`), emptied after its I/O stopped.
-    let streamTable = StreamTable()
-    var outputStreams: [InterfaceStream] {
-        streamTable.streams
-    }
-    /// The engine's rate and the bridges' fill, for streams made while it runs.
-    var streamSetup: (rate: Double, target: Int)?
+    /// Where the engine's outputs play (set up with the aggregate, on the setup queue).
+    var output: AudioOutput = AggregateOutput()
 
     /// Values read live from the real-time thread (no locks, no allocations).
     /// Linear gain per output channel (index = channel - 1).
@@ -387,8 +380,6 @@ final class StereoRouter {
         var sampleRate: Double?
         var bufferFrames: UInt32
         var channels: Int
-        /// The interfaces play through `outputStreams`.
-        var ownStreams: Bool
     }
 
     /// The setup queue, first step: the taps and the aggregate device.
@@ -403,9 +394,9 @@ final class StereoRouter {
             }
         }
         try createTap(deviceUID: capturedUID)
-        let combination = Self.ownStreamsCombination(outputDeviceUID)
-        try createAggregate(outputDeviceUID: outputDeviceUID, onlyTaps: combination != nil)
-        if combination != nil {
+        output = Self.ownStreamsCombination(outputDeviceUID).map { StreamsOutput(combination: $0) } ?? AggregateOutput()
+        try createAggregate(outputDeviceUID: outputDeviceUID, onlyTaps: output.ownStreams)
+        if output.ownStreams {
             // The interfaces' inputs aren't in the aggregate (not yet: phase 4).
             deviceInputsPtr.pointee = 0
         } else {
@@ -416,24 +407,9 @@ final class StereoRouter {
         }
         let rate = CA.double(aggregateID, kAudioDevicePropertyNominalSampleRate).flatMap { $0 > 0 ? $0 : nil }
         let frames = applyBufferSize()
-        if let combination {
-            let engineRate = rate ?? 48000
-            let target = InterfaceStream.target(for: combination, engineRate: engineRate, engineFrames: Int(frames))
-            streamSetup = (engineRate, target)
-            for uid in combination.presentUIDs {
-                if let stream = InterfaceStream.make(uid: uid, combination: combination, engineRate: engineRate, target: target) {
-                    streamTable.insert(stream)
-                }
-            }
-            // None of them there: the stand-in plays everything.
-            if combination.presentUIDs.isEmpty, let standIn = InterfaceStream.standIn(engineRate: engineRate, target: target) {
-                streamTable.insert(standIn)
-            }
-            Log.audio.note("own output streams: %ld interfaces", outputStreams.count)
-        }
+        output.prepare(engineRate: rate ?? 48000, engineFrames: Int(frames))
         return BuiltDevices(sampleRate: rate, bufferFrames: frames,
-                            channels: min(CA.channelCount(aggregateID, scope: kAudioObjectPropertyScopeOutput), Self.maxChannels),
-                            ownStreams: combination != nil)
+                            channels: min(CA.channelCount(aggregateID, scope: kAudioObjectPropertyScopeOutput), Self.maxChannels))
     }
 
     /// Setup queue only: when it last destroyed an aggregate device.
@@ -539,13 +515,13 @@ final class StereoRouter {
                 if InterfaceCombination.isCombined(outputDeviceUID), let combination = InterfaceCombination.current, !combination.members.isEmpty {
                     channelMaps.set(outputs: combination.channelMap(inputs: false), inputs: combination.channelMap(inputs: true))
                     // None of its interfaces there: all its outputs onto the stand-in in turn.
-                    channelMaps.foldChannels.pointee = combination.presentUIDs.isEmpty && !devices.ownStreams ? devices.channels : 0
+                    channelMaps.foldChannels.pointee = combination.presentUIDs.isEmpty && !output.ownStreams ? devices.channels : 0
                     channels = min(channelMaps.outputCount.pointee, Self.maxChannels)
                 } else {
                     channelMaps.set(outputs: [], inputs: [])
                     channelMaps.foldChannels.pointee = 0
                 }
-                channelMaps.ownStreams.pointee = devices.ownStreams ? 1 : 0
+                channelMaps.ownStreams.pointee = output.ownStreams ? 1 : 0
                 rustEngine = mc_engine_new(channels, nil, nil)
                 pushToRustEngine()
                 effects.attach(rustEngine)
@@ -666,8 +642,8 @@ final class StereoRouter {
         self.listeners.removeAll()
         let aggregate = aggregateID
         let procID = ioProcID
-        let table = streamTable
-        streamSetup = nil
+        let output = output
+        self.output = AggregateOutput()
         let engine = rustEngine
         let tap = tapID
         let appTapIDs = appTaps.map(\.id).filter { $0 != kAudioObjectUnknown }
@@ -698,11 +674,7 @@ final class StereoRouter {
                 AudioHardwareDestroyAggregateDevice(aggregate)
                 self?.destroyedOnQueue = Date()
             }
-            // The engine writes into them no more: the interfaces' own I/O stops, then they go.
-            for stream in table.takeAll() {
-                stream.stop()
-                stream.free()
-            }
+            output.stop()
             // The I/O has stopped: nothing uses the shared engine any more.
             if let engine {
                 mc_engine_free(engine)

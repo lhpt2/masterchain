@@ -199,3 +199,7 @@ Ergebnis der Suche nach fertigen Rust-Resamplern:
 
 - Linux: PipeWire gleicht dort schon pro Gerät aus. Die Rust-Bausteine sind trotzdem nutzbar.
 - Die Clock-Einstellungen bleiben, bestimmen aber nur noch den Engine-Takt (bzw. das Taktgerät).
+
+## Structure
+
+`Audio/AudioOutput.swift`: `protocol AudioOutput` (prepare, start, push from the audio thread, devicesChanged, stop, streams). `AggregateOutput` plays through the aggregate device; `StreamsOutput` holds the `StreamTable` and syncs it with the interfaces there (start and device changes use the same `sync`). `StereoRouter.output` is the one in use.

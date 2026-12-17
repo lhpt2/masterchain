@@ -470,55 +470,6 @@ extension StereoRouter {
         return CA.aggregateSubDevices(ofUID: uid)
     }
 
-    /// Own streams: the combination's interfaces there now get theirs, the gone ones lose
-    /// theirs – while the engine plays on (docs/OWN_AGGREGATE.md, phase 3). Main thread; the
-    /// work on the setup queue (stopping a stream may block on Core Audio).
-    func updateOutputStreams(then done: @escaping @MainActor () -> Void = {}) {
-        guard isRunning, let setup = streamSetup, let combination = InterfaceCombination.current else { return }
-        let table = streamTable
-        Self.setupQueue.async {
-            let present = combination.presentUIDs
-            // Gone, or back under another device ID (unplugged and plugged in again); the
-            // stand-in once an interface is back.
-            let gone = table.remove(table.streams.filter {
-                $0.fold ? !present.isEmpty : !present.contains($0.uid) || CA.deviceID(forUID: $0.uid) != $0.deviceID
-            })
-            if !gone.isEmpty {
-                StreamTable.settle()
-                for stream in gone {
-                    stream.stop()
-                    stream.free()
-                }
-            }
-            let playing = Set(table.streams.map(\.uid))
-            for uid in present where !playing.contains(uid) {
-                guard let stream = InterfaceStream.make(uid: uid, combination: combination, engineRate: setup.rate, target: setup.target) else { continue }
-                do {
-                    try stream.start()
-                    table.insert(stream)
-                } catch {
-                    stream.stop()
-                    stream.free()
-                    Log.audio.note("the stream of %@ did not start: %@", uid, error.localizedDescription)
-                }
-            }
-            // None there: the stand-in plays everything.
-            if present.isEmpty, !table.streams.contains(where: \.fold),
-               let standIn = InterfaceStream.standIn(engineRate: setup.rate, target: setup.target)
-            {
-                do {
-                    try standIn.start()
-                    table.insert(standIn)
-                } catch {
-                    standIn.stop()
-                    standIn.free()
-                }
-            }
-            Log.audio.note("own output streams now: %ld interfaces", table.streams.count)
-            DispatchQueue.main.async { MainActor.assumeIsolated { done() } }
-        }
-    }
-
     /// The combination whose interfaces get their own streams (`Keys.ownOutputStreams`), if
     /// that is chosen (none of them there: the stand-in plays through a stream of its own).
     static func ownStreamsCombination(_ outputDeviceUID: String) -> InterfaceCombination? {
@@ -578,7 +529,7 @@ extension StereoRouter {
         let rustOutputs = rustOutputs
         let maps = channelMaps
         let delays = outputDelays
-        let streams = streamTable
+        let output = output
         let apps = AppChannels(count: appCountPtr, taps: appTapCountPtr, slots: appTapSlotsPtr, widths: appTapWidthsPtr,
                                deviceInputs: deviceInputsPtr, inputs: rustApps)
         let enabled = ioEnabledPtr
@@ -609,7 +560,7 @@ extension StereoRouter {
             delays.process(rustOutputs, count: written)
             maps.fold(rustOutputs, count: written, into: output)
             let engineFrames = written > 0 ? Int(rustOutputs[0].frames) : 0
-            streams.push(rustOutputs, count: written, frames: engineFrames, hostTime: mach_absolute_time())
+            output.push(rustOutputs, count: written, frames: engineFrames, hostTime: mach_absolute_time())
             // How long it took (the load), and whether this cycle came late: the output's sample
             // time a cycle ahead of where the last one ended means cycles were dropped.
             let took = (mach_absolute_time() &- began) &* numer / denom
@@ -638,14 +589,6 @@ extension StereoRouter {
         ioProcID = procID
         enabled.pointee = 1
         try check(AudioDeviceStart(aggregateID, procID), String(localized: "Start audio"))
-        // The interfaces' own I/O, each on its own (one that won't start stays silent, the
-        // others play).
-        for stream in streams.streams {
-            do {
-                try stream.start()
-            } catch {
-                Log.audio.note("the stream of %@ did not start: %@", stream.uid, error.localizedDescription)
-            }
-        }
+        output.start()
     }
 }

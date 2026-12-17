@@ -81,7 +81,7 @@ extension RouterModel {
         // Interfaces with their own clock (`InterfaceStream`): each plays its own buffer too
         // (with one aggregate, all share its buffer), and may run at another rate than the engine;
         // the ones with a stream now (the stand-in too).
-        let streams = router.outputStreams
+        let streams = router.output.streams
         let own = !streams.isEmpty
         let uids = own ? streams.map(\.uid)
             : InterfaceCombination.isCombined(selectedUID) ? (InterfaceCombination.current?.presentUIDs ?? []) : [selectedUID]

@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Audio output behind one interface (`AudioOutput`): the aggregate device (`AggregateOutput`) or each interface on its own clock (`StreamsOutput`); the router and the model have no special cases for the own streams any more.
 - Own clock per interface (phase 5): safety margin to choose (“Safe” / “Low latency”: 1 instead of 4 ms reserve, no minimum buffer); the status shows each interface's whole latency and marks the fallback; the measured latencies (suggestion of the delay alignment) apply to the interfaces with a stream, the fallback too, and are measured again when one comes or goes.
 - Own clock per interface: when no interface of the combination is there, the fallback interface (else the system output) plays everything through a stream of its own – without a restart, at launch too; when one comes back, the fallback goes again.
 - Own clock per interface (phase 3): when an interface of the combination comes or goes, MasterChain no longer restarts – only its own stream is set up or taken down, the others play on without interruption. The engine keeps running without any interface too; they play again as soon as they are back.

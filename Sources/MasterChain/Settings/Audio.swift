@@ -66,7 +66,7 @@ private struct OwnStreamsSection: View {
             }
             if own, model.audioState.isRunning {
                 Ticking(.half) {
-                    ForEach(model.router.outputStreams, id: \.uid) { stream in
+                    ForEach(model.router.output.streams, id: \.uid) { stream in
                         let status = stream.status()
                         let name = (model.audioState.devices.first { $0.uid == stream.uid }?.name ?? stream.uid)
                             + (stream.fold ? String(localized: " (fallback)") : "")

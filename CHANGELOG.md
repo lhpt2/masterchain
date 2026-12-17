@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Overview: saved views (and scenes) also remember whether and where the routing matrix is and how wide it is.
 - Overview: the routing matrix can be shown on the left or right (choice at the top next to “Mixer”); it shares the place with the plugins and mixer, its width is dragged at the edge (double-click: default width).
 - Menu bar: an output card's tooltip is only on its name and its matrix; the volume controls (link symbol, buttons) show their own tooltips again.
 - Menu bar: the note on linked faders is below the volume settings (volume keys, speaker buttons), and linked outputs carry a link symbol; the note is now blue instead of orange (in the settings too).

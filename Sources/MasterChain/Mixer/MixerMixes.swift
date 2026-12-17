@@ -28,11 +28,15 @@ struct MixGroup: View {
                         ForEach(shown) { source in
                             // More than two channels: a column per channel in one strip.
                             // (Into a stereo mix: as two channels.)
-                            if source.strips == 1 || mix.stereo {
+                            #if MULTICHANNEL
+                                if source.strips == 1 || mix.stereo {
+                                    SourceStrip(mix: mix, source: source)
+                                } else {
+                                    MultichannelSourceStrip(mix: mix, source: source)
+                                }
+                            #else
                                 SourceStrip(mix: mix, source: source)
-                            } else {
-                                MultichannelSourceStrip(mix: mix, source: source)
-                            }
+                            #endif
                         }
                         // No sources yet: the add strip, wider, says how they get here.
                         AddSourceStrip(mix: mix, hint: !shown.isEmpty ? nil : model.isNewAppMix(mix.id)
@@ -142,7 +146,9 @@ struct MixStrip: View {
                 Text("Outputs").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     .fixedSize()
                 OutputPairsMenu(mix: mix)
-                ChannelMatrixButton(mix: mix)
+                #if MULTICHANNEL
+                    ChannelMatrixButton(mix: mix)
+                #endif
             }
             .frame(maxWidth: .infinity, minHeight: stripFooterHeight, maxHeight: stripFooterHeight, alignment: .topLeading)
         }
@@ -163,10 +169,12 @@ struct MixStrip: View {
                 Button("Post-fader effects…") { model.showEffectsEditor(pair: post) }
             }
             // As many channels as its widest source: its chains on each pair of them or each alone.
+            #if MULTICHANNEL
             Toggle("Chains on each channel alone (\(mix.channels) channels)", isOn: Binding(
                 get: { mix.chainsPerChannel }, set: { model.setChainsPerChannel(mix.id, $0) }))
             Toggle("Stereo output (multichannel sources as two channels)", isOn: Binding(
                 get: { mix.stereo }, set: { on in model.updateMix(mix.id) { $0.stereo = on } }))
+            #endif
             Divider()
             let position = model.mixerOrder.firstIndex(of: mix.id) ?? 0
             Button("Move left") { model.moveMix(mix.id, by: -1) }
@@ -332,6 +340,7 @@ struct MixNameField: View {
     }
 }
 
+#if MULTICHANNEL
 /// Each channel of a mix onto any output channels: a matrix in a popover (rows: its channels,
 /// columns: the output channels).
 struct ChannelMatrixButton: View {
@@ -422,6 +431,7 @@ struct ChannelMatrixButton: View {
         .accessibilityValue(on ? Text("on") : Text("off"))
     }
 }
+#endif
 
 /// The output pairs a mix plays on – the same as the mixes button in the menu bar.
 struct OutputPairsMenu: View {

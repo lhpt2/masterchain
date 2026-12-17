@@ -8,6 +8,8 @@
 ///   marked `#if JSFX_GRAPHICS` neither.
 /// - `minimal` (`MINIMAL`): only the menu bar, one fixed stereo sum of everything that plays,
 ///   the built-in EQ as the only effect.
+/// Single parts on top (`make JSFX=0 AUDIO_UNITS=0 CLAP=0 OWN_STREAMS=0 MULTICHANNEL=0`, see
+/// `Package.swift`): `OWN_STREAMS` and `MULTICHANNEL` mark their code with `#if` too.
 enum Features {
     #if JSFX && !MINIMAL
         static let jsfx = true

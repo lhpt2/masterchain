@@ -9,8 +9,10 @@ import MasterChainRust
 protocol AudioOutput: AnyObject, Sendable {
     /// The interfaces play through `streams`: the aggregate holds only the taps.
     var ownStreams: Bool { get }
-    /// The streams playing now (status, latencies).
-    var streams: [InterfaceStream] { get }
+    #if OWN_STREAMS
+        /// The streams playing now (status, latencies).
+        var streams: [InterfaceStream] { get }
+    #endif
     /// Setup queue, the aggregate made.
     func prepare(engineRate: Double, engineFrames: Int)
     /// Setup queue, the aggregate's I/O started.
@@ -28,7 +30,9 @@ protocol AudioOutput: AnyObject, Sendable {
 
 extension AudioOutput {
     var ownStreams: Bool { false }
-    var streams: [InterfaceStream] { [] }
+    #if OWN_STREAMS
+        var streams: [InterfaceStream] { [] }
+    #endif
     func prepare(engineRate _: Double, engineFrames _: Int) {}
     func start() {}
     func push(_: UnsafeMutablePointer<McOutput>, count _: Int, frames _: Int, hostTime _: UInt64) {}

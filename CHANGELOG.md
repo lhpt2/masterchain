@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Build: single parts switch on or off at compile time for a smaller app – `make JSFX=0 AUDIO_UNITS=0 CLAP=0 OWN_STREAMS=0 MULTICHANNEL=0` (defaults from the edition, config.mk). The Rust library gets matching cargo features (`jsfx`, `clap`, `own-streams`; ysfx is then neither fetched nor linked); without multichannel every mix plays as stereo and its strips, channel matrix and options are gone.
 - Multichannel: routing a mix's left and right onto a pair leaves its other channels' points there as they are.
 - Multichannel: a mix's channels from 3 on go into another mix's same channels only with linked channels ("Link stereo pairs" is now "Link channels"); unlinked, only the points clicked.
 - Multichannel: a mix's channel popover (mixer) also routes its channels into the other mixes' channels.

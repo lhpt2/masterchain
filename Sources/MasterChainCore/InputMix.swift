@@ -33,11 +33,21 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
     /// A stereo output: its multichannel sources come in as two channels (each by its
     /// `firstTwoOnly`), the mix stays at two.
     public var stereo = false
+    /// Built with multichannel support (`MULTICHANNEL`); without, every mix plays as stereo.
+    #if MULTICHANNEL
+        public static let multichannel = true
+    #else
+        public static let multichannel = false
+    #endif
+    /// Plays as stereo: chosen so, or no multichannel support built in.
+    public var playsStereo: Bool {
+        stereo || !Self.multichannel
+    }
 
     /// Its channels: as many as its widest source has, or the highest one a strip plays on
     /// (at least two).
     public var channels: Int {
-        guard !stereo else { return 2 }
+        guard !playsStereo else { return 2 }
         return max(2, sources.map { source in
             source.strips > 1 ? max(source.strips, (0 ..< source.strips).map { source.stripTarget($0) + 1 }.max() ?? 0) : 2
         }.max() ?? 2)

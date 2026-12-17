@@ -12,6 +12,7 @@
 #   make timing       which Swift functions and expressions take longest to compile
 #   make UNIVERSAL=1  Apple silicon and Intel in one app
 #   make EDITION=minimal|basic|graphics|full   which edition (full by default; see Features.swift)
+#   make JSFX=0 AUDIO_UNITS=0 CLAP=0 OWN_STREAMS=0 MULTICHANNEL=0   single parts left out (config.mk)
 #   make rust         only the Rust foundation (build/rust/libmasterchain.a)
 #   make test         Rust and Swift tests
 #   make run          build and open the app
@@ -115,9 +116,18 @@ endif
 # The edition for Package.swift; each one builds in a place of its own (SwiftPM keeps what it
 # read from Package.swift there).
 export MASTERCHAIN_EDITION := $(EDITION)
+export MASTERCHAIN_JSFX := $(JSFX)
+export MASTERCHAIN_AUDIO_UNITS := $(AUDIO_UNITS)
+export MASTERCHAIN_CLAP := $(CLAP)
+export MASTERCHAIN_OWN_STREAMS := $(OWN_STREAMS)
+export MASTERCHAIN_MULTICHANNEL := $(MULTICHANNEL)
+PARTS_TAG := $(JSFX)$(AUDIO_UNITS)$(CLAP)$(OWN_STREAMS)$(MULTICHANNEL)
+# The Rust library's parts: its cargo features.
+RUST_FEATURES := $(if $(filter 1,$(JSFX)),jsfx) $(if $(filter 1,$(CLAP)),clap) $(if $(filter 1,$(OWN_STREAMS)),own-streams)
+RUST_FEATURE_FLAGS := --no-default-features $(if $(strip $(RUST_FEATURES)),--features "$(strip $(RUST_FEATURES))")
 # The per-file release (SWIFT_WMO=0) in a place of its own: its build system is another one
 # (switching in one place would mix their files).
-SWIFT_SCRATCH = --scratch-path .build/$(EDITION)$(if $(filter 0-release,$(SWIFT_WMO)-$(SWIFT_CONFIG)),-files)
+SWIFT_SCRATCH = --scratch-path .build/$(EDITION)-$(PARTS_TAG)$(if $(filter 0-release,$(SWIFT_WMO)-$(SWIFT_CONFIG)),-files)
 SWIFT_BUILD = $(SWIFT) build -c $(SWIFT_CONFIG) $(SWIFT_ARCHS) $(SWIFT_SYSTEM) $(SWIFT_SCRATCH) $(SWIFT_WMO_FLAGS) $(SWIFTFLAGS)
 
 APP         := $(BUILD)/$(NAME).app
@@ -125,7 +135,7 @@ RUST_LIBRARY := $(BUILD)/rust/libmasterchain.a
 RUST_OUT    := $(BUILD)/rust
 # Which mode and architectures the library was last built for: another combination
 # rebuilds it, the same one only when a Rust source changed.
-RUST_STAMP  := $(RUST_OUT)/.built-$(MODE)-$(ARCH_NAME)
+RUST_STAMP  := $(RUST_OUT)/.built-$(MODE)-$(ARCH_NAME)-$(JSFX)$(CLAP)$(OWN_STREAMS)
 RUST_SRC    := $(shell find $(RUST_DIRS) \( -name '*.rs' -o -name Cargo.toml -o -name '*.h' \) 2>/dev/null) \
                Cargo.toml Cargo.lock
 RUST_LIBS   := $(foreach t,$(RUST_TARGETS),target/$(t)/$(CARGO_OUT)/lib$(RUST_LIB).a)
@@ -147,13 +157,13 @@ debug: $(if $(filter-out debug,$(MAKECMDGOALS)),,app) ## Debug build (incrementa
 rust: $(RUST_STAMP) ## Build only the Rust foundation (build/rust/libmasterchain.a)
 
 # The ysfx sources (a submodule) must be there: the library contains ysfx.
-$(RUST_STAMP): $(RUST_SRC) | submodules
+$(RUST_STAMP): $(RUST_SRC) | $(if $(filter 1,$(JSFX)),submodules)
 	@command -v $(CARGO) >/dev/null 2>&1 || { \
 		printf "$(RED)==>$(RESET) Rust is missing: install it from https://rustup.rs, then run make again\n"; exit 1; }
 	@printf "$(BLUE)==>$(RESET) building the Rust foundation ($(MODE), $(RUST_TARGETS))\n"
 	@for target in $(RUST_TARGETS); do \
 		rustup target add $$target >/dev/null 2>&1 || true; \
-		$(CARGO) build -p $(RUST_CRATE) $(CARGO_PROFILE) --target $$target $(CARGOFLAGS) || exit 1; \
+		$(CARGO) build -p $(RUST_CRATE) $(CARGO_PROFILE) --target $$target $(RUST_FEATURE_FLAGS) $(CARGOFLAGS) || exit 1; \
 	done
 	@rm -rf $(RUST_OUT) $(BUILD)/MasterChainRust.xcframework
 	@mkdir -p $(RUST_OUT)
@@ -334,6 +344,7 @@ help: ## Show this help
 options: ## Print the resolved build configuration
 	@printf "$(BOLD)$(NAME) $(VERSION)$(RESET) (Swift: %s, Rust: %s, architectures: %s)\n\n" "$(SWIFT_CONFIG)" "$(MODE)" "$(ARCH_NAME)"
 	@printf "  %-16s %s\n" "EDITION"       "$(EDITION)"
+	@printf "  %-16s %s\n" "PARTS"         "JSFX=$(JSFX) AUDIO_UNITS=$(AUDIO_UNITS) CLAP=$(CLAP) OWN_STREAMS=$(OWN_STREAMS) MULTICHANNEL=$(MULTICHANNEL)"
 	@printf "  %-16s %s\n" "SWIFT_BUILD"   "$(SWIFT_BUILD)"
 	@printf "  %-16s %s\n" "CARGO"         "$(CARGO) build -p $(RUST_CRATE) $(CARGO_PROFILE) $(CARGOFLAGS)"
 	@printf "  %-16s %s\n" "RUST_TARGETS"  "$(RUST_TARGETS)"

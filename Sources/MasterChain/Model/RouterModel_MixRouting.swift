@@ -96,7 +96,7 @@ extension RouterModel {
     /// it is the source's own.)
     func inheritStereoChains(from old: [InputMix]) {
         func strips(_ source: MixSource, in mix: InputMix) -> Int {
-            mix.stereo ? 1 : source.strips
+            mix.playsStereo ? 1 : source.strips
         }
         let before = Dictionary(old.flatMap { mix in mix.sources.map { ($0.id, strips($0, in: mix)) } }, uniquingKeysWith: { a, _ in a })
         var chains = sourceChains

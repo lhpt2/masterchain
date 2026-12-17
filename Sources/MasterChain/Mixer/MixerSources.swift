@@ -77,7 +77,7 @@ struct SourceStrip: View {
             #endif
             ChainChoiceMenu(mix: mix, source: source)
             // A multichannel source in a stereo mix: how it becomes two channels.
-            if mix.stereo, source.strips > 1 {
+            if mix.playsStereo, source.strips > 1 {
                 Picker("Into stereo", selection: Binding(get: { source.firstTwoOnly }, set: { only in
                     model.updateSource(source.id, in: mix.id) { $0.firstTwoOnly = only }
                 })) {
@@ -129,6 +129,7 @@ struct SourceStrip: View {
     }
 }
 
+#if MULTICHANNEL
 /// A source of more than two channels: one strip, its icon and name over a column per
 /// channel – each with its own chain, mute, fader (after the source's), meter and the mix
 /// channel it plays on.
@@ -185,6 +186,7 @@ struct MultichannelSourceStrip: View {
         }
     }
 }
+#endif
 
 /// One channel's column in a multichannel source's strip.
 private struct ChannelColumn: View {

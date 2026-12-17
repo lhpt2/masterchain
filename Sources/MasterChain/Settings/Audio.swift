@@ -29,7 +29,9 @@ struct AudioSettings: View {
         InterfaceCombinationSection()
         RealtimeSection()
         OperatingSafetySection()
-        OwnStreamsSection()
+        #if OWN_STREAMS
+            OwnStreamsSection()
+        #endif
         DelayCompensationSection()
         SafetySection()
         ChannelNamesSection()
@@ -38,6 +40,7 @@ struct AudioSettings: View {
     }
 }
 
+#if OWN_STREAMS
 /// Each interface of the combination with its own clock (docs/OWN_AGGREGATE.md).
 private struct OwnStreamsSection: View {
     @Environment(RouterModel.self) private var model
@@ -102,6 +105,7 @@ private struct OwnStreamsSection: View {
         }
     }
 }
+#endif
 
 /// MasterChain's devices other applications play to: whether and how many are made by default.
 private struct MasterChainDevicesSection: View {

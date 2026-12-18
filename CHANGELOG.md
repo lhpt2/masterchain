@@ -11,58 +11,124 @@ version uses too.
 
 ## Unreleased
 
+- Versions 4.1 … 8.3 set from the history of the branch multichannel, strictly in order (sections here and in `Tools/tag-releases.sh`); a version this branch has no entries of is left out.
+
+## 8.3 – 2026-12-17
+
 - Minimal edition: Audio settings without channel names and without making, counting or placing MasterChain devices (only “MasterChain System” for the system output stays).
+
 - Minimal edition: settings only General, Audio and Advanced (search too); no overview shortcut, no launch scene.
+
 - Minimal edition: gains it has no control for are ignored when loading – the full version's mix level, pan, mute and solo, input gains, and the sources' and mixes' chains (only the outputs' chains play) – so nothing plays quieter all of a sudden.
+
 - Minimal edition: the effects window is back (menu bar button, output headers, each effect's button); adding an effect there adds the built-in EQ, the only one it has.
+
 - Minimal edition: builds again (single views' state was left out of it, `addEQ` lost its `@discardableResult`).
+
 - Edition `minimal` (`make EDITION=minimal`): only the menu bar – everything that plays as one fixed stereo sum onto the outputs, the built-in EQ (per output, in its own window) as the only effect; no mixes, mixer, overview, effects window, graph or matrix. Its routing is kept apart from the other editions' mixes.
+
+## 8.1 – 2026-12-17
+
 - Mixer: moving a source to another mix, reordering mixes or a linked fader no longer drops what the app keeps of mixes and sources beyond the core's fields (the core hands unknown fields back as they came).
+
 - Mixer: a plain click on a strip leaves only it marked (the others' marks go).
+
 - Mixer: a click on an empty spot of a strip marks it too (before only on its controls).
+
 - Build fix: an output strip's ID can be had off the main actor (strip marking).
+
 - Mixer: clicking anywhere on a strip marks it – sources, mixes and outputs; ⌘ adds, ⇧ a range. Fader (by the same dB), mute, solo, pan and mono act on all marked; their context menus then offer mute/unmute all, all faders to 0 dB, a linked-fader or mute group of them and unmark.
+
+## 7.1 – 2026-12-17
+
 - Settings → Audio: the device the MasterChain devices are made on can be chosen (they have its output channels – one with enough for surround, e.g. BlackHole 16ch).
+
 - Menu bar: notices (errors, the safety mute, the aggregate warning, a clipped output) at the top under the title instead of at the bottom.
+
 - “MasterChain System” as system output: no more silence – a tap on it (an aggregate device) delivers nothing, so the stereo mix takes the global tap without the processes that play elsewhere (checked every two seconds), and the applications' taps take what they play wherever.
+
 - “MasterChain System” as system output: silence fixed – the tap is made on it directly (not on the system output read a moment too early), and capturing all interfaces no longer leaves out what plays to it.
+
 - The “system output is an aggregate device” warning offers “MasterChain System” as the system output when that setting is on.
+
 - No “system output is an aggregate device” warning for “MasterChain System” (or another MasterChain device): their tap delivers.
+
 - New device “MasterChain System” (always made, not removable, not a source of its own). With “System output on MasterChain System while running” (default on, Settings → Audio, the reason explained there) it becomes the system output while MasterChain runs: unplugging an interface no longer changes the system output, so audio isn't set up anew for it. The one before comes back on quit or when it is turned off.
+
 - Audio output behind one interface (`AudioOutput`, `AggregateOutput`): the same as on the branch with own streams, for compatibility.
+
+## 7.0 – 2026-12-17
+
 - Overview: the “Windows” menu is a small toolbar with a symbol per window (the name as a tooltip).
+
 - Overview: the plugins are a panel like the mixer and matrix too, and there is the place “top”: each of the three at the top, left, right, bottom or off; several in one place stand side by side with handles between them. Default: plugins at the top, mixer at the bottom. The built-in views show the plugins at the top when they can't be seen anywhere.
+
 - Overview: when the mixer and matrix are in the same place, a handle between them divides the place (double-click: half and half); the division is remembered per place.
+
 - Overview: the mixer and the routing matrix can each be shown on the left, right or bottom (“…” menu); sharing a place, they stand side by side, the one set last on the right. Each side has its own draggable size; without plugins and with nothing at the bottom, the sides share the window. The layout is a value (`OverviewLayout`) that views and scenes save along (older views can no longer be loaded).
+
 - Overview: the built-in views always show the plugins; saved views restore plugins, mixer and matrix as they were saved (views saved before this version can no longer be loaded).
+
 - Overview: when only one of plugins, mixer and matrix is shown, it takes the whole window (the matrix alone too).
+
 - Overview: in the top left corner there is a window bar – handle for moving, views, windows and “…” – always there, with the matrix on the left or without plugins too.
+
 - Overview: the plugin views can be hidden like the mixer and matrix (“…” → Plugins); the mixer then takes the place, the bar with the menus stays (without the title “Plugins” and its note). Views remember it.
+
 - Overview: adding a column/row, mixer and routing matrix are now in a “…” menu (as in the mixer); next to it only views and windows remain.
+
 - Overview: saved views (and scenes) also remember whether and where the routing matrix is and how wide it is.
+
 - Overview: the routing matrix can be shown on the left or right (choice at the top next to “Mixer”); it shares the place with the plugins and mixer, its width is dragged at the edge (double-click: default width).
+
+## 6.1 – 2026-12-17
+
 - Menu bar: an output card's tooltip is only on its name and its matrix; the volume controls (link symbol, buttons) show their own tooltips again.
+
 - Menu bar: the note on linked faders is below the volume settings (volume keys, speaker buttons), and linked outputs carry a link symbol; the note is now blue instead of orange (in the settings too).
+
 - Volume keys and speaker buttons now move the fader links of the outputs they move too (before only for mixes); with “Speaker buttons” in the menu, a link symbol shows that faders are linked.
+
 - Settings: the note on linked faders shows at “Always use MasterChain's own output volume” too (a speaker's own buttons move the output fader and so its links).
+
 - Settings: the volume keys and the MIDI controllers show a note when faders are linked (they move their links along).
+
 - Mixer: the groups bar can be shown without groups too (you then add them there with “+”).
+
 - Mixer: the groups bar appears only when there are mute groups or fader links (then on by default); only then is its switch in the … menu too.
+
 - Mixer: groups bar on the right (… menu → “Show the groups bar”): mute groups as toggle buttons, the fader links below; each group has a menu to take in or release strips (mixes, sources below their mix, outputs), to rename and to delete it.
+
 - Matrix (groups): outputs show only with their channel numbers, the name as a tooltip.
+
 - Matrix: truncated names (mixes, outputs, sources) show the whole name on hover.
+
 - Matrix (groups): a mix's sources are in a popover below the mix (sources × groups), so the matrix stays narrow; in brackets: how many of them are in a group.
+
 - Matrix: mute groups and fader links show all fader strips (mixes, their sources, outputs), not only the mixes.
+
 - Menu bar: the clip warning only comes from the outputs (only there does it distort; inside, the engine calculates in floating point). The mixes' clip lamps in the mixer stay.
+
 - Mixer: mixes, sources and outputs share the same code for groups (resolving fader strips, badges).
+
 - Mixer: source strips (a source in a mix) can be in mute groups and fader links too (context menu “Groups”); so mixes, sources and outputs mix freely.
+
 - Mixer: outputs can be in mute groups and fader links (output strip's context menu → Groups). A mute group mutes its outputs too; linked faders follow each other across mixes and outputs in dB (each in its range, outputs at most 0 dB).
+
 - Delay compensation: the latency of an interface at another sample rate (Bluetooth 44.1 kHz) is converted to engine frames for the alignment.
+
 - Tool: `cargo run --release -p masterchain-ysfx --example bench_meter -- <file.jsfx>` measures what a JSFX costs per block (average and peaks).
+
 - Load display: average and peak (“Ø 12 · peak 45 %”), no longer only the longest cycle of the last second.
+
 - Delay compensation: next to the delay, the value last calculated shows too (“215.0 aligned + 35.0 by hand”).
+
 - Delay compensation: next to an interface's delay, your correction by hand since the last alignment shows (e.g. “+35.0 ms by hand”).
+
 - Delay compensation: “Align to the slowest interface” remembers what it set. What you change by hand afterwards (say, because a Bluetooth speaker reports too little latency) stays as a correction and is added again at the next alignment.
+
+## 5.2 – 2026-12-16
+
 - MasterChain devices that no longer exist (removed, or deleted in Audio MIDI Setup) no longer show in the mixer, matrix and graph. A device removed in the mixer leaves the mixes too.
 
 - Build: `make` builds the release (optimized as a whole module); `make debug` the quick incremental debug build, also combined: `make debug install`, `make debug run`. A release optimized per file (in parallel, 54 s instead of 1:43 from clean) still with `make SWIFT_WMO=0`.
@@ -74,6 +140,7 @@ version uses too.
 - Code: CLAP windows build on `PluginWindowController` (window, title bar, closing, gain staging as with AU/JSFX/EQ) and their content on `GainStagingFrameView` – no copy of their own any more. The gain staging bars now have their dividers in the CLAP window too.
 
 - Build: changes in the `clap` crate now rebuild the Rust library (it was missing from `RUST_DIRS`; the app could be linked with stale CLAP code).
+
 - Code: display settings from scenes and settings scenes through one function (`applyDisplay`); toggling a mix's output in mixer menus through `toggleMix`.
 
 - Matrix: a button on the mix row (L) that puts the mix on all outputs (again: on none).
@@ -87,10 +154,14 @@ version uses too.
 - Routing: “All outputs” in the outputs menu at the bottom of the mix strip sets the mix's checkmarks/matrix points on all outputs (again: on none). No state of its own; the matrix and menus simply show the points set.
 
 - Mixer: plugin views in the strips are closed by default (only those opened explicitly stay open); on/off per strip in the strip's … menu, for all in the mixer's … menu. Less load with the mixer open.
+
 - Glass windows: a semi-opaque background in the window color under the glass, so text stays readable over light backgrounds too.
+
+## 5.1 – 2026-12-15
 
 - Menu bar: chosen mixes under the outputs – mute, fader, the outputs they play on, whether the
   volume keys change them (2 dB a step, 0.5 dB with ⌥⇧).
+
 - Menu bar: "Speaker buttons" – what a speaker's or headphones' own volume buttons change besides
   the outputs on it: nothing else, what the volume keys change, or chosen outputs and mixes (by
   the same step).
@@ -107,11 +178,14 @@ version uses too.
 
 - Settings → Audio: "Reload interfaces" reads the list of audio interfaces again, as "Refresh
   devices" in the menu bar does (now the same, combined interfaces included).
+
 - Interfaces with a single output channel are listed (Bluetooth speakers, headsets while their
   microphone is in use); before, only ones with two or more were.
 
 - Menu bar effects: "Pre" and "Post" buttons show or hide all outputs' pre-fader or post-fader
   chains at once.
+
+## 5.0 – 2026-12-15
 
 - CLAP interfaces in the effects window, rack and mixer: put in once their place is on screen;
   OpenGL plugins (e.g. Dragonfly) are shown at their own size (scrolling if wider), as AppKit
@@ -145,11 +219,14 @@ version uses too.
 - Audio Unit and CLAP presets: “Import preset…” and “Export preset…” in their Presets menus. Export writes the current settings as one file anywhere (`.aupreset`; `.clappreset` with the plugin's state inside); import takes such a file from anywhere into your presets of the plugin and applies it (a preset of another plugin is refused).
 
 - More chain folders (Settings → Chains & presets): chains (.RfxChain) in folders added there are listed too, besides MasterChain's and REAPER's.
+
 - Chains menu: “Load from file…” and “Append from file…” load a chain file from anywhere on the disk.
 
 - Chain files keep all of a JSFX's sliders (up to 256, as the engine runs them), not only the first 64: written and read as REAPER does it (sliders 1–64, the preset name, then 65–256).
 
 - Saved chains keep JSFX plugins' own data (`@serialize`, where plugins like ReEQ keep their settings): it was left out of chain files (and of scenes' chains), so such plugins came back at their defaults. Kept in MasterChain's block of the `.RfxChain` (REAPER itself still gets the slider values).
+
+## 4.1 – 2026-12-09
 
 - Tools/set-version.sh VERSION [BUILD]: sets the version in config.mk, Cargo.toml, Cargo.lock, Info.plist (build one up) and turns "## Unreleased" in the CHANGELOG into the new version.
 
@@ -160,6 +237,7 @@ version uses too.
 - Release branches release/3.5 … release/4.0 with a commit that sets the version (Cargo.toml, Cargo.lock, Info.plist, config.mk; builds 27–38); tag-releases.sh puts v3.5 … v4.0 on them. Main line: Info.plist and config.mk at 4.0, build 38.
 
 - Menu outputs: the name above a pair's row without its numbers again (they stand right below it).
+
 - Saving a chain or a preset offers the name of the one last loaded (or saved) there, so it can be saved over or under a changed name.
 
 - Docs: `docs/ARCHITECTURE.md` (parts, module tree, boundaries, start-up, threads, where Core Audio's audio comes in and goes out, where to change what) and `docs/CODE_MAP.md`, every source file by module, generated by `scripts/gen_code_map.py`.

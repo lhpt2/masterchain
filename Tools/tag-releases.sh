@@ -4,6 +4,8 @@
 # (Cargo.toml, Info.plist, CHANGELOG); the tag is on that commit.
 # Tags that exist on the right commit are left as they are; a tag on another commit is
 # deleted (locally and on origin) and set anew on the commit listed here.
+# From 4.1 on, the versions follow the history of the branch multichannel (each tag on its
+# first-parent line), so some of their commits are merges into it.
 set -euo pipefail
 
 git fetch --tags origin
@@ -59,6 +61,18 @@ tags=(
   "v3.14 d229900 MasterChain 3.14: code: services in MasterChainCore, model files split by subject"
   "v3.15 e504d8b MasterChain 3.15: scene crossfade"
   "v4.0 55e6420 MasterChain 4.0: without the code for files of earlier versions (breaking)"
+  "v4.1 6bf1a41 MasterChain 4.1: Mixes fold, Linux backup, architecture docs, release tooling"
+  "v5.0 b97143e MasterChain 5.0: Chains and presets in REAPER's formats (own CLAP preset format removed – breaking), chain folders, CLAP windows"
+  "v5.1 1532778 MasterChain 5.1: Interfaces' own volume, speaker buttons, mixes in the menu bar"
+  "v5.2 3f67f44 MasterChain 5.2: UI and build performance, mix on all outputs, own-aggregate probe"
+  "v6.0 bfbbadc MasterChain 6.0: Own clock per interface: clock bridge, interfaces on their own clock (experimental)"
+  "v6.1 9a613b2 MasterChain 6.1: Delay compensation corrections, mute groups and fader links for sources and outputs, groups bar"
+  "v7.0 5081877 MasterChain 7.0: Overview with docked plugins, mixer and matrix (older saved views not loaded – breaking)"
+  "v7.1 00b1f23 MasterChain 7.1: Own streams: uninterrupted (dis)connects, fallback stream, interface inputs, “MasterChain System”, on by default"
+  "v8.0 2420e7d MasterChain 8.0: Multichannel: per-channel mix routing (earlier mix routing not read – breaking), surround sources and mixes"
+  "v8.1 bbd4ed9 MasterChain 8.1: Multichannel strips, seamless audio restarts, strip marking"
+  "v8.2 1c62b2a MasterChain 8.2: Multichannel: stereo-output mixes, channels into other mixes"
+  "v8.3 29d4622 MasterChain 8.3: Minimal edition and compile-time switches for single parts"
 )
 
 names=()

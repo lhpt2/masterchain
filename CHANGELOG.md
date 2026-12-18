@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Versions 4.1 … 8.3 set from the history of the branch multichannel, strictly in order (sections here and in `Tools/tag-releases.sh`); a version this branch has no entries of is left out.
+
 ## 8.3 – 2026-12-17
 
 - Build: single parts switch on or off at compile time for a smaller app – `make JSFX=0 AUDIO_UNITS=0 CLAP=0 OWN_STREAMS=0 MULTICHANNEL=0` (defaults from the edition, config.mk). The Rust library gets matching cargo features (`jsfx`, `clap`, `own-streams`; ysfx is then neither fetched nor linked); without multichannel every mix plays as stereo and its strips, channel matrix and options are gone.

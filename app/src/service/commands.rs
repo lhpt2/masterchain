@@ -567,7 +567,7 @@ impl Service {
                         }
                         let name = if words.len() > 1 { words[1..].join(" ") } else { format!("Mix {}", count + 1) };
                         let mut mix = InputMix::new(&name);
-                        mix.output_pairs = vec![0];
+                        mix.set_playing(0, true);
                         self.model.mixes.push(mix);
                     }
                     Some("remove") => {
@@ -608,7 +608,13 @@ impl Service {
                     Some("output") => {
                         let m = index(words.get(1), count)?;
                         let pairs = words[2..].iter().map(|w| self.pair(w).map(|p| p as i64)).collect::<Result<Vec<_>, _>>()?;
-                        self.model.mixes[m].output_pairs = pairs;
+                        let mix = &mut self.model.mixes[m];
+                        for pair in mix.output_pairs() {
+                            mix.set_playing(pair, false);
+                        }
+                        for pair in pairs {
+                            mix.set_playing(pair, true);
+                        }
                     }
                     _ => return Err(usage.into()),
                 }

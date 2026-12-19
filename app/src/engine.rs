@@ -97,14 +97,12 @@ pub struct Config {
 /// An input mix as the engine runs it.
 pub struct MixConfig {
     pub gain: f32,
-    /// A bit per output pair it plays on.
-    pub outputs: u64,
+    /// Per side (left, right): a bit per output channel it plays on.
+    pub outputs: [u128; 2],
     pub sources: Vec<shared::MixSource>,
-    /// Left→left, left→right, right→left, right→right, a bit per pair each.
-    pub routes: [u64; 4],
     pub balance: (f32, f32),
-    /// The mixes it plays into: 4 route bits per mix.
-    pub into: u64,
+    /// Per side: the mixes' sides it plays into (bit 2 × mix + side).
+    pub into: [u128; 2],
 }
 
 impl Config {
@@ -128,12 +126,12 @@ impl Config {
         for m in 0..shared::MAX_MIXES {
             match self.mixes.get(m) {
                 Some(mix) => {
-                    params.set_mix(m, true, mix.gain, mix.outputs, &mix.sources);
-                    params.set_mix_routes(m, mix.routes[0], mix.routes[1], mix.routes[2], mix.routes[3]);
+                    params.set_mix(m, true, mix.gain, &mix.sources);
+                    params.set_mix_outputs(m, mix.outputs[0], mix.outputs[1]);
                     params.set_mix_balance(m, mix.balance.0, mix.balance.1);
-                    params.set_mix_into(m, mix.into);
+                    params.set_mix_into(m, mix.into[0], mix.into[1]);
                 }
-                None => params.set_mix(m, false, 0.0, 0, &[]),
+                None => params.set_mix(m, false, 0.0, &[]),
             }
         }
         params.set_mix_order(&self.mix_order);
@@ -190,8 +188,8 @@ impl shared::Inputs for PortInputs<'_> {
     fn pair(&self, pair: usize) -> Option<(&[f32], &[f32])> {
         self.pairs.get(pair).map(|[l, r]| (l.as_slice(self.ps), r.as_slice(self.ps)))
     }
-    fn app(&self, index: usize) -> Option<(&[f32], &[f32])> {
-        self.apps.get(index).map(|[l, r]| (l.as_slice(self.ps), r.as_slice(self.ps)))
+    fn app(&self, index: usize, channel: usize) -> Option<&[f32]> {
+        self.apps.get(index).and_then(|channels| channels.get(channel)).map(|c| c.as_slice(self.ps))
     }
     fn device(&self, index: usize) -> Option<&[f32]> {
         self.devices.get(index).map(|p| p.as_slice(self.ps))

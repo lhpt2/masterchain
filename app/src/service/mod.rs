@@ -536,7 +536,7 @@ impl Service {
             return;
         }
         use crate::rules::Target;
-        let mixes: Vec<_> = self.model.mixes.iter().map(|m| (m.id, m.output_pairs.clone())).collect();
+        let mixes: Vec<_> = self.model.mixes.iter().map(|m| (m.id, m.output_pairs())).collect();
         crate::rules::migrate(&mut self.rules, &mixes);
         let sinks = crate::pipewire::sink_names();
         let mix_ids: Vec<Uuid> = self.model.mixes.iter().map(|m| m.id).collect();
@@ -1237,7 +1237,7 @@ impl Service {
         self.safety = settings.safety;
         self.prefs = settings.prefs;
         self.apply_folders();
-        let mixes: Vec<_> = self.model.mixes.iter().map(|m| (m.id, m.output_pairs.clone())).collect();
+        let mixes: Vec<_> = self.model.mixes.iter().map(|m| (m.id, m.output_pairs())).collect();
         crate::rules::migrate(&mut self.rules, &mixes);
     }
 

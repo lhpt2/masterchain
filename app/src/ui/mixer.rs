@@ -915,7 +915,7 @@ impl App {
                 ui.label(egui::RichText::new("Outputs").small().strong().color(widgets::secondary(ui)));
                 ui.menu_button(egui::RichText::new(outputs_text(&changed, &labels, &others)).small(), |ui| {
                     for (p, label) in labels.iter().enumerate() {
-                        let mut on = changed.output_pairs.contains(&(p as i64));
+                        let mut on = changed.output_pairs().contains(&(p as i64));
                         if ui.checkbox(&mut on, format!("Outputs {label}")).changed() {
                             changed.set_playing(p as i64, on);
                         }
@@ -1198,7 +1198,7 @@ impl App {
             ..self.mixer.pair_levels.get(pair).cloned().unwrap_or_default()
         };
         let names: Vec<String> = (0..self.model.mixes.len()).map(|m| self.model.mix_name(m)).collect();
-        let playing: Vec<bool> = self.model.mixes.iter().map(|m| m.output_pairs.contains(&(pair as i64))).collect();
+        let playing: Vec<bool> = self.model.mixes.iter().map(|m| m.output_pairs().contains(&(pair as i64))).collect();
         let mut toggle = None;
         let mut open_post = false;
         let mut release = false;
@@ -1713,7 +1713,7 @@ impl App {
                 }
             }
             for (m, mix) in self.model.mixes.iter().enumerate() {
-                for pair in &mix.output_pairs {
+                for pair in &mix.output_pairs() {
                     if let (Some(f), Some(t)) = (find(Node::Mix(m)), find(Node::Output(*pair as usize))) {
                         curve(f, t, egui::Color32::from_rgb(48, 209, 88).gamma_multiply(0.8));
                     }
@@ -1757,7 +1757,7 @@ impl App {
                     }
                 }
                 (Node::Mix(m), Node::Output(p)) | (Node::Output(p), Node::Mix(m)) => {
-                    let on = !self.model.mixes[m].output_pairs.contains(&(p as i64));
+                    let on = !self.model.mixes[m].output_pairs().contains(&(p as i64));
                     self.model.mixes[m].set_playing(p as i64, on);
                 }
                 (Node::Mix(m), Node::Mix(t)) if m != t => {
@@ -1874,7 +1874,7 @@ pub(super) fn source_label(kind: &SourceKind, running: &[(String, String)]) -> (
 }
 
 fn outputs_text(mix: &InputMix, labels: &[String], others: &[(Uuid, String, bool)]) -> String {
-    let mut parts: Vec<String> = mix.output_pairs.iter().filter_map(|p| labels.get(*p as usize).cloned()).collect();
+    let mut parts: Vec<String> = mix.output_pairs().iter().filter_map(|p| labels.get(*p as usize).cloned()).collect();
     parts.extend(others.iter().filter(|(id, _, _)| mix.into_mixes.contains(id)).map(|(_, name, _)| format!("→ {name}")));
     if parts.is_empty() {
         "No outputs".into()

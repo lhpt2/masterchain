@@ -224,7 +224,9 @@ impl Model {
         }
         if self.mixes.is_empty() {
             let mut mix = InputMix::new("");
-            mix.output_pairs = (0..self.outputs.len() as i64).collect();
+            for pair in 0..self.outputs.len() as i64 {
+                mix.set_playing(pair, true);
+            }
             self.mixes.push(mix);
         }
         if !self.mixes.iter().any(|m| m.sources.iter().any(|s| matches!(s.kind, SourceKind::Others {}))) {
@@ -232,7 +234,9 @@ impl Model {
         }
         let pairs = self.outputs.len() as i64;
         for mix in &mut self.mixes {
-            mix.output_pairs.retain(|&p| p < pairs);
+            for list in &mut mix.outputs {
+                list.retain(|&c| c / 2 < pairs);
+            }
         }
     }
 
@@ -416,7 +420,7 @@ impl Model {
         let inputs: Vec<shared::MixInput> = sources
             .iter()
             .map(|s| match &s.kind {
-                SourceKind::App { bundle_id, .. } => apps.iter().position(|a| a == bundle_id).map_or(shared::MixInput::None, shared::MixInput::App),
+                SourceKind::App { bundle_id, .. } => apps.iter().position(|a| a == bundle_id).map_or(shared::MixInput::None, |app| shared::MixInput::App { app, channel: 0 }),
                 SourceKind::Input { channel } => shared::MixInput::Device(*channel as usize),
                 SourceKind::InputPair { first_channel } => shared::MixInput::DevicePair(*first_channel as usize),
                 SourceKind::Others {} => shared::MixInput::Main,
@@ -447,15 +451,20 @@ impl Model {
                 };
                 MixConfig {
                     gain: m.gain_soloed(solo_among),
-                    outputs: m.output_pair_mask(),
+                    outputs: [m.output_mask(0), m.output_mask(1)],
                     sources: mix_sources,
-                    routes: [route_bit::LEFT_TO_LEFT, route_bit::LEFT_TO_RIGHT, route_bit::RIGHT_TO_LEFT, route_bit::RIGHT_TO_RIGHT].map(|b| m.route_mask(b)),
                     balance: balance_gains(m.pan),
-                    into: m.into_mixes.iter().fold(0u64, |mask, target| {
-                        match self.mixes.iter().position(|x| x.id == *target).filter(|&t| t < shared::MAX_MIXES) {
-                            Some(t) => mask | ((masterchain_core::mixer::routes_into(m, *target) as u64 & 0xF) << (4 * t)),
-                            None => mask,
+                    into: m.into_mixes.iter().fold([0u128; 2], |mut into, target| {
+                        if let Some(t) = self.mixes.iter().position(|x| x.id == *target).filter(|&t| t < shared::MAX_MIXES) {
+                            let bits = masterchain_core::mixer::routes_into(m, *target);
+                            // Bit 2t + side of the target, per side of this mix.
+                            for (bit, from, to) in [(route_bit::LEFT_TO_LEFT, 0, 0), (route_bit::LEFT_TO_RIGHT, 0, 1), (route_bit::RIGHT_TO_LEFT, 1, 0), (route_bit::RIGHT_TO_RIGHT, 1, 1)] {
+                                if bits & bit != 0 {
+                                    into[from] |= 1u128 << (2 * t + to);
+                                }
+                            }
                         }
+                        into
                     }),
                 }
             })

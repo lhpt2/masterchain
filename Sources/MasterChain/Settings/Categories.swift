@@ -96,6 +96,7 @@ struct EffectsSettings: View {
         #if JSFX
             Section("JSFX") {
                 Toggle("Hide JSFX that don't process audio", isOn: $effects.hideNonAudioJSFX)
+                Toggle("Hide graphics-only JSFX", isOn: $effects.hideGraphicsOnlyJSFX)
                 FolderRows(folders: model.jsfxFolders) { model.removeJSFXFolder($0) }
                 Button("Add a JSFX folder…") { model.addJSFXFolder() }
             }

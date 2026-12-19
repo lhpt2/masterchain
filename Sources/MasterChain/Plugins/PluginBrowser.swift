@@ -64,6 +64,7 @@ struct PluginBrowser: View {
         guard Features.jsfx else { return [] }
         return model.effectState.jsfxCatalog.filter { entry in
             !(model.effectState.hideNonAudioJSFX && !entry.isAudioEffect)
+                && !(model.effectState.hideGraphicsOnlyJSFX && entry.needsGraphics)
         }
     }
 
@@ -103,7 +104,9 @@ struct PluginBrowser: View {
         }
         for entry in JSFXScanner.filter(jsfx, query: query) {
             var badges: [LocalizedStringKey] = []
-            if entry.hasGraphics {
+            if entry.needsGraphics {
+                badges.append("Graphics only")
+            } else if entry.hasGraphics {
                 badges.append("Graphics")
             }
             if entry.isMIDIOnly {
@@ -221,6 +224,8 @@ struct PluginBrowser: View {
                             .help("Hides the Audio Units that come with macOS (AUDelay, AUReverb, …)")
                     #endif
                     if Features.jsfx {
+                        Toggle("Hide graphics-only JSFX", isOn: Bindable(model.effectState).hideGraphicsOnlyJSFX)
+                            .help("Hides plugins that have their own graphics but no sliders.")
                         Toggle("Only audio effects", isOn: Bindable(model.effectState).hideNonAudioJSFX)
                             .help("Hides plugins that don't process the incoming audio: MIDI tools, synths, samplers and generators.")
                     }

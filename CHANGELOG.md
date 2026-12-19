@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- settings.cson holds "MasterChain System as system output", the MasterChain devices' interface and the mixer's group bar; current.mcscene the minimal edition's mix (CI key check).
 - Three editions: Minimal (as before), Basic (everything except CLAP, multichannel and the separate clock interface) and Full (everything); Graphics is gone. Build defaults, About window, install.sh (`--variant full|basic|minimal`, from `multichannel`), README and docs updated.
 - README banner with a dark-mode version (docs/masterchain_banner_dark.svg).
 - README: the banner at the top; the same README on all branches (as on multichannel).

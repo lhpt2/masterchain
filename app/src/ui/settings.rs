@@ -102,6 +102,21 @@ impl App {
     }
 
     fn settings_general(&mut self, ui: &mut egui::Ui) {
+        section(ui, "Closing the main window");
+        let current = self.snapshot.prefs.close_behavior.clone();
+        let label = |b: &str| match b {
+            "quit" => "Quit MasterChain",
+            "keepRunning" => "Keep running in the background",
+            _ => "Ask",
+        };
+        egui::ComboBox::from_id_salt("close-behavior").selected_text(label(&current)).show_ui(ui, |ui| {
+            for b in ["ask", "keepRunning", "quit"] {
+                if ui.selectable_label(current == b, label(b)).clicked() {
+                    self.set_prefs(|p| p.close_behavior = b.into());
+                }
+            }
+        });
+
         section(ui, "MasterChain as the system output");
         let mut on = self.snapshot.make_default;
         if toggle(ui, &mut on, "Applications play through MasterChain", "MasterChain is the default output while it runs; off: only applications sent by rules") {

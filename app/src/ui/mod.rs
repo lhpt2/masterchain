@@ -97,6 +97,11 @@ struct Browser {
 
 pub struct App {
     client: Client,
+    /// The main window was closed: asking whether MasterChain quits or plays on (and whether
+    /// to remember it).
+    close_asked: Option<bool>,
+    /// The close was answered: it goes through.
+    close_confirmed: bool,
     root: View,
     /// Further windows opened from this one.
     windows: Vec<View>,
@@ -269,6 +274,8 @@ fn menu_items(ui: &mut egui::Ui, items: &[MenuItem]) -> Option<i32> {
 impl App {
     pub fn new(client: Client, root: View, select: Option<Uuid>) -> Self {
         let mut app = Self {
+            close_asked: None,
+            close_confirmed: false,
             client,
             root,
             windows: Vec::new(),
@@ -750,6 +757,9 @@ impl eframe::App for App {
             self.title = title;
         }
         let root = self.root;
+        if root == View::Main {
+            self.closing(&ctx);
+        }
         if Self::has_panels(root) {
             self.show(ui, root);
         } else {
@@ -820,5 +830,59 @@ mod tests {
         assert_eq!(sub.len(), 2);
         assert!(matches!(&sub[1], MenuItem::Item { id: 5, .. }));
         assert!(matches!(&items[5], MenuItem::Item { id: 6, .. }));
+    }
+}
+
+impl App {
+    /// The main window being closed: as the Mac's Dock "Quit" asks – quit MasterChain, or keep
+    /// it running in the background (the service plays on; the window opens again from the
+    /// menu or with `masterchain`). Remembered when chosen so (Settings → General).
+    fn closing(&mut self, ctx: &egui::Context) {
+        if ctx.input(|i| i.viewport().close_requested()) && self.close_asked.is_none() && !self.close_confirmed {
+            match self.snapshot.prefs.close_behavior.as_str() {
+                "quit" => {
+                    let _ = self.client.request("quit");
+                }
+                "keepRunning" => {}
+                _ => {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                    self.close_asked = Some(false);
+                }
+            }
+        }
+        let Some(mut remember) = self.close_asked else { return };
+        let mut choice = None;
+        egui::Modal::new(egui::Id::new("close-main-window")).show(ctx, |ui| {
+            ui.set_max_width(360.0);
+            ui.heading("Quit MasterChain?");
+            ui.label("MasterChain can keep running in the background: the sound plays on, and the window opens again from the application menu or with `masterchain`.");
+            ui.checkbox(&mut remember, "Don't ask again");
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                if ui.button("Keep running").clicked() {
+                    choice = Some("keepRunning");
+                }
+                if ui.button("Quit MasterChain").clicked() {
+                    choice = Some("quit");
+                }
+                if ui.button("Cancel").clicked() {
+                    choice = Some("cancel");
+                }
+            });
+        });
+        self.close_asked = Some(remember);
+        let Some(choice) = choice else { return };
+        self.close_asked = None;
+        if choice == "cancel" {
+            return;
+        }
+        if remember {
+            self.set_prefs(|p| p.close_behavior = choice.into());
+        }
+        if choice == "quit" {
+            let _ = self.client.request("quit");
+        }
+        self.close_confirmed = true;
+        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
     }
 }

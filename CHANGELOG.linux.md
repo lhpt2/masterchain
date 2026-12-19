@@ -6,6 +6,7 @@ built from the same workspace as the macOS version and shares its version number
 
 ## Unreleased
 
+- Closing the main window asks, as on the Mac, whether MasterChain quits or keeps running in the background ("Don't ask again" remembers the choice; Settings → General).
 - Engine and core as on multichannel: mixes route per channel (each channel onto any output channels, saved as `outputs`) and into other mixes per side; captured applications deliver each channel on its own. The Linux app uses it with stereo mixes for now.
 - install-linux.sh installs to /usr/bin with the menu entry (.desktop) and icon under /usr/share by default; --user for ~/.local instead.
 - install-linux.sh: installs the system libraries (apt, dnf, pacman; --deps), fetches ysfx, builds a release with cargo install, adds the menu entry, the icon and the masterchain:// handler, optionally the systemd user service (--service); --uninstall; works without a checkout too.

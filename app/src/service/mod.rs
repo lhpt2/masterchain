@@ -234,6 +234,8 @@ pub struct Prefs {
     /// `clock_order` ("priority": its nodes' priority.driver, through a WirePlumber rule).
     pub clock_mode: String,
     pub clock_order: Vec<String>,
+    /// Closing the main window: "ask", "keepRunning" (the service plays on) or "quit".
+    pub close_behavior: String,
 }
 
 impl Default for Prefs {
@@ -258,6 +260,7 @@ impl Default for Prefs {
             volume_keys: true,
             volume_notice: true,
             hardware_volume: false,
+            close_behavior: "ask".into(),
             combination: Default::default(),
             clock_mode: "pipewire".into(),
             clock_order: Vec::new(),

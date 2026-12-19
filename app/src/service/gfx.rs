@@ -12,6 +12,8 @@ struct GfxJob {
     slot: Uuid,
     fx: Arc<Jsfx>,
     input: masterchain_ysfx::GfxInput,
+    /// Button states to run a frame with first (presses and releases within one window frame).
+    steps: Vec<u32>,
     reply: std::sync::mpsc::Sender<Result<String, String>>,
 }
 
@@ -57,7 +59,11 @@ fn gfx_thread(jobs: std::sync::mpsc::Receiver<GfxJob>) {
         // frame then waits for the choice (gfx-menu), and the next request gets the picture.
         let mut reply = Some(job.reply.clone());
         let slot = job.slot;
-        let changed = job.fx.gfx_frame_with_menu(&mut entry.canvas, &job.input, &mut |spec, x, y| {
+        for &buttons in &job.steps {
+            let input = masterchain_ysfx::GfxInput { buttons, ..job.input.clone() };
+            job.fx.gfx_frame(&mut entry.canvas, &input);
+        }
+        let changed = !job.steps.is_empty() | job.fx.gfx_frame_with_menu(&mut entry.canvas, &job.input, &mut |spec, x, y| {
             let Some(reply) = reply.take() else { return 0 };
             let (tx, rx) = std::sync::mpsc::channel();
             GFX_MENUS.get_or_init(Default::default).lock().unwrap().insert(slot, tx);
@@ -91,15 +97,16 @@ fn gfx_thread(jobs: std::sync::mpsc::Receiver<GfxJob>) {
 }
 
 /// `gfx <slot> <width> <height> <scale> <x> <y> <buttons> <mods> <wheel> <hwheel> <focused>
-/// <over> [<mods>:<key>:<0|1> …]` → `<width> <height> <changed> <fps> <file>`
+/// <over> <steps: b,b,… or -> [<mods>:<key>:<0|1> …]` → `<width> <height> <changed> <fps> <file>`
 pub(crate) fn gfx_request(args: &str, find: &dyn Fn(Uuid) -> Option<Arc<Jsfx>>) -> Result<String, String> {
     let words: Vec<&str> = args.split_whitespace().collect();
-    if words.len() < 12 {
+    if words.len() < 13 {
         return Err("gfx: not enough arguments".into());
     }
     let slot: Uuid = words[0].parse().map_err(|_| "gfx: bad slot")?;
     let num = |i: usize| words[i].parse::<f64>().unwrap_or(0.0);
-    let keys = words[12..]
+    let steps = words[12].split(',').filter_map(|b| b.parse().ok()).collect();
+    let keys = words[13..]
         .iter()
         .filter_map(|k| {
             let mut parts = k.split(':');
@@ -122,7 +129,7 @@ pub(crate) fn gfx_request(args: &str, find: &dyn Fn(Uuid) -> Option<Arc<Jsfx>>) 
     };
     let fx = find(slot).ok_or("gfx: no such effect")?;
     let (reply, answer) = std::sync::mpsc::channel();
-    GFX.get().ok_or("gfx: not running")?.lock().unwrap().send(GfxJob { slot, fx, input, reply }).map_err(|e| e.to_string())?;
+    GFX.get().ok_or("gfx: not running")?.lock().unwrap().send(GfxJob { slot, fx, input, steps, reply }).map_err(|e| e.to_string())?;
     answer.recv().map_err(|e| e.to_string())?
 }
 

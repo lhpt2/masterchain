@@ -26,6 +26,29 @@ impl App {
                 | ((down(egui::PointerButton::Middle) as u32) * masterchain_ysfx::BUTTON_MIDDLE)
                 | ((down(egui::PointerButton::Secondary) as u32) * masterchain_ysfx::BUTTON_RIGHT);
             let over = i.pointer.latest_pos().is_some_and(|p| rect.contains(p));
+            // The button states between this frame's presses and releases: a double click (or a
+            // click and a release) within one frame would otherwise reach the effect as one press.
+            let mut state = ((i.pointer.button_down(egui::PointerButton::Primary) as u32) * masterchain_ysfx::BUTTON_LEFT)
+                | ((i.pointer.button_down(egui::PointerButton::Middle) as u32) * masterchain_ysfx::BUTTON_MIDDLE)
+                | ((i.pointer.button_down(egui::PointerButton::Secondary) as u32) * masterchain_ysfx::BUTTON_RIGHT);
+            let mut steps: Vec<u32> = Vec::new();
+            for event in i.events.iter().rev() {
+                if let egui::Event::PointerButton { button, pressed, .. } = event {
+                    let bit = match button {
+                        egui::PointerButton::Primary => masterchain_ysfx::BUTTON_LEFT,
+                        egui::PointerButton::Middle => masterchain_ysfx::BUTTON_MIDDLE,
+                        egui::PointerButton::Secondary => masterchain_ysfx::BUTTON_RIGHT,
+                        _ => continue,
+                    };
+                    // Before this event the button was the other way round.
+                    state = if *pressed { state & !bit } else { state | bit };
+                    steps.push(state);
+                }
+            }
+            steps.reverse();
+            // The first step is the state before the frame's first event: the effect saw it already.
+            let steps = if over || i.pointer.any_down() { steps.into_iter().skip(1).map(|s| s.to_string()).collect::<Vec<_>>().join(",") } else { String::new() };
+            let steps = if steps.is_empty() { "-".to_string() } else { steps };
             let (wheel, hwheel) = if over { (i.smooth_scroll_delta().y / 50.0, i.smooth_scroll_delta().x / 50.0) } else { (0.0, 0.0) };
             let mut keys = Vec::new();
             if focused {
@@ -48,7 +71,7 @@ impl App {
                 }
             }
             let input = format!(
-                "{} {} {} {:.0} {:.0} {buttons} {mods} {wheel:.3} {hwheel:.3} {} {}",
+                "{} {} {} {:.0} {:.0} {buttons} {mods} {wheel:.3} {hwheel:.3} {} {} {steps}",
                 (size.x * ppp) as u32,
                 (size.y * ppp) as u32,
                 ppp,

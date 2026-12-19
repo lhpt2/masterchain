@@ -13,3 +13,8 @@ opt-level = 3
 # egui, the renderer and ysfx are slow unoptimized; build dependencies optimized even in debug.
 [profile.dev.package."*"]
 opt-level = 2
+
+# The app itself too: graphics frames and meters are copied pixel by pixel every frame, which
+# lags unoptimized (debug info stays).
+[profile.dev]
+opt-level = 1

@@ -1,3 +1,5 @@
+<p align="center"><img src="Resources/AppIcon.svg" alt="MasterChain logo" width="128"></p>
+
 # MasterChain
 
 [![CI](https://github.com/lhpt2/masterchain/actions/workflows/ci.yml/badge.svg)](https://github.com/lhpt2/masterchain/actions/workflows/ci.yml)

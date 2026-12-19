@@ -1,4 +1,9 @@
-<p align="center"><img src="docs/masterchain_banner.svg" alt="MasterChain" width="640"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/masterchain_banner_dark.svg">
+    <img src="docs/masterchain_banner.svg" alt="MasterChain" width="640">
+  </picture>
+</p>
 
 [![CI](https://github.com/lhpt2/masterchain/actions/workflows/ci.yml/badge.svg)](https://github.com/lhpt2/masterchain/actions/workflows/ci.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)

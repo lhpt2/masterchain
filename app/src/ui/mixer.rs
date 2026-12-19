@@ -57,6 +57,13 @@ pub struct MixerUi {
     mix_drop: Option<(usize, usize)>,
     /// The "Audio processes" window is open.
     processes: bool,
+    /// Marked strips ("src:<mix>:<source>", "strip:<mix>:<source>:<channel>"): a fader, mute,
+    /// solo or pan moved on one of them moves them all.
+    marked: BTreeSet<String>,
+    /// The strip marked last (for Shift ranges), and the strips in the order last shown.
+    mark_anchor: Option<String>,
+    strip_order: Vec<String>,
+    shown_order: Vec<String>,
 }
 
 /// A mix being dragged: its place.
@@ -211,6 +218,11 @@ impl App {
 
     fn mixer_tab(&mut self, ui: &mut egui::Ui) {
         self.processes_window(ui);
+        // The strips in the order shown last frame (for Shift ranges); Escape unmarks them.
+        self.mixer.shown_order = std::mem::take(&mut self.mixer.strip_order);
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.mixer.marked.clear();
+        }
         ui.spacing_mut().item_spacing.y = 8.0;
         self.safety_banner(ui);
         if !self.engine_status.missing.is_empty() {
@@ -406,6 +418,9 @@ impl App {
                         if let Some(action) = self.source_strip(ui, m, s, height) {
                             source_actions.push((m, s, action));
                         }
+                        if self.model.mixes[m].sources.get(s).is_some_and(|x| x.strips() > 1) && !self.model.mixes[m].stereo {
+                            self.channel_strips(ui, m, s, height);
+                        }
                     }
                     self.add_source_strip(ui, m, height);
                 }
@@ -457,8 +472,14 @@ impl App {
         let mut inverted = self.model.inverted.contains(&key);
         let mut gain_changed = false;
         let mut open_chain = false;
+        let mut set_channels: Option<Option<usize>> = None;
+        let mut set_flags: Option<(bool, bool, bool)> = None;
+        let mark = format!("src:{}:{}", self.model.mixes[m].id, source.id);
+        let marked = self.mixer.marked.contains(&mark);
+        self.mixer.strip_order.push(mark.clone());
         let width = self.strip_width(&key, STRIP);
-        let response = egui::Frame::new().fill(ui.visuals().extreme_bg_color.gamma_multiply(0.75)).corner_radius(6.0).inner_margin(4.0).show(ui, |ui| {
+        let stroke = if marked { egui::Stroke::new(2.0, accent) } else { egui::Stroke::NONE };
+        let response = egui::Frame::new().fill(ui.visuals().extreme_bg_color.gamma_multiply(0.75)).stroke(stroke).corner_radius(6.0).inner_margin(4.0).show(ui, |ui| {
             ui.set_width(width);
             ui.set_min_height(height - 12.0);
             ui.vertical_centered(|ui| {
@@ -514,6 +535,8 @@ impl App {
         let response = response.response.interact(egui::Sense::click());
         if response.clicked() {
             self.mixer.touched = Some(key.clone());
+            let modifiers = ui.input(|i| i.modifiers);
+            self.mark(&mark, modifiers);
         }
         response.context_menu(|ui| {
             if ui.button("Effects…").clicked() {
@@ -539,6 +562,31 @@ impl App {
                 });
             }
             ui.separator();
+            ui.menu_button("Channels", |ui| {
+                let known = if source.channels > 0 { format!("As it plays ({})", source.channels) } else { "As it plays".into() };
+                if ui.radio(source.chosen_channels.is_none(), known).clicked() {
+                    set_channels = Some(None);
+                    ui.close();
+                }
+                for n in [2usize, 4, 6, 8, 12, 16] {
+                    if ui.radio(source.chosen_channels == Some(n), n.to_string()).clicked() {
+                        set_channels = Some(Some(n));
+                        ui.close();
+                    }
+                }
+            });
+            if source.strips() > 1 {
+                let mut flags = (source.links_strip_faders, source.links_strip_mutes, source.first_two_only);
+                ui.checkbox(&mut flags.0, "Link the channels' faders");
+                ui.checkbox(&mut flags.1, "Link the channels' mutes");
+                if self.model.mixes[m].stereo {
+                    ui.checkbox(&mut flags.2, "Only its first two channels").on_hover_text("In this stereo mix: only left and right, else all its channels mixed down");
+                }
+                if flags != (source.links_strip_faders, source.links_strip_mutes, source.first_two_only) {
+                    set_flags = Some(flags);
+                }
+            }
+            ui.separator();
             if ui.button(egui::RichText::new("Remove from the mix").color(egui::Color32::from_rgb(255, 69, 58))).clicked() {
                 action = Some(SourceAction::Remove);
                 ui.close();
@@ -555,6 +603,36 @@ impl App {
                 self.model.inverted.remove(&key);
             }
             self.edited = true;
+        }
+        if let Some(n) = set_channels {
+            changed.chosen_channels = n;
+        }
+        if let Some((faders, mutes, two)) = set_flags {
+            changed.links_strip_faders = faders;
+            changed.links_strip_mutes = mutes;
+            changed.first_two_only = two;
+        }
+        if changed != source && marked && self.mixer.marked.len() > 1 {
+            // The other marked strips follow: the fader by as much, mute, solo and pan as set.
+            let delta = changed.gain_db - source.gain_db;
+            let (mute, solo, pan) = (changed.muted != source.muted, changed.solo != source.solo, changed.pan != source.pan);
+            self.follow_marked(&mark, |other| {
+                other.gain_db = (other.gain_db + delta).clamp(-60.0, 12.0);
+                if mute {
+                    other.muted = changed.muted;
+                }
+                if solo {
+                    other.solo = changed.solo;
+                }
+                if pan {
+                    other.pan = changed.pan;
+                }
+            }, |other, k| {
+                other.set_strip_gain_db(k, (other.strip_gain_db(k) + delta).clamp(-60.0, 12.0));
+                if mute {
+                    other.set_strip_muted(k, changed.muted);
+                }
+            });
         }
         if changed != source {
             let mix_id = self.model.mixes[m].id;
@@ -971,6 +1049,17 @@ impl App {
             let mut on = plays_else;
             if ui.add_enabled(!(plays_else && everything.len() == 1), egui::Checkbox::new(&mut on, "Everything else plays here")).changed() {
                 set_else = Some(on);
+            }
+            ui.separator();
+            let mut stereo = self.model.mixes[m].stereo;
+            if ui.checkbox(&mut stereo, "Stereo mix").on_hover_text("Multichannel sources come in as two channels (mixed down, or only their first two); the mix stays at two").changed() {
+                self.model.mixes[m].stereo = stereo;
+                self.edited = true;
+            }
+            let mut per_channel = self.model.mixes[m].chains_per_channel;
+            if ui.checkbox(&mut per_channel, "Chains per channel").on_hover_text("Its chains work on each of its channels alone (else on each pair of them)").changed() {
+                self.model.mixes[m].chains_per_channel = per_channel;
+                self.edited = true;
             }
             ui.separator();
             ui.menu_button("Groups", |ui| {
@@ -1445,6 +1534,11 @@ impl App {
         let cell = egui::vec2(26.0, 22.0);
         let mut set_pair: Option<(usize, usize, i64)> = None;
         let mut set_into: Option<(usize, usize, i64)> = None;
+        // A single point of a channel beyond the first two: (mix, channel, output, on), and into
+        // another mix: (mix, channel, target, its channel, on).
+        let mut set_output: Option<(usize, usize, i64, bool)> = None;
+        let mut set_target: Option<(usize, usize, usize, usize, bool)> = None;
+        let widths: Vec<usize> = self.model.mixes.iter().map(|m| m.channels()).collect();
         let mut swap = None;
         egui::Grid::new("output-matrix").spacing([3.0, 3.0]).show(ui, |ui| {
             // Header: pairs (with ⇄), then the mixes to play into.
@@ -1459,9 +1553,11 @@ impl App {
                 });
                 ui.label("");
             }
-            for name in &names {
+            for (t, name) in names.iter().enumerate() {
                 ui.add_sized([2.0 * cell.x + 3.0, 18.0], egui::Label::new(egui::RichText::new(format!("→ {name}")).small().strong()).truncate()).on_hover_text(format!("Into {name} (nested, after the fader)"));
-                ui.label("");
+                for _ in 1..widths[t] {
+                    ui.label("");
+                }
             }
             ui.end_row();
             ui.label("");
@@ -1471,17 +1567,42 @@ impl App {
                     ui.add_sized([cell.x, 16.0], egui::Label::new(egui::RichText::new(channel.to_string()).small().weak()));
                 }
             }
-            for _ in 0..count {
-                for side in ["L", "R"] {
-                    ui.add_sized([cell.x, 16.0], egui::Label::new(egui::RichText::new(side).small().weak()));
+            for &width in &widths {
+                for c in 0..width {
+                    ui.add_sized([cell.x, 16.0], egui::Label::new(egui::RichText::new(InputMix::channel_name(c, width)).small().weak()));
                 }
             }
             ui.end_row();
             for m in 0..count {
-                for side in 0..2usize {
+                for side in 0..widths[m] {
                     let mix = &self.model.mixes[m];
-                    let side_name = if side == 0 { "L" } else { "R" };
+                    let side_name = InputMix::channel_name(side, widths[m]);
                     ui.label(egui::RichText::new(format!("{} {side_name}", names[m])).small());
+                    if side >= 2 {
+                        // Beyond left and right: single points.
+                        for o in 0..2 * pairs {
+                            let on = mix.outputs_of(side).contains(&(o as i64));
+                            let tip = if on { format!("{} {side_name} plays on {} – click: off", names[m], o + 1) } else { format!("Play {} {side_name} on {}", names[m], o + 1) };
+                            if widgets::matrix_cell(ui, on, None, false, cell).on_hover_text(tip).clicked() {
+                                set_output = Some((m, side, o as i64, !on));
+                            }
+                        }
+                        for t in 0..count {
+                            let target = self.model.mixes[t].id;
+                            let blocked = t == m || (mx::would_loop(&self.model.mixes, mix.id, target) && !mix.into_mixes.contains(&target));
+                            let list = mix.targets(side, target, widths[t]);
+                            for to in 0..widths[t] {
+                                let on = list.contains(&to);
+                                let r = widgets::matrix_cell(ui, on, None, blocked, cell);
+                                let r = if t == m { r } else { r.on_hover_text(format!("{} {side_name} into {} {}", names[m], names[t], InputMix::channel_name(to, widths[t]))) };
+                                if r.clicked() && !blocked {
+                                    set_target = Some((m, side, t, to, !on));
+                                }
+                            }
+                        }
+                        ui.end_row();
+                        continue;
+                    }
                     for pair in 0..pairs {
                         let bits = mix.routes_on_pair(pair as i64);
                         for to in 0..2usize {
@@ -1534,6 +1655,16 @@ impl App {
                                 set_into = Some((m, t, new));
                             }
                         }
+                        // Its left and right onto the target's channels beyond the first two.
+                        let list = mix.targets(side, target, widths[t]);
+                        for to in 2..widths[t] {
+                            let on = list.contains(&to);
+                            let r = widgets::matrix_cell(ui, on, None, blocked, cell);
+                            let r = if t == m { r } else { r.on_hover_text(format!("{} {side_name} into {} {}", names[m], names[t], InputMix::channel_name(to, widths[t]))) };
+                            if r.clicked() && !blocked {
+                                set_target = Some((m, side, t, to, !on));
+                            }
+                        }
                     }
                     ui.end_row();
                 }
@@ -1546,6 +1677,15 @@ impl App {
         if let Some((m, t, bits)) = set_into {
             let target = self.model.mixes[t].id;
             mx::set_routes_into(&mut self.model.mixes[m], target, bits);
+            self.edited = true;
+        }
+        if let Some((m, channel, output, on)) = set_output {
+            self.model.mixes[m].set_output(output, channel, on);
+            self.edited = true;
+        }
+        if let Some((m, channel, t, to, on)) = set_target {
+            let target = self.model.mixes[t].id;
+            self.model.mixes[m].set_target(to, channel, target, widths[t], on);
             self.edited = true;
         }
         if let Some(pair) = swap {
@@ -2059,6 +2199,144 @@ impl super::App {
         });
         if let Some(command) = request {
             self.error = Some(self.client.request(&command).unwrap_or_else(|e| e)).filter(|m| !m.is_empty());
+        }
+    }
+}
+
+// MARK: Multichannel strips, marking
+
+impl super::App {
+    /// A multichannel source's channels: a strip each, with its own chain, the mix channel it
+    /// plays on, its level and mute (linked as the source says).
+    fn channel_strips(&mut self, ui: &mut egui::Ui, m: usize, s: usize, height: f32) {
+        let accent = widgets::accent(ui);
+        let mix_id = self.model.mixes[m].id;
+        let channels = self.model.mixes[m].channels();
+        let source = self.model.mixes[m].sources[s].clone();
+        let mut changed = source.clone();
+        let mut open: Option<String> = None;
+        let mut moved: Option<(String, f64, Option<bool>)> = None;
+        for k in 0..source.strips() {
+            let key = source.strip_key(k);
+            let mark = format!("strip:{mix_id}:{}:{k}", source.id);
+            let marked = self.mixer.marked.contains(&mark);
+            self.mixer.strip_order.push(mark.clone());
+            let mut levels = self.mixer.source_levels.get(&key).cloned().unwrap_or_default();
+            if !self.snapshot.prefs.source_meter_detail {
+                levels.rms = [0.0; 2];
+                levels.lufs = [-999.0; 2];
+            }
+            let muted = source.muted || source.muted_strips.contains(&k);
+            let stroke = if marked { egui::Stroke::new(2.0, accent) } else { egui::Stroke::NONE };
+            let width = self.strip_width(&key, STRIP * 0.8);
+            let frame = egui::Frame::new().fill(ui.visuals().extreme_bg_color.gamma_multiply(0.5)).stroke(stroke).corner_radius(6.0).inner_margin(4.0).show(ui, |ui| {
+                ui.set_width(width);
+                ui.set_min_height(height - 12.0);
+                ui.vertical_centered(|ui| {
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    ui.label(egui::RichText::new(format!("Ch {}", k + 1)).small().strong()).on_hover_text("A channel of the source above (click: mark it; Ctrl/Shift: more)");
+                    // The mix channel it plays on.
+                    let target = source.strip_target(k).min(channels.max(source.strips()) - 1);
+                    egui::ComboBox::from_id_salt(("strip-target", source.id, mix_id, k))
+                        .width(width - 10.0)
+                        .selected_text(egui::RichText::new(format!("→ {}", InputMix::channel_name(target, channels))).small())
+                        .show_ui(ui, |ui| {
+                            for c in 0..channels.max(source.strips()) {
+                                if ui.selectable_label(c == target, InputMix::channel_name(c, channels)).clicked() {
+                                    changed.set_strip_target(k, c);
+                                }
+                            }
+                        })
+                        .response
+                        .on_hover_text("The channel of the mix it plays on");
+                    if self.strip_fx_list(ui, &key, None, height) {
+                        open = Some(key.clone());
+                    }
+                    ui.horizontal(|ui| {
+                        ui.add_space(4.0);
+                        if widgets::letter_button(ui, "M", source.muted_strips.contains(&k), egui::Color32::from_rgb(255, 69, 58), "Mute this channel") {
+                            let mute = !source.muted_strips.contains(&k);
+                            changed.set_strip_muted(k, mute);
+                            moved = Some((mark.clone(), 0.0, Some(mute)));
+                        }
+                    });
+                    let mut db = source.strip_gain_db(k) as f32;
+                    if self.fader_with_meters(ui, &mut db, levels, muted, accent, height, "Level of this channel (after the source's own; double-click: 0 dB)", "") {
+                        changed.set_strip_gain_db(k, db as f64);
+                        moved = Some((mark.clone(), db as f64 - source.strip_gain_db(k), None));
+                    }
+                });
+            });
+            self.width_handle(ui, frame.response.rect, &key, STRIP * 0.8);
+            let response = frame.response.interact(egui::Sense::click());
+            if response.clicked() {
+                self.mixer.touched = Some(key.clone());
+                let modifiers = ui.input(|i| i.modifiers);
+                self.mark(&mark, modifiers);
+            }
+        }
+        if let Some(key) = open {
+            self.open_key_chain(&key);
+        }
+        if changed != source {
+            self.model.mixes[m].sources[s] = changed;
+            if let Some((mark, delta, mute)) = moved.filter(|(mark, ..)| self.mixer.marked.contains(mark) && self.mixer.marked.len() > 1) {
+                self.follow_marked(&mark, |other| {
+                    other.gain_db = (other.gain_db + delta).clamp(-60.0, 12.0);
+                    if let Some(mute) = mute {
+                        other.muted = mute;
+                    }
+                }, |other, k| {
+                    other.set_strip_gain_db(k, (other.strip_gain_db(k) + delta).clamp(-60.0, 12.0));
+                    if let Some(mute) = mute {
+                        other.set_strip_muted(k, mute);
+                    }
+                });
+            }
+            self.edited = true;
+        }
+    }
+
+    /// Marks a strip: alone (click), one more or less (Ctrl), or all from the one marked last (Shift).
+    fn mark(&mut self, mark: &str, modifiers: egui::Modifiers) {
+        let ui = &mut self.mixer;
+        if modifiers.shift {
+            let order = &ui.shown_order;
+            if let (Some(a), Some(b)) = (ui.mark_anchor.as_ref().and_then(|a| order.iter().position(|x| x == a)), order.iter().position(|x| x == mark)) {
+                let (from, to) = (a.min(b), a.max(b));
+                ui.marked.extend(order[from..=to].iter().cloned());
+                return;
+            }
+        }
+        if modifiers.command {
+            if !ui.marked.remove(mark) {
+                ui.marked.insert(mark.to_string());
+            }
+        } else if ui.marked.len() == 1 && ui.marked.contains(mark) {
+            // Clicked again: unmarked.
+            ui.marked.clear();
+        } else {
+            ui.marked.clear();
+            ui.marked.insert(mark.to_string());
+        }
+        ui.mark_anchor = Some(mark.to_string());
+    }
+
+    /// Applies a change to the other marked strips: whole sources (`source`) and channels of
+    /// sources (`strip`).
+    fn follow_marked(&mut self, except: &str, source: impl Fn(&mut MixSource), strip: impl Fn(&mut MixSource, usize)) {
+        for mark in self.mixer.marked.clone() {
+            if mark == except {
+                continue;
+            }
+            let parts: Vec<&str> = mark.split(':').collect();
+            let (Some(mix), Some(id)) = (parts.get(1).and_then(|p| p.parse::<Uuid>().ok()), parts.get(2).and_then(|p| p.parse::<Uuid>().ok())) else { continue };
+            let Some(target) = self.model.mixes.iter_mut().find(|m| m.id == mix).and_then(|m| m.sources.iter_mut().find(|x| x.id == id)) else { continue };
+            match (parts[0], parts.get(3).and_then(|k| k.parse::<usize>().ok())) {
+                ("src", _) => source(target),
+                ("strip", Some(k)) => strip(target, k),
+                _ => {}
+            }
         }
     }
 }

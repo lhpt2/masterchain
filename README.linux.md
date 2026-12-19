@@ -102,6 +102,19 @@ edges and capsule controls after macOS' Liquid Glass – or **Classic**; follows
 light/dark setting. **Transparent windows** lets the desktop show through (opacity adjustable;
 needs a compositing desktop, which may also blur behind the windows, e.g. KDE).
 
+## Install
+
+From a checkout of the `linux` branch (Rust from https://rustup.rs needed):
+
+    ./install-linux.sh --deps            # system libraries, release build, menu entry and icon
+    ./install-linux.sh --deps --service  # … and the background service with the session
+
+Without a checkout:
+
+    curl -fsSL https://raw.githubusercontent.com/lhpt2/masterchain/linux/install-linux.sh | bash -s -- --deps
+
+`./install-linux.sh --uninstall` removes it again (settings stay).
+
 ## Build
 
 Needs the ysfx submodule and its dr_libs (not the rest of ysfx's submodules, which are only

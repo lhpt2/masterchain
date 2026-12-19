@@ -12,8 +12,6 @@ version uses too.
 ## Unreleased
 
 - .github/FUNDING.yml (Ko-fi) as in cson_edit.
-- Build fixes (CI): Features.jsfxGraphics back (still used), `(any EffectWindow)?`, the mixer fader's body split up so it type-checks in time.
-- JSFX always come with their graphics: the JSFX_GRAPHICS switch, Features.jsfxGraphics and the "hide graphics-only JSFX" option are gone.
 - JSFX always come with their graphics: the JSFX_GRAPHICS switch and Features.jsfxGraphics are gone. The browser marks plugins with "Graphics" or "Graphics only"; "Hide graphics-only JSFX" (off by default) stays, in the browser and in Settings.
 - ChainLibraryTests follow the chain list as it is (same names with other contents shown with their folder) (CI).
 - Build fixes (CI): Features.jsfxGraphics back (still used), `(any EffectWindow)?`, the mixer fader's body split up so it type-checks in time (and its 0 dB mark typed).
@@ -22,7 +20,6 @@ version uses too.
 - Three editions: Minimal (as before), Basic (everything except CLAP, multichannel and the separate clock interface) and Full (everything); Graphics is gone. Build defaults, About window, install.sh (`--variant full|basic|minimal`, from `multichannel`), README and docs updated.
 - README banner with a dark-mode version (docs/masterchain_banner_dark.svg).
 - README: the banner at the top; the same README on all branches (as on multichannel).
-- Three editions: Minimal (as before), Basic (everything except CLAP, multichannel and the separate clock interface) and Full (everything); Graphics is gone. Build defaults, About window, install.sh (`--variant full|basic|minimal`, from `multichannel`), README and docs updated.
 - README shows the app icon as logo.
 - README restructured as a standard open-source project README; detailed and code-describing text moved to docs/USER_GUIDE.md, docs/HOW_IT_WORKS.md and docs/BUILDING.md.
 - Versions 4.1 … 8.3 set from the history of the branch multichannel, strictly in order (sections here and in `Tools/tag-releases.sh`); a version this branch has no entries of is left out.
@@ -78,7 +75,6 @@ version uses too.
 
 ## 8.1 – 2026-12-17
 
-- Own streams: a restart of the audio (settings, capture source, tap changes) keeps the interfaces' streams playing – they fade out briefly and in again instead of stopping and starting; only another combination or engine rate makes them anew.
 
 - Mixer: moving a source to another mix, reordering mixes or a linked fader no longer drops what the app keeps of mixes and sources beyond the core's fields (the core hands unknown fields back as they came).
 
@@ -92,29 +88,17 @@ version uses too.
 
 ## 7.1 – 2026-12-17
 
-- Interfaces with their own clock are now on by default (no longer experimental); turning it off falls back to the one aggregate device.
 
-- Own streams: an interface changing its sample rate, buffer size or channels while running gets its stream made anew (each stream watches its interface); the engine plays on. A buffer larger than the fill has room for makes all streams anew with the larger fill. Latencies are measured again.
 
-- Own streams: new device “MasterChain System” (always made, not removable, not a source of its own). With “System output on MasterChain System while running” (default on, Settings → Audio, with the reason explained) it becomes the system output while MasterChain runs: unplugging an interface no longer changes the system output, the taps never have to follow. The one before comes back on quit or when it is turned off.
 
-- Own streams: when the system output changes anyway, only the captured applications' taps follow it (dormant and spare ones when taken over) – fewer reconfigurations of the taps' aggregate, fewer dropouts.
 
-- Own streams: a system output with another channel count (4-channel interface unplugged, 2-channel device instead) no longer restarts audio – the taps' new widths are taken over live.
 
-- Own streams: the system output changing (unplugged) no longer sets audio up anew – the taps follow it live; only if Core Audio refuses or a tap's channel count changes is audio restarted.
 
-- Own streams: Settings → Audio shows each interface's inputs too (latency, waiting, ppm, dropouts).
 
-- Own streams (phase 4): the interfaces' inputs play into the engine through a clock bridge each (interface clock → engine clock), with the same fill as the outputs; a missing interface's inputs are silent. Fixed a build error (name clash of `output` in the IOProc).
 
-- Audio output behind one interface (`AudioOutput`): the aggregate device (`AggregateOutput`) or each interface on its own clock (`StreamsOutput`); the router and the model have no special cases for the own streams any more.
 
-- Own clock per interface (phase 5): safety margin to choose (“Safe” / “Low latency”: 1 instead of 4 ms reserve, no minimum buffer); the status shows each interface's whole latency and marks the fallback; the measured latencies (suggestion of the delay alignment) apply to the interfaces with a stream, the fallback too, and are measured again when one comes or goes.
 
-- Own clock per interface: when no interface of the combination is there, the fallback interface (else the system output) plays everything through a stream of its own – without a restart, at launch too; when one comes back, the fallback goes again.
 
-- Own clock per interface (phase 3): when an interface of the combination comes or goes, MasterChain no longer restarts – only its own stream is set up or taken down, the others play on without interruption. The engine keeps running without any interface too; they play again as soon as they are back.
 
 - Settings → Audio: the device the MasterChain devices are made on can be chosen (they have its output channels – one with enough for surround, e.g. BlackHole 16ch).
 

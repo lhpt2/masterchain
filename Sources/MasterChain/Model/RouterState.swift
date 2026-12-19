@@ -167,11 +167,6 @@ final class EffectState {
 
     var jsfxFolders: [String] = []
     /// Browser filter: hide plugins that don't process audio (MIDI tools, synths, generators).
-    /// Without graphics support: hide plugins that can only be operated through their graphics.
-    var hideGraphicsOnlyJSFX: Bool = Stored.bool(Keys.hideGraphicsOnlyJSFX, true) {
-        didSet { Stored.defaults.set(hideGraphicsOnlyJSFX, forKey: Keys.hideGraphicsOnlyJSFX) }
-    }
-
     var hideNonAudioJSFX: Bool = Stored.bool(Keys.hideNonAudioJSFX, true) {
         didSet { Stored.defaults.set(hideNonAudioJSFX, forKey: Keys.hideNonAudioJSFX) }
     }
@@ -585,7 +580,6 @@ extension EffectState {
         .at(Keys.eqProfiles, "effects.eq_settings", .json, in: .current),
         .at(Keys.showGainStaging, "effects.show_gain_staging"),
         .at(Keys.hideNonAudioJSFX, "effects.hide_non_audio_jsfx"),
-        .at(Keys.hideGraphicsOnlyJSFX, "effects.hide_graphics_only_jsfx"),
         .at(Keys.hideAppleAudioUnits, "effects.hide_apple_audio_units"),
         .at(Keys.effectsWindowCurveHeight, "effects.eq_curve_height"),
         .at(Keys.jsfxFolders, "effects.jsfx_folders"),

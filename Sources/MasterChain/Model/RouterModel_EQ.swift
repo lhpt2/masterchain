@@ -316,7 +316,7 @@ extension RouterModel {
         for (id, window) in viewState.jsfxGraphicsWindows where !slotIDs.contains(id) {
             window.close()
         }
-        #if JSFX_GRAPHICS
+        #if JSFX && !MINIMAL
             for (id, renderer) in jsfxRenderers where !slotIDs.contains(id) || (effectState.effectNodes[id] as? JSFXNode)?.info.hasGraphics != true {
                 if let window = viewState.jsfxGraphicsWindows[id] {
                     window.close()

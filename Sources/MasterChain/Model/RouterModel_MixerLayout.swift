@@ -153,7 +153,7 @@ extension RouterModel {
         switch slot.kind {
         case let .eq(profileID): eqProfile(profileID) != nil
         case .jsfx:
-            #if JSFX_GRAPHICS
+            #if JSFX && !MINIMAL
                 jsfxInfo(slot.id)?.hasGraphics == true
             #else
                 false

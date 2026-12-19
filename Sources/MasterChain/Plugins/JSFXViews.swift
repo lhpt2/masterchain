@@ -83,7 +83,7 @@ struct JSFXEditor: View {
             if let error = model.effectState.jsfxErrors[slotID] {
                 JSFXLoadErrorNote(error: error)
             } else if let info = model.jsfxInfo(slotID) {
-                #if JSFX_GRAPHICS
+                #if JSFX && !MINIMAL
                     let hasSliders = info.sliders.contains(where: \.isVisible)
                     if info.hasGraphics, let renderer = model.graphicsRenderer(slotID) {
                         let shown = hasSliders ? mode : .interface
@@ -121,7 +121,7 @@ struct JSFXEditor: View {
                 if let info = model.jsfxInfo(slotID) {
                     ABButton(slotID: slotID)
                     JSFXPresetsMenu(slotID: slotID, pair: pair)
-                    #if JSFX_GRAPHICS
+                    #if JSFX && !MINIMAL
                         if info.hasGraphics, info.sliders.contains(where: \.isVisible) {
                             PluginDetailModePicker(mode: $mode)
                         }

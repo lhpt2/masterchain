@@ -2,7 +2,7 @@
 /// `make EDITION=…` (or the environment variable `MASTERCHAIN_EDITION`) chooses one, read by
 /// `Package.swift`:
 /// - `full` (default): everything – JSFX with graphics, Audio Units, CLAP, own streams and
-///   multichannel (`JSFX`, `JSFX_GRAPHICS`, `AUDIO_UNITS`, `CLAP`, `OWN_STREAMS`, `MULTICHANNEL`).
+///   multichannel (`JSFX`, `AUDIO_UNITS`, `CLAP`, `OWN_STREAMS`, `MULTICHANNEL`).
 /// - `basic`: JSFX with graphics and Audio Units; no CLAP, no own streams (separate clock
 ///   interface) and no multichannel.
 /// - `minimal` (`MINIMAL`): only the menu bar, one fixed stereo sum of everything that plays,
@@ -26,11 +26,5 @@ enum Features {
         static let clap = true
     #else
         static let clap = false
-    #endif
-
-    #if JSFX_GRAPHICS && JSFX
-        static let jsfxGraphics = true
-    #else
-        static let jsfxGraphics = false
     #endif
 }

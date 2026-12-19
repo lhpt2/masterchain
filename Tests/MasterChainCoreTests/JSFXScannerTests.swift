@@ -17,11 +17,6 @@ final class JSFXScannerTests: XCTestCase {
         XCTAssertEqual(JSFXScanner.entries(fromScan: "").count, 0)
     }
 
-    func testNeedsGraphics() {
-        XCTAssertTrue(JSFXPluginEntry(path: "/x", name: "Scope", folder: "", visibleSliderCount: 0, hasGraphics: true).needsGraphics)
-        XCTAssertFalse(JSFXPluginEntry(path: "/x", name: "EQ", folder: "", visibleSliderCount: 2, hasGraphics: true).needsGraphics)
-    }
-
     func testReaperFolder() {
         let home = URL(fileURLWithPath: "/Users/test")
         XCTAssertEqual(JSFXScanner.reaperEffectsFolder(home: home), "/Users/test/Library/Application Support/REAPER/Effects")

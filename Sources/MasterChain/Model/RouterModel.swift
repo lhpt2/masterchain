@@ -276,7 +276,7 @@ final class RouterModel {
 
     #endif
 
-    #if JSFX_GRAPHICS
+    #if JSFX && !MINIMAL
         /// One graphics renderer per JSFX slot, shared by all places showing its graphics.
         var jsfxRenderers: [UUID: JSFXGraphicsRenderer] = [:]
         /// Renderers of the embedded views in the mixer's slots (own canvas size, `gfx_ext_flags` 1).
@@ -481,7 +481,7 @@ final class RouterModel {
 
     // The graphics renderer of a JSFX slot (shared by its window, editor, menu and rack),
     // or `nil` if the slot has no loaded plugin with graphics.
-    #if JSFX_GRAPHICS
+    #if JSFX && !MINIMAL
     #endif
 
     /// The note for such a plugin, where its interface is shown.

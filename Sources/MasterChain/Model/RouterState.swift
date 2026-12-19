@@ -167,8 +167,8 @@ final class EffectState {
 
     var jsfxFolders: [String] = []
     /// Browser filter: hide plugins that don't process audio (MIDI tools, synths, generators).
-    /// Without graphics support: hide plugins that can only be operated through their graphics.
-    var hideGraphicsOnlyJSFX: Bool = Stored.bool(Keys.hideGraphicsOnlyJSFX, true) {
+    /// Browser filter: hide plugins that can only be operated through their graphics.
+    var hideGraphicsOnlyJSFX: Bool = Stored.bool(Keys.hideGraphicsOnlyJSFX, false) {
         didSet { Stored.defaults.set(hideGraphicsOnlyJSFX, forKey: Keys.hideGraphicsOnlyJSFX) }
     }
 

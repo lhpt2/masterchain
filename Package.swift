@@ -20,7 +20,6 @@ func part(_ name: String, _ byDefault: Bool) -> Bool {
 let jsfx = part("JSFX", true)
 let parts: [(name: String, on: Bool)] = [
     ("JSFX", jsfx),
-    ("JSFX_GRAPHICS", jsfx && edition != "minimal"),
     ("AUDIO_UNITS", part("AUDIO_UNITS", edition != "minimal")),
     ("CLAP", part("CLAP", edition == "full")),
     ("OWN_STREAMS", part("OWN_STREAMS", edition == "full")),
@@ -31,7 +30,7 @@ let on = Set(parts.filter(\.on).map(\.name))
 let editionDefines: [SwiftSetting] = parts.filter(\.on).map { .define($0.name) }
 let editionExcludes: [String] =
     (on.contains("AUDIO_UNITS") ? [] : ["Plugins/AUNode.swift", "Plugins/AUViews.swift", "Plugins/AUWindow.swift"])
-    + (on.contains("JSFX_GRAPHICS") ? [] : ["Plugins/JSFXGraphicsView.swift"])
+    + (on.contains("JSFX") && !on.contains("MINIMAL") ? [] : ["Plugins/JSFXGraphicsView.swift"])
     + (on.contains("OWN_STREAMS") ? [] : ["Audio/InterfaceStreams.swift"])
 
 /// What the Rust foundation's static library needs at link time (a static library carries no

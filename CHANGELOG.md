@@ -12,6 +12,7 @@ version uses too.
 ## Unreleased
 
 - Three editions: Minimal (as before), Basic (everything except CLAP, multichannel and the separate clock interface) and Full (everything); Graphics is gone. Build defaults, About window, install.sh (`--variant full|basic|minimal`, from `multichannel`), README and docs updated.
+- README banner with a dark-mode version (docs/masterchain_banner_dark.svg).
 - README: the banner at the top; the same README on all branches (as on multichannel).
 - README shows the app icon as logo.
 - README restructured as a standard open-source project README; detailed and code-describing text moved to docs/USER_GUIDE.md, docs/HOW_IT_WORKS.md and docs/BUILDING.md.

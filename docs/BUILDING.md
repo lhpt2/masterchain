@@ -21,31 +21,25 @@ password), `OPEN=0` doesn't start the app. The app belongs in an Applications fo
 Name, version, paths, architectures and signing are set in `config.mk`. `make` comes with the
 Command Line Tools; the build also needs [Rust](https://rustup.rs).
 
-## Versions (editions)
+## Editions
 
-**Four versions**, one branch each. Full, Graphics and Basic are the same code on the Rust
-foundation (like `rust-foundation`, which is Full); they differ only in what `Package.swift`
-builds in (see `Sources/MasterChain/Features.swift`). Minimal is the Swift version without
-the Rust foundation and without any third-party code.
+Three editions, built from the same code on one branch. `make EDITION=…` (or the environment
+variable `MASTERCHAIN_EDITION`) chooses one; `Package.swift` turns it into compile-time parts
+(see `Sources/MasterChain/Features.swift`):
 
-| Version | Branch | Effects |
-|---|---|---|
-| **Full** | `au_support` (= `rust-foundation`) | everything: 10-band EQ, JSFX plugins with their graphics, and Audio Units |
-| **Graphics** | `jsfx-graphics` | 10-band EQ and JSFX plugins with their own graphics (`@gfx`) – no Audio Units |
-| **Basic** | `main` | 10-band EQ and JSFX plugins, operated with their sliders (without their own graphics) |
-| **Minimal** | `minimal` | only the built-in 10-band EQ – no plugins, no rack, no mixer, no third-party code |
+| Edition | What it has |
+|---|---|
+| **Full** (default) | everything: built-in EQ, JSFX with their graphics, Audio Units, CLAP, multichannel, own streams (separate clock interface) |
+| **Basic** | built-in EQ, JSFX with their graphics, Audio Units, mixer and rack – no CLAP, no multichannel, no separate clock interface |
+| **Minimal** | menu bar and built-in 10-band EQ only – no plugins, rack or mixer, always the Core Audio aggregate |
 
-Full, Graphics and Basic have everything else in common (mixer, routing, scenes, …); chains and
-scenes load in every version: what a smaller version doesn't have (an Audio Unit, a JSFX
-plugin) stays in its place and passes the audio through, with a note. Parts of this README
-about Audio Units apply to Full only, about JSFX not to Minimal, about plugin graphics only to
-Graphics and Full, about the rack and the mixer not to Minimal.
+Single parts can be switched on top of an edition: `make EDITION=basic CLAP=1`,
+`make JSFX=0 MULTICHANNEL=0` (`JSFX`, `AUDIO_UNITS`, `CLAP`, `OWN_STREAMS`, `MULTICHANNEL`; see
+`config.mk`). Chains and scenes load in every edition: an effect a build lacks stays in its place
+and passes the audio through, with a note.
 
-**Version numbers:** the same code has the same number – Full, Graphics and Basic share theirs
-(e.g. 1.6; tags `v1.6-au_support`, `v1.6-jsfx-graphics`, `v1.6-main`, and `v1.6` for
-`rust-foundation`). Minimal has its own code and counts on its own (1.0.x). A feature branch
-takes the number of `rust-foundation` with a last place of its own (e.g. 1.6.1 on
-`feature-firefox-tabs`).
+Version numbers follow the history of the branch `multichannel` (see `Tools/tag-releases.sh`);
+all editions share them.
 
 ## Source layout
 
@@ -69,18 +63,13 @@ Tools/masterchain    command-line tool (masterchain:// commands)
 Resources/AppIcon.svg  app icon (optional; or AppIcon.png, 1024×1024), turned into AppIcon.icns by make
 ```
 
-The three versions share all code; changes are made on `jsfx-graphics` and merged into `main`
-and `minimal`. Only `Package.swift` differs (and `ThirdParty`/`.gitmodules`, which Minimal
-doesn't have): Graphics builds ysfx with LICE/SWELL and defines `JSFX_GRAPHICS`, Basic builds
-ysfx with `YSFX_NO_GFX`, Minimal has no ysfx. `Features.swift` turns that into
-`Features.jsfx` and `Features.jsfxGraphics`. Code for JSFX is marked `#if JSFX` (on the branch with the
-Rust foundation ysfx comes with it, see below; before, `#if canImport(CYSFX)`), for plugin
-graphics `#if JSFX_GRAPHICS`, for the rack `#if !MINIMAL`; the smaller versions also leave whole files
-out of the build (`exclude:` in `Package.swift`): Basic `JSFXGraphicsView.swift`, Minimal additionally
-`JSFXNode.swift`, `JSFXPresets.swift`, `JSFXViews.swift` and `RackView.swift`.
+Code of a part is marked with its define: `#if JSFX`, `#if JSFX_GRAPHICS`, `#if AUDIO_UNITS`,
+`#if CLAP`, `#if OWN_STREAMS`, `#if MULTICHANNEL`, `#if MINIMAL`. Files of a part that is off are
+left out of the build (`exclude:` in `Package.swift`), and the Rust library is built with the
+matching Cargo features (`jsfx`, `clap`, `own-streams`).
 
 The JSFX host [ysfx](https://github.com/JoepVanlier/ysfx) is a git submodule in
-`ThirdParty/ysfx` (Basic and Graphics). `make` fetches it automatically. Before running `swift build` or
+`ThirdParty/ysfx` (when JSFX is built). `make` fetches it automatically. Before running `swift build` or
 `swift test` yourself, fetch it once:
 
 ```bash

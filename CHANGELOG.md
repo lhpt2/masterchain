@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Three editions: Minimal (as before), Basic (everything except CLAP, multichannel and the separate clock interface) and Full (everything); Graphics is gone. Build defaults, About window, install.sh (`--variant full|basic|minimal`, from `multichannel`), README and docs updated.
 - Build: single parts switch on or off at compile time for a smaller app – `make JSFX=0 AUDIO_UNITS=0 CLAP=0 OWN_STREAMS=0 MULTICHANNEL=0` (defaults from the edition, config.mk). The Rust library gets matching cargo features (`jsfx`, `clap`, `own-streams`; ysfx is then neither fetched nor linked); without multichannel every mix plays as stereo and its strips, channel matrix and options are gone.
 - .github/FUNDING.yml (Ko-fi) as in cson_edit.
 - README banner with a dark-mode version (docs/masterchain_banner_dark.svg).

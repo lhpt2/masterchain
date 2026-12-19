@@ -13,6 +13,7 @@ version uses too.
 
 - .github/FUNDING.yml (Ko-fi) as in cson_edit.
 - Build fixes (CI): Features.jsfxGraphics back (still used), `(any EffectWindow)?`, the mixer fader's body split up so it type-checks in time.
+- ChainLibraryTests follow the chain list as it is (same names with other contents shown with their folder) (CI).
 - Build fixes (CI): Features.jsfxGraphics back (still used), `(any EffectWindow)?`, the mixer fader's body split up so it type-checks in time (and its 0 dB mark typed).
 - EngineTests: meter variables no longer clash with the output masks (CI).
 - settings.cson holds "MasterChain System as system output", the MasterChain devices' interface and the mixer's group bar; current.mcscene the minimal edition's mix (CI key check).

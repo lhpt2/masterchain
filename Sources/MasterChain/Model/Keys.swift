@@ -164,7 +164,7 @@ enum Keys {
     /// Keys deliberately in no settings file or scene: markers of what MasterChain did or saw
     /// (each other key has its place in a `settingFields` list; scripts/check_setting_keys.py
     /// checks that in CI).
-    static let transient: Set<String> = [masterChainDevicesMade, currentSceneDigest, failoverFrom, audioCaptureGranted]
+    static let transient: Set<String> = [masterChainDevicesMade, currentSceneDigest, failoverFrom, audioCaptureGranted, systemOutputBefore]
 }
 
 /// A setting kept in the user defaults, typed: its saved value, else `fallback`. For property

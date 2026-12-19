@@ -4,13 +4,12 @@
 #
 # In a checkout:   ./install.sh            (installs the checked-out version)
 # Without one:     curl -fsSL https://raw.githubusercontent.com/lhpt2/masterchain/main/install.sh | bash
-#                  … | bash -s -- --variant graphics
+#                  … | bash -s -- --variant basic
 #
 # Options:
-#   --variant basic|graphics|minimal  which version to download when not run in a checkout:
-#                                     basic = JSFX plugins without their graphics (branch main, default),
-#                                     graphics = JSFX plugins with graphics (jsfx-graphics),
-#                                     minimal = only the built-in 10-band EQ (minimal)
+#   --variant full|basic|minimal      which edition to build: full = everything (default),
+#                                     basic = no CLAP, multichannel or separate clock interface,
+#                                     minimal = menu bar and built-in 10-band EQ only
 #   --user                            install to ~/Applications instead of /Applications
 #   --no-open                         don't start MasterChain afterwards
 #   -h, --help                        show this help
@@ -18,7 +17,7 @@ set -euo pipefail
 
 REPO_URL="https://github.com/lhpt2/masterchain.git"
 
-variant="basic"
+variant="full"
 dest_dir="/Applications"
 open_after=1
 
@@ -30,9 +29,9 @@ Builds and installs MasterChain.
   curl -fsSL https://raw.githubusercontent.com/lhpt2/masterchain/main/install.sh | bash -s -- [options]
 
 Options:
-  --variant basic|graphics|minimal  version to download when not run in a checkout
-                                    (basic: JSFX without graphics, the default; graphics: JSFX
-                                    with graphics; minimal: only the 10-band EQ)
+  --variant full|basic|minimal      edition to build (full: everything, the default; basic: no
+                                    CLAP, multichannel or separate clock interface; minimal:
+                                    menu bar and 10-band EQ only)
   --user                            install to ~/Applications instead of /Applications
   --no-open                         don't start MasterChain afterwards
 HELP
@@ -50,10 +49,8 @@ while [ $# -gt 0 ]; do
 done
 
 case "$variant" in
-    basic|full) branch="main" ;;
-    graphics) branch="jsfx-graphics" ;;
-    minimal) branch="minimal" ;;
-    *) echo "Unknown variant “$variant”: use basic, graphics or minimal." >&2; exit 1 ;;
+    full|basic|minimal) branch="multichannel" ;;
+    *) echo "Unknown variant “$variant”: use full, basic or minimal." >&2; exit 1 ;;
 esac
 
 step() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
@@ -107,7 +104,7 @@ fi
 step "Building and installing (this takes a few minutes the first time)"
 # Branches from before the Makefile only have build-app.sh; newer ones do it all in make.
 if [ -f "$src/Makefile" ]; then
-    make -C "$src" install PREFIX="$dest_dir" OPEN="$open_after"
+    make -C "$src" install EDITION="$variant" PREFIX="$dest_dir" OPEN="$open_after"
 else
     options=()
     [ "$dest_dir" = "$HOME/Applications" ] && options+=(--user)

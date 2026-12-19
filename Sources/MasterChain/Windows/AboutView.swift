@@ -54,16 +54,14 @@ struct AboutView: View {
     }
 
     private var variant: LocalizedStringKey {
-        if Features.audioUnits {
-            return "Full – 10-band EQ, JSFX plugins with their graphics and Audio Units"
-        }
-        if Features.jsfxGraphics {
-            return "Graphics – 10-band EQ and JSFX plugins with their graphics"
-        }
-        if Features.jsfx {
-            return "Basic – 10-band EQ and JSFX plugins (without their graphics)"
-        }
-        return "Minimal – 10-band EQ only"
+        #if MINIMAL
+            return "Minimal – menu bar and 10-band EQ only"
+        #else
+            if Features.clap {
+                return "Full – everything: plugins incl. CLAP, multichannel, separate clock interface"
+            }
+            return "Basic – EQ, JSFX and Audio Units; no CLAP, multichannel or separate clock interface"
+        #endif
     }
 
     /// MasterChain's own license and those of the bundled third-party code (in the app bundle).

@@ -258,9 +258,6 @@
 "Changelog" = "Änderungen";
 "No changelog found in the app." = "Kein Changelog in der App gefunden.";
 "Version %@" = "Version %@";
-"Graphics – 10-band EQ and JSFX plugins with their graphics" = "Graphics – 10-Band-EQ und JSFX-Plugins mit ihrer Grafik";
-"Basic – 10-band EQ and JSFX plugins (without their graphics)" = "Basic – 10-Band-EQ und JSFX-Plugins (ohne ihre Grafik)";
-"Minimal – 10-band EQ only" = "Minimal – nur der 10-Band-EQ";
 "Free software under the GNU General Public License v3" = "Freie Software unter der GNU General Public License v3";
 "Licenses" = "Lizenzen";
 "License" = "Lizenz";
@@ -268,7 +265,6 @@
 "Double-click the empty space to add an effect" = "Doppelklick auf die leere Fläche fügt einen Effekt hinzu";
 "Show fewer outputs" = "Weniger Ausgänge zeigen";
 "Show all outputs (%lld)" = "Alle Ausgänge zeigen (%lld)";
-"Full – 10-band EQ, JSFX plugins with their graphics and Audio Units" = "Full – 10-Band-EQ, JSFX-Plugins mit Grafik und Audio Units";
 "Audio Units are part of the Full version of MasterChain." = "Audio Units gibt es nur in der Full-Version von MasterChain.";
 "“%@” is an Audio Unit – they are part of the Full version of MasterChain; audio passes through this effect unchanged." = "„%@“ ist eine Audio Unit – die gibt es nur in der Full-Version von MasterChain; das Audio läuft unverändert durch.";
 "JSFX plugins aren't part of this version of MasterChain; audio passes through this effect unchanged." = "JSFX-Plugins gibt es in dieser Version von MasterChain nicht; das Audio läuft unverändert durch.";
@@ -995,3 +991,6 @@
 "Chosen outputs and mixes" = "Gewählte Ausgänge und Mixe";
 "%lld chosen" = "%lld gewählt";
 "The outputs and mixes the speaker's buttons change" = "Die Ausgänge und Mixe, die die Lautsprechertasten ändern";
+"Full – everything: plugins incl. CLAP, multichannel, separate clock interface" = "Full – alles: Plugins inkl. CLAP, Mehrkanal, separates Taktinterface";
+"Basic – EQ, JSFX and Audio Units; no CLAP, multichannel or separate clock interface" = "Basic – EQ, JSFX und Audio Units; ohne CLAP, Mehrkanal und separates Taktinterface";
+"Minimal – menu bar and 10-band EQ only" = "Minimal – nur Menüleiste und 10-Band-EQ";

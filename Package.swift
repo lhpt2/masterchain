@@ -3,9 +3,9 @@ import Foundation
 import PackageDescription
 
 /// The edition built (`make EDITION=…`, else the full one): what it includes, in `Features.swift`.
-/// - `full`: JSFX with graphics, Audio Units and CLAP.
-/// - `graphics`: JSFX with graphics, no Audio Units or CLAP.
-/// - `basic`: JSFX without their graphics, no Audio Units or CLAP.
+/// - `full`: everything – JSFX with graphics, Audio Units, CLAP, own streams, multichannel.
+/// - `basic`: JSFX with graphics and Audio Units; no CLAP, no own streams (separate clock
+///   interface), no multichannel.
 /// - `minimal`: only the menu bar – everything that plays (one fixed stereo sum) onto the
 ///   outputs, the built-in EQ as the only effect; no mixes, no other windows (`MINIMAL`).
 /// Single parts switch on or off on top of it (`make JSFX=0 CLAP=1 …`, environment
@@ -20,11 +20,11 @@ func part(_ name: String, _ byDefault: Bool) -> Bool {
 let jsfx = part("JSFX", true)
 let parts: [(name: String, on: Bool)] = [
     ("JSFX", jsfx),
-    ("JSFX_GRAPHICS", jsfx && (edition == "full" || edition == "graphics")),
-    ("AUDIO_UNITS", part("AUDIO_UNITS", edition == "full")),
+    ("JSFX_GRAPHICS", jsfx && edition != "minimal"),
+    ("AUDIO_UNITS", part("AUDIO_UNITS", edition != "minimal")),
     ("CLAP", part("CLAP", edition == "full")),
-    ("OWN_STREAMS", part("OWN_STREAMS", true)),
-    ("MULTICHANNEL", part("MULTICHANNEL", edition != "minimal")),
+    ("OWN_STREAMS", part("OWN_STREAMS", edition == "full")),
+    ("MULTICHANNEL", part("MULTICHANNEL", edition == "full")),
     ("MINIMAL", edition == "minimal"),
 ]
 let on = Set(parts.filter(\.on).map(\.name))

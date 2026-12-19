@@ -72,10 +72,10 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(out[1][0], 0, accuracy: 1e-6)
         XCTAssertEqual(out[2][0], 0.1, accuracy: 1e-4) // added to 3/4
         XCTAssertEqual(out[3][0], 0, accuracy: 1e-6)
-        var left: Float = 0
-        var right: Float = 0
-        mc_engine_take_mix_meters(engine, 0, &left, &right)
-        XCTAssertEqual(left, 0.1, accuracy: 1e-4)
+        var meterLeft: Float = 0
+        var meterRight: Float = 0
+        mc_engine_take_mix_meters(engine, 0, &meterLeft, &meterRight)
+        XCTAssertEqual(meterLeft, 0.1, accuracy: 1e-4)
     }
 
     func testChainWithEQStage() throws {

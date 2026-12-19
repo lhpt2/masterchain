@@ -12,7 +12,7 @@ final class ChainLibraryTests: XCTestCase {
         try? FileManager.default.removeItem(at: root)
     }
 
-    func testBothFoldersANameOnceTheSavingFolderWins() throws {
+    func testBothFoldersSameNameOnceOrWithItsFolder() throws {
         let own = ChainLibrary(folder: root.appendingPathComponent("own"))
         let reaper = ChainLibrary(folder: root.appendingPathComponent("reaper"))
         own.ensureFolder()
@@ -24,8 +24,13 @@ final class ChainLibraryTests: XCTestCase {
 
         let library = ChainLibrary(folder: reaper.folder, otherFolders: [own.folder, reaper.folder])
         XCTAssertEqual(library.otherFolders, [own.folder])
-        XCTAssertEqual(library.chains().map(\.name), ["Bass", "voice"])
-        XCTAssertEqual(library.chain(fileName: own.url(forName: "Voice").lastPathComponent), nil)
+        // The same name with other contents: shown again, with its folder's name.
+        XCTAssertEqual(library.chains().map(\.name), ["Bass", "voice", "Voice — own"])
+        XCTAssertEqual(library.chain(fileName: own.url(forName: "Voice").lastPathComponent)?.resolvingSymlinksInPath().path,
+                       own.url(forName: "Voice").resolvingSymlinksInPath().path)
+        // The same contents: once.
+        try Data("c".utf8).write(to: own.url(forName: "Bass"))
+        XCTAssertEqual(library.chains().map(\.name), ["Bass", "voice", "Voice — own"])
         // (the temporary folder may come back as /private/var/…: compared by path)
         XCTAssertEqual(library.chain(fileName: reaper.url(forName: "Bass").lastPathComponent)?.resolvingSymlinksInPath().path,
                        reaper.url(forName: "Bass").resolvingSymlinksInPath().path)

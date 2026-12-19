@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- ChainLibraryTests follow the chain list as it is (same names with other contents shown with their folder) (CI).
+- Build fixes (CI): Features.jsfxGraphics back (still used), `(any EffectWindow)?`, the mixer fader's body split up so it type-checks in time (and its 0 dB mark typed).
+- EngineTests: meter variables no longer clash with the output masks (CI).
 - settings.cson holds "MasterChain System as system output", the MasterChain devices' interface and the mixer's group bar; current.mcscene the minimal edition's mix (CI key check).
 - Three editions: Minimal (as before), Basic (everything except CLAP, multichannel and the separate clock interface) and Full (everything); Graphics is gone. Build defaults, About window, install.sh (`--variant full|basic|minimal`, from `multichannel`), README and docs updated.
 - .github/FUNDING.yml (Ko-fi) as in cson_edit.

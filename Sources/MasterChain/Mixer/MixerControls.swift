@@ -158,21 +158,9 @@ struct VerticalFader: View {
                     Rectangle()
                         .fill(Color.secondary.opacity(0.6))
                         .frame(width: 16, height: 1)
-                        .offset(y: -(thumbHeight / 2 + travel * Self.position(0, range: range)))
-                    Group {
-                        if let retroAccent {
-                            RetroFaderCap(accent: retroAccent, glass: model.viewState.glassWindows)
-                                .frame(width: 28, height: thumbHeight)
-                        } else {
-                            RoundedRectangle(cornerRadius: 3)
-                                .fill(Color(nsColor: .controlColor))
-                                .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.secondary.opacity(0.6)))
-                                .overlay(Rectangle().fill(Color.primary.opacity(0.6)).frame(height: 1))
-                                .frame(width: 24, height: thumbHeight)
-                                .shadow(radius: 1, y: 1)
-                        }
-                    }
-                    .offset(y: -travel * position)
+                        .offset(y: -(thumbHeight / 2 + travel * CGFloat(Self.position(0, range: range))))
+                    thumb
+                        .offset(y: -travel * position)
                     // While dragged: the value right above the knob, and how much it changed.
                     if case let .knob(startDB, _, _, _) = drag {
                         Text(Self.dragReadout(db, from: startDB, range: range))
@@ -187,34 +175,7 @@ struct VerticalFader: View {
                     }
                 }
                 .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        let fine = !NSEvent.modifierFlags.intersection([.option, .shift]).isEmpty
-                        if drag == nil {
-                            // The knob's center, from the top.
-                            let center = geo.size.height - thumbHeight / 2 - travel * position
-                            let offset = value.startLocation.y - center
-                            drag = abs(offset) <= thumbHeight / 2 + grabSlop
-                                ? .knob(startDB: db, anchorY: value.startLocation.y, anchorPosition: position, fine: fine) : .elsewhere
-                        }
-                        guard case .knob(let startDB, var anchorY, var anchorPosition, let wasFine) = drag else { return }
-                        // Fine on or off: it goes on from where it is.
-                        if fine != wasFine {
-                            anchorY = value.location.y
-                            anchorPosition = position
-                            drag = .knob(startDB: startDB, anchorY: anchorY, anchorPosition: anchorPosition, fine: fine)
-                        }
-                        let moved = Double((anchorY - value.location.y) / travel) * (fine ? Self.fineFactor : 1)
-                        let new = min(max(anchorPosition + moved, 0), 1)
-                        // A detent at 0 dB.
-                        let unity = Self.position(0, range: range)
-                        if !fine, range.contains(0), abs(new - unity) < Self.detent {
-                            onChange(0)
-                        } else {
-                            onChange(Self.decibels(at: new, range: range))
-                        }
-                    }
-                    .onEnded { _ in drag = nil })
+                .gesture(knobDrag(height: geo.size.height, travel: travel, position: position))
                 .simultaneousGesture(TapGesture(count: 2).onEnded { onChange(0) })
                 .frame(width: trackWidth)
             }
@@ -222,8 +183,7 @@ struct VerticalFader: View {
         .frame(width: scaleWidth + trackWidth)
         // Above the meters beside it: the value shown while dragging reaches over them.
         .zIndex(1)
-        .help(Text(Self.valueText(db, range: range) + " dB") + Text(verbatim: " – ") + help
-            + Text(verbatim: " ") + Text("⌥ or ⇧ while dragging: fine."))
+        .help(helpText)
         .frame(minHeight: 120)
         .accessibilityElement()
         .accessibilityLabel(name.isEmpty ? Text("Level") : Text(verbatim: name))
@@ -231,6 +191,61 @@ struct VerticalFader: View {
         .accessibilityAdjustableAction { direction in
             onChange(min(max(db + (direction == .increment ? 1 : -1), range.lowerBound), range.upperBound))
         }
+    }
+
+    /// The knob: a retro cap or a plain one.
+    private var thumb: some View {
+        Group {
+            if let retroAccent {
+                RetroFaderCap(accent: retroAccent, glass: model.viewState.glassWindows)
+                    .frame(width: 28, height: thumbHeight)
+            } else {
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(Color(nsColor: .controlColor))
+                    .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.secondary.opacity(0.6)))
+                    .overlay(Rectangle().fill(Color.primary.opacity(0.6)).frame(height: 1))
+                    .frame(width: 24, height: thumbHeight)
+                    .shadow(radius: 1, y: 1)
+            }
+        }
+    }
+
+    private var helpText: Text {
+        let value = Text(Self.valueText(db, range: range) + " dB")
+        let fine = Text("⌥ or ⇧ while dragging: fine.")
+        return value + Text(verbatim: " – ") + help + Text(verbatim: " ") + fine
+    }
+
+    /// Dragging the knob (grabbed elsewhere: ignored), with ⌥/⇧ fine and a detent at 0 dB.
+    private func knobDrag(height: CGFloat, travel: CGFloat, position: Double) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                let fine = !NSEvent.modifierFlags.intersection([.option, .shift]).isEmpty
+                if drag == nil {
+                    // The knob's center, from the top.
+                    let center = height - thumbHeight / 2 - travel * position
+                    let offset = value.startLocation.y - center
+                    drag = abs(offset) <= thumbHeight / 2 + grabSlop
+                        ? .knob(startDB: db, anchorY: value.startLocation.y, anchorPosition: position, fine: fine) : .elsewhere
+                }
+                guard case .knob(let startDB, var anchorY, var anchorPosition, let wasFine) = drag else { return }
+                // Fine on or off: it goes on from where it is.
+                if fine != wasFine {
+                    anchorY = value.location.y
+                    anchorPosition = position
+                    drag = .knob(startDB: startDB, anchorY: anchorY, anchorPosition: anchorPosition, fine: fine)
+                }
+                let moved = Double((anchorY - value.location.y) / travel) * (fine ? Self.fineFactor : 1)
+                let new = min(max(anchorPosition + moved, 0), 1)
+                // A detent at 0 dB.
+                let unity = Self.position(0, range: range)
+                if !fine, range.contains(0), abs(new - unity) < Self.detent {
+                    onChange(0)
+                } else {
+                    onChange(Self.decibels(at: new, range: range))
+                }
+            }
+            .onEnded { _ in drag = nil }
     }
 
     /// The scale: a tick and the value at each mark, at the knob's center for that value.

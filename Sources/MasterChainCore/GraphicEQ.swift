@@ -1,81 +1,37 @@
 import Foundation
-
-/// Coefficients of one second-order IIR section (normalized, a0 = 1).
-public struct Biquad: Equatable, Sendable {
-    public var b0, b1, b2, a1, a2: Double
-
-    public init(b0: Double, b1: Double, b2: Double, a1: Double, a2: Double) {
-        (self.b0, self.b1, self.b2, self.a1, self.a2) = (b0, b1, b2, a1, a2)
-    }
-
-    /// Passes the signal through unchanged.
-    public static let identity = Biquad(b0: 1, b1: 0, b2: 0, a1: 0, a2: 0)
-
-    /// Magnitude response in dB at `frequency`.
-    public func magnitudeDB(at frequency: Double, sampleRate: Double) -> Double {
-        let w = 2 * Double.pi * frequency / sampleRate
-        // H(e^jw) = (b0 + b1 e^-jw + b2 e^-2jw) / (1 + a1 e^-jw + a2 e^-2jw)
-        let numRe = b0 + b1 * cos(w) + b2 * cos(2 * w)
-        let numIm = -(b1 * sin(w) + b2 * sin(2 * w))
-        let denRe = 1 + a1 * cos(w) + a2 * cos(2 * w)
-        let denIm = -(a1 * sin(w) + a2 * sin(2 * w))
-        let magnitude = sqrt((numRe * numRe + numIm * numIm) / (denRe * denRe + denIm * denIm))
-        return 20 * log10(max(magnitude, 1e-12))
-    }
-}
+import MasterChainRust
 
 /// A 10-band graphic equalizer: one peaking filter per octave band.
 public enum GraphicEQ {
     /// ISO octave center frequencies.
     public static let frequencies: [Double] = [31, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
     public static let bandCount = 10
-    public static let gainRange: ClosedRange<Double> = -12...12
+    public static let gainRange: ClosedRange<Double> = -12 ... 12
     /// Default Q: a bandwidth of one octave.
     public static let q = 1.41
     /// Allowed Q values: very wide (about 4 octaves) to very narrow (about 1/6 octave).
-    public static let qRange: ClosedRange<Double> = 0.3...8
+    public static let qRange: ClosedRange<Double> = 0.3 ... 8
     public static let defaultQs = Array(repeating: q, count: bandCount)
 
     public static func clampQ(_ q: Double) -> Double {
         q.isFinite ? min(max(q, qRange.lowerBound), qRange.upperBound) : Self.q
     }
 
-    /// Peaking filter from Robert Bristow-Johnson's "Audio EQ Cookbook".
-    public static func peaking(frequency: Double, gainDB: Double, q: Double = q, sampleRate: Double) -> Biquad {
-        guard gainDB != 0, sampleRate > 0 else { return .identity }
-        // Keep the center frequency safely below Nyquist (e.g. 16 kHz band at 32 kHz).
-        let f = min(frequency, sampleRate * 0.45)
-        let a = pow(10, gainDB / 40)
-        let w0 = 2 * Double.pi * f / sampleRate
-        let alpha = sin(w0) / (2 * q)
-        let cosW0 = cos(w0)
-        let a0 = 1 + alpha / a
-        return Biquad(b0: (1 + alpha * a) / a0,
-                      b1: (-2 * cosW0) / a0,
-                      b2: (1 - alpha * a) / a0,
-                      a1: (-2 * cosW0) / a0,
-                      a2: (1 - alpha / a) / a0)
-    }
-
-    /// One section per band. Missing gains count as 0 dB, missing Qs as the default Q;
-    /// values are clamped to `gainRange` and `qRange`.
-    public static func sections(gains: [Double], qs: [Double] = defaultQs, sampleRate: Double) -> [Biquad] {
-        (0..<bandCount).map { band in
-            let gain = band < gains.count ? min(max(gains[band], gainRange.lowerBound), gainRange.upperBound) : 0
-            let q = band < qs.count ? clampQ(qs[band]) : Self.q
-            return peaking(frequency: frequencies[band], gainDB: gain, q: q, sampleRate: sampleRate)
+    /// The response in dB, the preamp included, at these frequencies – the curve drawn. The
+    /// filters are the Rust foundation's (`masterchain_core::eq`), the same that run.
+    public static func curve(_ profile: EQProfile, at frequencies: [Double], sampleRate: Double) -> [Double] {
+        var out = [Double](repeating: 0, count: frequencies.count)
+        out.withUnsafeMutableBufferPointer { buffer in
+            mc_eq_curve(profile.gains, profile.qs, min(profile.gains.count, profile.qs.count), profile.preamp,
+                        sampleRate, frequencies, buffer.baseAddress, frequencies.count)
         }
+        return out
     }
 
     /// Bandwidth in octaves for a peaking filter's Q (for display).
     public static func bandwidthInOctaves(q: Double) -> Double {
         // From Q = sqrt(2^N) / (2^N - 1), solved for N.
         2 / log(2) * asinh(1 / (2 * clampQ(q)))
-    }
-
-    /// Overall magnitude response in dB (sum of all sections), e.g. to draw the curve.
-    public static func magnitudeDB(_ sections: [Biquad], at frequency: Double, sampleRate: Double) -> Double {
-        sections.reduce(0) { $0 + $1.magnitudeDB(at: frequency, sampleRate: sampleRate) }
     }
 
     /// Linear gain of a level in dB.
@@ -99,15 +55,14 @@ public struct EQProfile: Codable, Identifiable, Equatable, Sendable {
                 name: String,
                 gains: [Double] = Array(repeating: 0, count: GraphicEQ.bandCount),
                 qs: [Double] = GraphicEQ.defaultQs,
-                preamp: Double = 0) {
+                preamp: Double = 0)
+    {
         self.id = id
         self.name = name
         self.gains = gains
         self.qs = qs
         self.preamp = preamp
     }
-
-    public var isFlat: Bool { preamp == 0 && gains.allSatisfy { $0 == 0 } }
 
     private enum CodingKeys: String, CodingKey { case id, name, gains, qs, preamp }
 
@@ -128,12 +83,12 @@ public enum EQCurve: String, CaseIterable, Sendable {
 
     public var gains: [Double] {
         switch self {
-        case .flat: return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-        case .bassBoost: return [6, 5, 4, 2, 0, 0, 0, 0, 0, 0]
-        case .trebleBoost: return [0, 0, 0, 0, 0, 1, 2, 4, 5, 6]
-        case .loudness: return [6, 4, 2, 0, -1, -1, 0, 2, 4, 5]
-        case .vocal: return [-3, -2, -1, 0, 2, 3, 3, 2, 0, -1]
-        case .bassCut: return [-12, -9, -6, -3, 0, 0, 0, 0, 0, 0]
+        case .flat: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        case .bassBoost: [6, 5, 4, 2, 0, 0, 0, 0, 0, 0]
+        case .trebleBoost: [0, 0, 0, 0, 0, 1, 2, 4, 5, 6]
+        case .loudness: [6, 4, 2, 0, -1, -1, 0, 2, 4, 5]
+        case .vocal: [-3, -2, -1, 0, 2, 3, 3, 2, 0, -1]
+        case .bassCut: [-12, -9, -6, -3, 0, 0, 0, 0, 0, 0]
         }
     }
 }
@@ -148,26 +103,12 @@ public enum EQStorage {
         // Repair entries with a wrong number of bands or invalid Qs.
         return profiles.map { profile in
             var p = profile
-            p.gains = (0..<GraphicEQ.bandCount).map { $0 < profile.gains.count ? profile.gains[$0] : 0 }
-            p.qs = (0..<GraphicEQ.bandCount).map {
+            p.gains = (0 ..< GraphicEQ.bandCount).map { $0 < profile.gains.count ? profile.gains[$0] : 0 }
+            p.qs = (0 ..< GraphicEQ.bandCount).map {
                 $0 < profile.qs.count ? GraphicEQ.clampQ(profile.qs[$0]) : GraphicEQ.q
             }
             return p
         }
-    }
-
-    /// EQ profile per output pair. Resized to `pairCount`; IDs of deleted profiles become `nil`.
-    public static func decodeAssignments(_ saved: [String]?, pairCount: Int, validIDs: Set<UUID>) -> [UUID?] {
-        (0..<max(0, pairCount)).map { pair in
-            guard let saved, pair < saved.count, let id = UUID(uuidString: saved[pair]), validIDs.contains(id) else {
-                return nil
-            }
-            return id
-        }
-    }
-
-    public static func encodeAssignments(_ assignments: [UUID?]) -> [String] {
-        assignments.map { $0?.uuidString ?? "" }
     }
 }
 
@@ -180,7 +121,7 @@ public enum EQPresetSliders {
 
     public static func sliders(of profile: EQProfile) -> [Int: Double] {
         var sliders: [Int: Double] = [preampIndex: profile.preamp]
-        for band in 0..<GraphicEQ.bandCount {
+        for band in 0 ..< GraphicEQ.bandCount {
             sliders[band] = band < profile.gains.count ? profile.gains[band] : 0
             sliders[qOffset + band] = band < profile.qs.count ? profile.qs[band] : GraphicEQ.q
         }
@@ -193,8 +134,8 @@ public enum EQPresetSliders {
         func clampGain(_ value: Double) -> Double {
             value.isFinite ? min(max(value, GraphicEQ.gainRange.lowerBound), GraphicEQ.gainRange.upperBound) : 0
         }
-        profile.gains = (0..<GraphicEQ.bandCount).map { clampGain(sliders[$0] ?? 0) }
-        profile.qs = (0..<GraphicEQ.bandCount).map { GraphicEQ.clampQ(sliders[qOffset + $0] ?? GraphicEQ.q) }
+        profile.gains = (0 ..< GraphicEQ.bandCount).map { clampGain(sliders[$0] ?? 0) }
+        profile.qs = (0 ..< GraphicEQ.bandCount).map { GraphicEQ.clampQ(sliders[qOffset + $0] ?? GraphicEQ.q) }
         profile.preamp = clampGain(sliders[preampIndex] ?? 0)
     }
 }

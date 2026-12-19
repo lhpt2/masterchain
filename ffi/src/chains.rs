@@ -4,6 +4,9 @@
 
 use crate::eq::{EqPlugin, McEq};
 use crate::guarded;
+#[cfg(feature = "clap")]
+use crate::clap::{ClapPlugin, McClap};
+#[cfg(feature = "jsfx")]
 use crate::jsfx::{JsfxPlugin, McJsfx};
 use masterchain_core::eq::db_to_gain;
 use masterchain_engine::{Effect, Plugin, Processor, Stage};
@@ -173,11 +176,26 @@ pub unsafe extern "C" fn mc_chains_add_eq(chains: *mut McChains, pair: usize, eq
 ///
 /// # Safety
 /// Pointers as described in `masterchain.h`.
+#[cfg(feature = "jsfx")]
 #[no_mangle]
 pub unsafe extern "C" fn mc_chains_add_jsfx(chains: *mut McChains, pair: usize, jsfx: *mut McJsfx, stage: *mut McStage) {
     guarded((), || {
         if let Some(jsfx) = jsfx.as_ref() {
             add(chains, pair, Processor::Plugin(Box::new(JsfxPlugin(jsfx.0.clone()))), stage);
+        }
+    })
+}
+
+/// Adds a CLAP effect to a pair's chain (shared with the app's handle).
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[cfg(feature = "clap")]
+#[no_mangle]
+pub unsafe extern "C" fn mc_chains_add_clap(chains: *mut McChains, pair: usize, clap: *mut McClap, stage: *mut McStage) {
+    guarded((), || {
+        if let Some(clap) = clap.as_ref() {
+            add(chains, pair, Processor::Plugin(Box::new(ClapPlugin(clap.plugin.clone()))), stage);
         }
     })
 }

@@ -1,5 +1,5 @@
-import XCTest
 @testable import MasterChainCore
+import XCTest
 
 final class EffectsTests: XCTestCase {
     private let a = UUID(), b = UUID()
@@ -16,7 +16,7 @@ final class EffectsTests: XCTestCase {
     func testSanitizeDropsUnknownProfilesAndLimitsLength() {
         let unknown = UUID()
         let chain = [EffectSlot(kind: .eq(profileID: unknown))]
-            + (0..<12).map { _ in EffectSlot(kind: .eq(profileID: a)) }
+            + (0 ..< 12).map { _ in EffectSlot(kind: .eq(profileID: a)) }
         let result = EffectChain.sanitize(chain, validProfileIDs: [a])
         XCTAssertEqual(result.count, EffectChain.maxSlotsPerPair)
         XCTAssertTrue(result.allSatisfy { $0.eqProfileID == a })
@@ -32,10 +32,20 @@ final class EffectsTests: XCTestCase {
         XCTAssertNil(EffectStorage.decode(Data("x".utf8), pairCount: 2, validProfileIDs: []))
     }
 
-    func testMigrationFromSingleEQAssignment() {
-        let old = EQStorage.encodeAssignments([a, nil])
-        let chains = EffectStorage.migrate(eqAssignments: old, pairCount: 2, validProfileIDs: [a])
-        XCTAssertEqual(chains.map { $0.map(\.eqProfileID) }, [[a], []])
+    /// A CLAP effect as the Linux version saves it (`{"clap": {"id", "name", "params", "state"}}`)
+    /// reads back, and is written the same way.
+    func testCLAPInTheLinuxFormat() throws {
+        let json = #"{"id":"6B1D6D7E-3C1A-4D53-9B0F-0D2A1C9E5F11","kind":{"clap":{"id":"org.x","name":"X","params":{"7":0.25},"state":"AQL/"}},"bypassed":false,"inputGain":0,"outputGain":0}"#
+        let slot = try JSONDecoder().decode(EffectSlot.self, from: Data(json.utf8))
+        XCTAssertEqual(slot.kind, .clap(id: "org.x", name: "X", params: [7: 0.25], state: Data([1, 2, 255])))
+        XCTAssertEqual(slot.clapID, "org.x")
+        let again = try JSONDecoder().decode(EffectSlot.self, from: JSONEncoder().encode(slot))
+        XCTAssertEqual(again, slot)
+        let text = try String(decoding: JSONEncoder().encode(slot), as: UTF8.self)
+        XCTAssertTrue(text.contains(#""clap":{"#), text)
+        // In a saved chain too.
+        let preset = ChainPreset(name: "c", chain: [slot], profiles: [])
+        XCTAssertEqual(try JSONDecoder().decode(ChainPreset.self, from: JSONEncoder().encode(preset)).instantiate().slots.first?.kind, slot.kind)
     }
 
     func testJSFXSlotsSurviveStorageAndSanitizing() {
@@ -77,30 +87,10 @@ final class EffectsTests: XCTestCase {
     }
 
     func testLevelMeter() {
-        let samples: [Float] = [0.1, -0.5, 0.25]
         XCTAssertEqual(LevelMeter.decibels(1), 0, accuracy: 1e-9)
         XCTAssertEqual(LevelMeter.decibels(0.5), -6.02, accuracy: 0.01)
         XCTAssertEqual(LevelMeter.decibels(0), -60)
         XCTAssertEqual(LevelMeter.meterPosition(1), 60.0 / 66, accuracy: 1e-9)
         XCTAssertEqual(LevelMeter.meterPosition(4), 1) // above +6 dB
-        // New peak wins; otherwise falls 20 dB per second.
-    }
-
-    func testSharedEQProfilesBecomeOwnSettings() {
-        let shared = EQProfile(name: "Shared", gains: EQCurve.loudness.gains)
-        let a = EffectSlot(kind: .eq(profileID: shared.id))
-        let b = EffectSlot(kind: .eq(profileID: shared.id))
-        let comp = EffectSlot(kind: .jsfx(path: "/fx/comp", sliders: [:]))
-        let result = EffectChain.ownEQSettings([[a, comp], [b]], profiles: [shared])
-        XCTAssertEqual(result.chains[0][0].eqProfileID, a.id)
-        XCTAssertEqual(result.chains[1][0].eqProfileID, b.id)
-        XCTAssertEqual(result.chains[0][1], comp)
-        XCTAssertEqual(Set(result.added.map(\.id)), [a.id, b.id])
-        XCTAssertTrue(result.added.allSatisfy { $0.gains == shared.gains })
-
-        // Already own settings: nothing to do.
-        let again = EffectChain.ownEQSettings(result.chains, profiles: [shared] + result.added)
-        XCTAssertEqual(again.chains, result.chains)
-        XCTAssertTrue(again.added.isEmpty)
     }
 }

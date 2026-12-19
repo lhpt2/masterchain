@@ -3,6 +3,7 @@
 //! runs the engine as a JACK client on PipeWire and adds a virtual default output ("MasterChain
 //! Input"); windows and commands talk to it and can come and go.
 
+mod backup;
 mod control;
 mod bridge;
 mod engine;

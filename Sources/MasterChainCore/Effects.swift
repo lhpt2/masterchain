@@ -12,6 +12,10 @@ public enum EffectKind: Codable, Equatable, Sendable {
     /// An Audio Unit effect (AUv2 or AUv3). `state` is its full state (a property list), as
     /// last saved; `nil` for the plugin's defaults.
     case audioUnit(AUComponent, state: Data?)
+    /// A CLAP effect, by its plugin ID (`name` for display). `params` holds parameter values by
+    /// parameter ID, `state` its whole state (CLAP state extension) as last saved. The same
+    /// format as the Linux version's (`{"clap": {"id", "name", "params", "state"}}`).
+    case clap(id: String, name: String, params: [Int: Double], state: Data?)
 }
 
 /// Identifies an Audio Unit: its component description and, for display, its names.
@@ -53,10 +57,11 @@ public struct EffectSlot: Codable, Identifiable, Equatable, Sendable {
     /// nil for others and for plugins without any.
     public var jsfxData: Data?
 
-    public static let gainRange: ClosedRange<Double> = -24...24
+    public static let gainRange: ClosedRange<Double> = -24 ... 24
 
     public init(id: UUID = UUID(), kind: EffectKind, bypassed: Bool = false,
-                inputGain: Double = 0, outputGain: Double = 0, wet: Double = 1) {
+                inputGain: Double = 0, outputGain: Double = 0, wet: Double = 1)
+    {
         self.id = id
         self.kind = kind
         self.bypassed = bypassed
@@ -75,23 +80,66 @@ public struct EffectSlot: Codable, Identifiable, Equatable, Sendable {
         bypassed = try c.decodeIfPresent(Bool.self, forKey: .bypassed) ?? false
         inputGain = try c.decodeIfPresent(Double.self, forKey: .inputGain) ?? 0
         outputGain = try c.decodeIfPresent(Double.self, forKey: .outputGain) ?? 0
-        wet = min(max(try c.decodeIfPresent(Double.self, forKey: .wet) ?? 1, 0), 1)
+        wet = try min(max(c.decodeIfPresent(Double.self, forKey: .wet) ?? 1, 0), 1)
         jsfxData = try c.decodeIfPresent(Data.self, forKey: .jsfxData)
     }
 
     public var eqProfileID: UUID? {
-        if case .eq(let id) = kind { return id }
+        if case let .eq(id) = kind {
+            return id
+        }
         return nil
     }
 
     public var audioUnit: AUComponent? {
-        if case .audioUnit(let component, _) = kind { return component }
+        if case let .audioUnit(component, _) = kind {
+            return component
+        }
         return nil
     }
 
     public var jsfxPath: String? {
-        if case .jsfx(let path, _) = kind { return path }
+        if case let .jsfx(path, _) = kind {
+            return path
+        }
         return nil
+    }
+
+    /// The CLAP plugin ID of a CLAP effect.
+    public var clapID: String? {
+        if case let .clap(id, _, _, _) = kind {
+            return id
+        }
+        return nil
+    }
+}
+
+public extension EffectKind {
+    /// An Audio Unit's saved state (nil for the other kinds); setting it changes only an Audio
+    /// Unit's.
+    var audioUnitState: Data? {
+        get {
+            if case let .audioUnit(_, state) = self {
+                return state
+            }
+            return nil
+        }
+        set {
+            if case let .audioUnit(component, _) = self {
+                self = .audioUnit(component, state: newValue)
+            }
+        }
+    }
+}
+
+public extension EffectSlot {
+    /// Without the plugin's own saved state (an Audio Unit's, a JSFX plugin's data): what the
+    /// user set, not what the plugin keeps itself.
+    var withoutOwnState: EffectSlot {
+        var slot = self
+        slot.kind.audioUnitState = nil
+        slot.jsfxData = nil
+        return slot
     }
 }
 
@@ -109,10 +157,13 @@ public struct JSFXSlider: Equatable, Sendable, Identifiable {
     /// Sliders whose name starts with "-" are hidden in REAPER's UI.
     public var isVisible: Bool
 
-    public var id: Int { index }
+    public var id: Int {
+        index
+    }
 
     public init(index: Int, name: String, defaultValue: Double, min: Double, max: Double,
-                step: Double, choices: [String] = [], isVisible: Bool = true) {
+                step: Double, choices: [String] = [], isVisible: Bool = true)
+    {
         self.index = index
         self.name = name
         self.defaultValue = defaultValue
@@ -148,36 +199,14 @@ public enum EffectChain {
         return result
     }
 
-    /// Every EQ has its own settings, stored as the profile with the slot's own ID. Older
-    /// versions let EQs share named profiles: an EQ slot pointing at another profile gets a copy
-    /// of it under its own ID. Returns the updated chains and the profiles to add.
-    public static func ownEQSettings(_ chains: [[EffectSlot]], profiles: [EQProfile]) -> (chains: [[EffectSlot]], added: [EQProfile]) {
-        let byID = Dictionary(profiles.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        var added: [EQProfile] = []
-        let updated = chains.map { chain in
-            chain.map { slot -> EffectSlot in
-                guard case .eq(let profileID) = slot.kind, profileID != slot.id,
-                      var copy = byID[profileID] else { return slot }
-                var owned = slot
-                if byID[slot.id] == nil {
-                    copy.id = slot.id
-                    added.append(copy)
-                }
-                owned.kind = .eq(profileID: slot.id)
-                return owned
-            }
-        }
-        return (updated, added)
-    }
-
     /// Removes EQ slots whose profile no longer exists and limits the chain length.
     public static func sanitize(_ chain: [EffectSlot], validProfileIDs: Set<UUID>) -> [EffectSlot] {
         Array(chain.filter { slot in
             switch slot.kind {
-            case .eq(let id): return validProfileIDs.contains(id)
+            case let .eq(id): validProfileIDs.contains(id)
             // Kept even if the file is missing right now (e.g. external drive not mounted);
             // the app shows an error and passes the audio through.
-            case .jsfx, .audioUnit: return true
+            case .jsfx, .audioUnit, .clap: true
             }
         }.prefix(maxSlotsPerPair))
     }
@@ -193,15 +222,9 @@ public enum EffectStorage {
         // Slots of a kind this version doesn't know are left out (see `LossyArray`).
         guard let data, let lossy = try? JSONDecoder().decode([LossyArray<EffectSlot>].self, from: data) else { return nil }
         let saved = lossy.map(\.elements)
-        return (0..<max(0, pairCount)).map { pair in
+        return (0 ..< max(0, pairCount)).map { pair in
             pair < saved.count ? EffectChain.sanitize(saved[pair], validProfileIDs: validProfileIDs) : []
         }
-    }
-
-    /// Converts the older "one EQ profile per pair" setting into chains with a single EQ slot.
-    public static func migrate(eqAssignments: [String]?, pairCount: Int, validProfileIDs: Set<UUID>) -> [[EffectSlot]] {
-        EQStorage.decodeAssignments(eqAssignments, pairCount: pairCount, validIDs: validProfileIDs)
-            .map { id in id.map { [EffectSlot(kind: .eq(profileID: $0))] } ?? [] }
     }
 }
 

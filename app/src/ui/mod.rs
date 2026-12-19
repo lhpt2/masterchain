@@ -1,0 +1,649 @@
+//! Windows on the background service: the main window, a rack per pair (all effects side by
+//! side) and single effect windows. Each is its own OS window; any of them can be the first
+//! one opened (`masterchain`, `masterchain rack 3/4`, `masterchain fx 3/4 2`), the others open
+//! from there. Closing windows leaves the service – and the sound – running.
+
+mod main_view;
+mod rules;
+mod browser;
+mod presets;
+mod lv2;
+mod chain;
+mod gfx;
+
+use crate::control::Client;
+use crate::model::Model;
+use crate::service::{BrowserEntry, PluginInfo, SliderInfo, Snapshot};
+use crate::theme::{self, Appearance};
+use eframe::egui;
+use masterchain_core::effects::{EffectKind, EffectSlot};
+use masterchain_core::eq::{self, EqProfile, CURVES, FREQUENCIES};
+use masterchain_core::json;
+use masterchain_core::rpl;
+use masterchain_core::routing::{ChannelSource, RoutingPreset};
+use masterchain_core::volume::gain_for_level;
+use std::collections::{HashMap, HashSet};
+use std::time::Duration;
+use uuid::Uuid;
+
+/// The fader's length and the room for its dB value (the meters line up under it).
+const FADER_WIDTH: f32 = 240.0;
+const DB_WIDTH: f32 = 78.0;
+
+enum FxAction {
+    /// Show the effect (in the FX window of its pair).
+    Open(Uuid),
+    Bypass(usize),
+    Swap(usize),
+    Remove(usize),
+    /// Another effect in its place (chosen in the browser).
+    Replace(usize),
+}
+
+/// Lists for the menus, fetched when the setup changes (JSFX when the menu opens), not on
+/// every frame.
+#[derive(Default)]
+struct Lists {
+    scenes: Vec<String>,
+    chains: Vec<String>,
+    jsfx: Vec<(String, String)>,
+    jsfx_loaded: Option<std::time::Instant>,
+    filter: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum View {
+    Main,
+    Rack(usize),
+    /// A pair's FX window: the chain on the left, the selected effect on the right.
+    Chain(usize),
+    /// Effects and FX chains to add.
+    Browser,
+    /// Rules: which applications play on which output.
+    Rules,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+enum Category {
+    #[default]
+    All,
+    BuiltIn,
+    Kind(String),
+    Sub(String, String),
+    Chains,
+}
+
+#[derive(Default)]
+struct Browser {
+    entries: Vec<BrowserEntry>,
+    loaded: bool,
+    focused: bool,
+    category: Category,
+    search: String,
+    /// (kind, id)
+    selected: Option<(String, String)>,
+    /// The pair effects are added to.
+    target: usize,
+    /// Replacing this effect (pair, slot) instead of adding one.
+    replace: Option<(usize, Uuid)>,
+}
+
+pub struct App {
+    client: Client,
+    root: View,
+    /// Further windows opened from this one.
+    windows: Vec<View>,
+    model: Model,
+    snapshot: Snapshot,
+    revision: u64,
+    meters: Vec<f32>,
+    scene_name: String,
+    /// The backup file to write or read (Backup… menu).
+    backup_path: String,
+    chain_names: Vec<String>,
+    /// Local edits to send to the service.
+    edited: bool,
+    error: Option<String>,
+    /// JSFX graphics: the last frame per slot, slots shown as sliders instead, the one with
+    /// keyboard focus.
+    textures: HashMap<Uuid, egui::TextureHandle>,
+    show_sliders: HashSet<Uuid>,
+    gfx_focus: Option<Uuid>,
+    /// The look currently set up.
+    applied: Option<Appearance>,
+    lists: Lists,
+    /// Window title last set.
+    title: String,
+    last_sent: std::time::Instant,
+    /// Selected effect per pair (FX windows).
+    selected: HashMap<usize, Uuid>,
+    /// A window to bring to the front.
+    focus: Option<View>,
+    browser: Browser,
+    preset_edit: String,
+    rename_edit: String,
+    folders: crate::model::Folders,
+    /// Effect presets per slot: the library that comes with it, and yours.
+    preset_banks: HashMap<Uuid, (Option<rpl::Bank>, Vec<masterchain_core::reaper_presets::JsPreset>)>,
+    /// The effect preset applied last, per slot.
+    applied_preset: HashMap<Uuid, String>,
+    preset_save_name: String,
+    /// LV2 plugin windows by slot, and the plugin list they're made from (read when needed).
+    lv2_uis: HashMap<Uuid, masterchain_lv2::PluginUi>,
+    lv2_world: Option<masterchain_lv2::World>,
+    /// The kind of window an LV2 plugin (by URI) has, if MasterChain can show it.
+    lv2_has_ui: HashMap<String, Option<masterchain_lv2::UiKind>>,
+    /// Helper processes showing GTK plugin windows, by slot.
+    lv2_helpers: HashMap<Uuid, std::process::Child>,
+    /// LV2 presets by plugin URI (read when the menu opens).
+    lv2_presets: HashMap<String, Vec<masterchain_lv2::Preset>>,
+    /// A menu a JSFX opened (its graphics wait for the choice).
+    gfx_menu: Option<GfxMenu>,
+    /// Rules being edited (sent when a field is left or something else changes).
+    rules_edit: Option<Vec<crate::rules::Rule>>,
+    /// The applications playing now, and when they were last asked for.
+    streams: Vec<crate::service::StreamInfo>,
+    streams_loaded: Option<std::time::Instant>,
+}
+
+/// A JSFX's menu (gfx_showmenu), shown where it asked.
+struct GfxMenu {
+    slot: Uuid,
+    position: egui::Pos2,
+    items: Vec<MenuItem>,
+    /// Shown already (the popup keeps itself open from then on).
+    shown: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum MenuItem {
+    Item { id: i32, label: String, checked: bool, enabled: bool },
+    Separator,
+    Sub { label: String, items: Vec<MenuItem> },
+}
+
+/// Parses a menu as REAPER's gfx_showmenu takes it: items separated by `|`; `#` greyed out,
+/// `!` checked, `>` starts a submenu (that item is its title), `<` ends it (with that item);
+/// an empty item is a separator. Items are numbered from 1, submenu titles not counted.
+fn parse_menu(spec: &str) -> Vec<MenuItem> {
+    let mut levels: Vec<(String, Vec<MenuItem>)> = vec![(String::new(), Vec::new())];
+    let mut next = 1;
+    for raw in spec.split('|') {
+        let (mut greyed, mut checked, mut opens, mut closes) = (false, false, false, false);
+        let mut label = raw;
+        while let Some(c) = label.chars().next() {
+            match c {
+                '#' => greyed = true,
+                '!' => checked = true,
+                '>' => opens = true,
+                '<' => closes = true,
+                _ => break,
+            }
+            label = &label[1..];
+        }
+        if opens {
+            levels.push((label.to_string(), Vec::new()));
+        } else {
+            let item = if label.is_empty() {
+                MenuItem::Separator
+            } else {
+                let item = MenuItem::Item { id: next, label: label.to_string(), checked, enabled: !greyed };
+                next += 1;
+                item
+            };
+            if let Some(level) = levels.last_mut() {
+                level.1.push(item);
+            }
+        }
+        if closes && levels.len() > 1 {
+            let (title, items) = levels.pop().unwrap();
+            if let Some(parent) = levels.last_mut() {
+                parent.1.push(MenuItem::Sub { label: title, items });
+            }
+        }
+    }
+    while levels.len() > 1 {
+        let (title, items) = levels.pop().unwrap();
+        levels.last_mut().unwrap().1.push(MenuItem::Sub { label: title, items });
+    }
+    levels.pop().map(|l| l.1).unwrap_or_default()
+}
+
+/// Shows menu items; the chosen one's number.
+fn menu_items(ui: &mut egui::Ui, items: &[MenuItem]) -> Option<i32> {
+    let mut chosen = None;
+    for item in items {
+        match item {
+            MenuItem::Item { id, label, checked, enabled } => {
+                let text = if *checked { format!("✔ {label}") } else { format!("    {label}") };
+                if ui.add_enabled(*enabled, egui::Button::new(text).frame(false)).clicked() {
+                    chosen = Some(*id);
+                }
+            }
+            MenuItem::Separator => {
+                ui.separator();
+            }
+            MenuItem::Sub { label, items } => {
+                ui.menu_button(format!("    {label}"), |ui| {
+                    if let Some(id) = menu_items(ui, items) {
+                        chosen = Some(id);
+                    }
+                });
+            }
+        }
+    }
+    chosen
+}
+
+impl App {
+    pub fn new(client: Client, root: View, select: Option<Uuid>) -> Self {
+        let mut app = Self {
+            client,
+            root,
+            windows: Vec::new(),
+            model: Model::new(),
+            snapshot: Snapshot::default(),
+            revision: 0,
+            meters: Vec::new(),
+            scene_name: String::new(),
+            chain_names: Vec::new(),
+            edited: false,
+            error: None,
+            textures: HashMap::new(),
+            show_sliders: HashSet::new(),
+            gfx_focus: None,
+            applied: None,
+            lists: Lists::default(),
+            title: String::new(),
+            last_sent: std::time::Instant::now(),
+            selected: HashMap::new(),
+            focus: None,
+            browser: Browser::default(),
+            preset_edit: String::new(),
+            rename_edit: String::new(),
+            folders: crate::model::Folders::new(),
+            backup_path: dirs::home_dir().unwrap_or_default().join("MasterChain.tar.xz").to_string_lossy().into(),
+            preset_banks: HashMap::new(),
+            applied_preset: HashMap::new(),
+            preset_save_name: String::new(),
+            lv2_uis: HashMap::new(),
+            lv2_world: None,
+            lv2_has_ui: HashMap::new(),
+            lv2_helpers: HashMap::new(),
+            lv2_presets: HashMap::new(),
+            gfx_menu: None,
+            rules_edit: None,
+            streams: Vec::new(),
+            streams_loaded: None,
+        };
+        app.fetch();
+        app.scene_name = app.model.scene_name.clone();
+        if let (View::Chain(pair), Some(id)) = (root, select) {
+            app.selected.insert(pair, id);
+        }
+        app
+    }
+
+    fn fetch(&mut self) {
+        match self.client.request("snapshot").and_then(|t| json::from_str::<Snapshot>(&t).map_err(|e| e.to_string())) {
+            Ok(snapshot) => {
+                self.model.apply_state(snapshot.state.clone());
+                self.revision = snapshot.revision;
+                self.snapshot = snapshot;
+                let lines = |answer: Result<String, String>| answer.unwrap_or_default().lines().filter(|l| !l.is_empty()).map(str::to_string).collect();
+                self.lists.scenes = lines(self.client.request("list scenes"));
+                self.lists.chains = lines(self.client.request("list chains"));
+            }
+            Err(e) => self.error = Some(e),
+        }
+    }
+
+    /// Runs a service command; the setup is fetched again afterwards.
+    fn command(&mut self, command: &str) {
+        self.send_edits_now(true);
+        match self.client.request(command) {
+            Ok(_) => self.error = None,
+            Err(e) => self.error = Some(e),
+        }
+        self.revision = 0;
+    }
+
+    fn send_edits(&mut self) {
+        self.send_edits_now(false);
+    }
+
+    /// Edits go to the service at most ~60 times a second (dragging a fader); `now` forces it.
+    fn send_edits_now(&mut self, now: bool) {
+        if !self.edited || (!now && self.last_sent.elapsed() < Duration::from_millis(16)) {
+            return;
+        }
+        self.edited = false;
+        self.last_sent = std::time::Instant::now();
+        let state = json::to_string(&self.model.state()).map_err(|e| e.to_string());
+        match state.and_then(|s| self.client.request(&format!("set-state {s}"))) {
+            Ok(revision) => self.revision = revision.trim().parse().unwrap_or(0),
+            Err(e) => self.error = Some(e),
+        }
+    }
+
+    fn poll(&mut self) {
+        match self.client.request("poll") {
+            Ok(answer) => {
+                let mut parts = answer.split_whitespace();
+                let revision: u64 = parts.next().and_then(|r| r.parse().ok()).unwrap_or(0);
+                let peaks: Vec<f32> = parts.filter_map(|p| p.parse().ok()).collect();
+                self.meters.resize(peaks.len(), 0.0);
+                for (m, p) in self.meters.iter_mut().zip(peaks) {
+                    *m = p.max(*m * 0.85);
+                }
+                if revision != self.revision {
+                    self.fetch();
+                }
+            }
+            Err(e) => self.error = Some(e),
+        }
+    }
+
+    fn open(&mut self, view: View) {
+        if self.root != view && !self.windows.contains(&view) {
+            self.windows.push(view);
+        }
+        self.focus = Some(view);
+    }
+
+    /// Shows an effect: selected in its pair's FX window, which opens (or comes to the front).
+    fn open_effect(&mut self, pair: usize, id: Uuid) {
+        self.selected.insert(pair, id);
+        self.open(View::Chain(pair));
+    }
+
+    fn title(&self, view: View) -> String {
+        match view {
+            View::Main => "MasterChain".into(),
+            View::Rack(pair) => format!("Rack {} – MasterChain", self.model.pair_label(pair)),
+            View::Chain(pair) => format!("FX {} – MasterChain", self.model.pair_label(pair)),
+            View::Browser => "Add effect – MasterChain".into(),
+            View::Rules => "Rules – MasterChain".into(),
+        }
+    }
+
+    /// Whether a view still refers to something that exists.
+    fn exists(&self, view: View) -> bool {
+        match view {
+            View::Main => true,
+            View::Rack(pair) | View::Chain(pair) => pair < self.model.chains.len(),
+            View::Browser | View::Rules => true,
+        }
+    }
+
+    fn show(&mut self, ui: &mut egui::Ui, view: View) {
+        match view {
+            View::Main => self.main_view(ui),
+            View::Rack(pair) => {
+                egui::ScrollArea::horizontal().show(ui, |ui| self.rack(ui, pair));
+            }
+            View::Chain(pair) => self.chain_view(ui, pair),
+            View::Browser => self.browser_view(ui),
+            View::Rules => self.rules_view(ui),
+        }
+    }
+
+    /// Views that lay out their own panels (the others go into a central panel).
+    fn has_panels(view: View) -> bool {
+        matches!(view, View::Main | View::Chain(_) | View::Browser)
+    }
+}
+
+/// ysfx key code for keys that don't come as text (and letters with Ctrl/Alt).
+fn key_code(key: egui::Key, with_modifier: bool) -> Option<u32> {
+    use egui::Key::*;
+    use masterchain_ysfx::keys;
+    Some(match key {
+        Backspace => keys::BACKSPACE,
+        Escape => keys::ESCAPE,
+        Delete => keys::DELETE,
+        Enter => 13,
+        Tab => 9,
+        ArrowLeft => keys::LEFT,
+        ArrowUp => keys::UP,
+        ArrowRight => keys::RIGHT,
+        ArrowDown => keys::DOWN,
+        PageUp => keys::PAGE_UP,
+        PageDown => keys::PAGE_DOWN,
+        Home => keys::HOME,
+        End => keys::END,
+        Insert => keys::INSERT,
+        F1 | F2 | F3 | F4 | F5 | F6 | F7 | F8 | F9 | F10 | F11 | F12 => {
+            keys::F1 + ["F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"].iter().position(|n| *n == key.name())? as u32
+        }
+        _ if with_modifier => {
+            let name = key.name();
+            let c = name.chars().next()?;
+            if name.len() == 1 && c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase() as u32
+            } else {
+                return None;
+            }
+        }
+        _ => return None,
+    })
+}
+
+/// A horizontal peak meter (−60 … 0 dB) as long as the fader above it: green, yellow above
+/// −12 dB, red above −3 dB.
+fn meter(ui: &mut egui::Ui, level: f32, muted: bool) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(FADER_WIDTH, 5.0), egui::Sense::hover());
+    let painter = ui.painter();
+    painter.rect_filled(rect, 2.5, ui.visuals().extreme_bg_color);
+    let db = 20.0 * level.max(1e-6).log10();
+    let fill = ((db + 60.0) / 60.0).clamp(0.0, 1.0);
+    if fill > 0.0 {
+        let color = if muted {
+            egui::Color32::GRAY
+        } else if db > -3.0 {
+            egui::Color32::from_rgb(255, 69, 58)
+        } else if db > -12.0 {
+            egui::Color32::from_rgb(255, 214, 10)
+        } else {
+            egui::Color32::from_rgb(48, 209, 88)
+        };
+        let right = rect.left() + rect.width() * fill;
+        painter.rect_filled(egui::Rect::from_min_max(rect.left_top(), egui::pos2(right, rect.bottom())), 2.5, color);
+    }
+}
+
+fn slot_title(slot: &EffectSlot) -> String {
+    match &slot.kind {
+        EffectKind::Eq { .. } => "EQ".into(),
+        EffectKind::Lv2 { name, .. } | EffectKind::Clap { name, .. } => name.clone(),
+        EffectKind::Jsfx { path, .. } => std::path::Path::new(path).file_stem().map_or(path.clone(), |s| s.to_string_lossy().into_owned()),
+        EffectKind::AudioUnit { component, .. } => format!("AU {}", component.name),
+    }
+}
+
+fn slot_available(slot: &EffectSlot) -> bool {
+    matches!(slot.kind, EffectKind::Eq { .. } | EffectKind::Jsfx { .. } | EffectKind::Lv2 { .. } | EffectKind::Clap { .. })
+}
+
+/// A menu with fields or sliders: stays open while clicking inside it (closed by
+/// `ui.close()` or a click outside).
+fn form_menu<R>(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>, content: impl FnOnce(&mut egui::Ui) -> R) -> egui::Response {
+    use egui::containers::menu::{MenuButton, MenuConfig};
+    let config = MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+    let text: egui::WidgetText = text.into();
+    MenuButton::new(text).config(config).ui(ui, content).0
+}
+
+/// A table cell: the widget left-aligned in a fixed width.
+fn cell(ui: &mut egui::Ui, width: f32, height: f32, widget: impl egui::Widget) -> egui::Response {
+    ui.allocate_ui_with_layout(egui::vec2(width, height), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        ui.set_width(width);
+        ui.add(widget)
+    })
+    .inner
+}
+
+/// One control: name and a slider, switch or choice; whether it changed.
+fn control_row(ui: &mut egui::Ui, id: Uuid, s: &SliderInfo, value: &mut f64) -> bool {
+    ui.label(&s.name);
+    let (lo, hi) = if s.min <= s.max { (s.min, s.max) } else { (s.max, s.min) };
+    if s.toggle {
+        let mut on = *value > (lo + hi) / 2.0;
+        let text = if on { "On" } else { "Off" };
+        let changed = ui.toggle_value(&mut on, text).changed();
+        if changed {
+            *value = if on { hi } else { lo };
+        }
+        return changed;
+    }
+    if !s.choices.is_empty() {
+        let values: Vec<f64> = if s.choice_values.len() == s.choices.len() { s.choice_values.clone() } else { (0..s.choices.len()).map(|i| s.min + i as f64).collect() };
+        let current = values.iter().position(|v| (v - *value).abs() < 1e-4).and_then(|i| s.choices.get(i).cloned()).unwrap_or_else(|| format!("{value}"));
+        let mut changed = false;
+        egui::ComboBox::from_id_salt(("choice", id, s.index)).selected_text(current).show_ui(ui, |ui| {
+            for (choice, v) in s.choices.iter().zip(&values) {
+                if ui.selectable_label((v - *value).abs() < 1e-4, choice).clicked() {
+                    *value = *v;
+                    changed = true;
+                }
+            }
+        });
+        return changed;
+    }
+    let mut slider = egui::Slider::new(value, lo..=hi).logarithmic(s.log);
+    if s.step > 0.0 {
+        slider = slider.step_by(s.step);
+    }
+    ui.add(slider).changed()
+}
+
+/// The 10-band EQ: a vertical slider, value, frequency and Q per band, preamp, curves.
+fn eq_editor(ui: &mut egui::Ui, profile: &mut EqProfile) -> bool {
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        for (band, &f) in FREQUENCIES.iter().enumerate() {
+            ui.vertical(|ui| {
+                let gain = &mut profile.gains[band];
+                changed |= ui.add(egui::Slider::new(gain, eq::GAIN_RANGE.0..=eq::GAIN_RANGE.1).vertical().step_by(0.1).show_value(false)).changed();
+                ui.label(format!("{:+.1}", gain));
+                ui.small(if f >= 1000.0 { format!("{}k", f / 1000.0) } else { format!("{f}") });
+                let mut q = profile.q(band);
+                if ui.add(egui::DragValue::new(&mut q).range(eq::Q_RANGE.0..=eq::Q_RANGE.1).speed(0.02).max_decimals(2)).changed() {
+                    if profile.qs.len() < FREQUENCIES.len() {
+                        profile.qs.resize(FREQUENCIES.len(), eq::DEFAULT_Q);
+                    }
+                    profile.qs[band] = eq::clamp_q(q);
+                    changed = true;
+                }
+            });
+        }
+        ui.separator();
+        ui.vertical(|ui| {
+            changed |= ui.add(egui::Slider::new(&mut profile.preamp, -24.0..=12.0).vertical().step_by(0.1).show_value(false)).changed();
+            ui.label(format!("{:+.1}", profile.preamp));
+            ui.small("Preamp");
+        });
+    });
+    ui.horizontal_wrapped(|ui| {
+        for (name, gains) in CURVES {
+            if ui.small_button(name).clicked() {
+                profile.gains = gains.to_vec();
+                changed = true;
+            }
+        }
+    });
+    changed
+}
+
+impl eframe::App for App {
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        Appearance::clear_color()
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        self.poll();
+        self.drive_plugin_uis();
+        if self.applied != Some(self.snapshot.appearance) {
+            self.snapshot.appearance.apply(&ctx);
+            self.applied = Some(self.snapshot.appearance);
+        }
+        if !self.exists(self.root) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            return;
+        }
+        let title = self.title(self.root);
+        if title != self.title {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            self.title = title;
+        }
+        let root = self.root;
+        if Self::has_panels(root) {
+            self.show(ui, root);
+        } else {
+            egui::CentralPanel::default().show(ui, |ui| {
+                theme::backdrop(ui, &self.snapshot.appearance);
+                self.show(ui, root)
+            });
+        }
+
+        // Further windows, each its own OS window.
+        let windows = std::mem::take(&mut self.windows);
+        let mut kept = Vec::new();
+        for view in windows {
+            if !self.exists(view) {
+                continue;
+            }
+            let id = egui::ViewportId::from_hash_of(format!("{view:?}"));
+            let builder = egui::ViewportBuilder::default().with_title(self.title(view)).with_transparent(true).with_inner_size(match view {
+                View::Main => [1040.0, 600.0],
+                View::Rack(_) => [900.0, 330.0],
+                View::Chain(_) => [820.0, 440.0],
+                View::Browser => [860.0, 520.0],
+                View::Rules => [820.0, 560.0],
+            });
+            if self.focus == Some(view) {
+                ctx.send_viewport_cmd_to(id, egui::ViewportCommand::Focus);
+            }
+            let open = ctx.show_viewport_immediate(id, builder, |ui, _| {
+                if Self::has_panels(view) {
+                    self.show(ui, view);
+                } else {
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        theme::backdrop(ui, &self.snapshot.appearance);
+                        self.show(ui, view)
+                    });
+                }
+                !ui.ctx().input(|i| i.viewport().close_requested())
+            });
+            if open {
+                kept.push(view);
+            }
+        }
+        kept.extend(std::mem::take(&mut self.windows)); // opened from the further windows
+        self.focus = None;
+        self.windows = kept;
+
+        self.send_edits();
+        ctx.request_repaint_after(Duration::from_millis(40));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_reaper_menus() {
+        let items = parse_menu("First|#Greyed|!Checked||>Sub|One|<Two|Last");
+        assert_eq!(items[0], MenuItem::Item { id: 1, label: "First".into(), checked: false, enabled: true });
+        assert_eq!(items[1], MenuItem::Item { id: 2, label: "Greyed".into(), checked: false, enabled: false });
+        assert_eq!(items[2], MenuItem::Item { id: 3, label: "Checked".into(), checked: true, enabled: true });
+        assert_eq!(items[3], MenuItem::Separator);
+        let MenuItem::Sub { label, items: sub } = &items[4] else { panic!("{:?}", items[4]) };
+        assert_eq!(label, "Sub");
+        assert_eq!(sub.len(), 2);
+        assert!(matches!(&sub[1], MenuItem::Item { id: 5, .. }));
+        assert!(matches!(&items[5], MenuItem::Item { id: 6, .. }));
+    }
+}

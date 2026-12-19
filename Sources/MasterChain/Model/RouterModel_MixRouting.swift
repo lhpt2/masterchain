@@ -1,0 +1,312 @@
+import AppKit
+@preconcurrency import AudioToolbox
+import AVFoundation
+import Carbon.HIToolbox
+import CoreAudio
+import CryptoKit
+import Foundation
+import MasterChainCore
+import Observation
+import ServiceManagement
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Where the mixes play, their order, new applications and the defaults for new items.
+extension RouterModel {
+    // MARK: Routing of the mixes (menu bar and mixer show the same)
+
+    /// The input mixes (indices) that play on a pair.
+    func mixes(onPair pair: Int) -> [Int] {
+        inputMixes.indices.filter { inputMixes[$0].outputPairs.contains(pair) }
+    }
+
+    /// A mix on every output pair there is (its points as they are where it plays already),
+    /// or – on all of them already – on none.
+    func setMixOnAllOutputs(_ id: UUID) {
+        let pairs = Array(0 ..< pairCount)
+        updateMix(id) { mix in
+            if Set(pairs).isSubset(of: mix.outputPairs) {
+                mix.outputs = []
+            } else {
+                mix.outputPairs = Array(Set(mix.outputPairs).union(pairs)).sorted()
+            }
+        }
+    }
+
+    /// A mix on a pair, or off it (with its points there) – the outputs menus' toggle.
+    func toggleMix(_ id: UUID, onPair pair: Int) {
+        updateMix(id) { mix in
+            mix.setPlaying(onPair: pair, !mix.outputPairs.contains(pair))
+        }
+    }
+
+    /// Lets an input mix play on a pair (through the pair's chain, with what it plays) or not.
+    func setMix(_ index: Int, onPair pair: Int, _ on: Bool) {
+        guard index < inputMixes.count else { return }
+        updateMix(inputMixes[index].id) { $0.setPlaying(onPair: pair, on) }
+    }
+
+    /// An input mix's points on a pair (see `InputMix.RouteBit`; 0: off the pair).
+    func setMixRoutes(_ index: Int, onPair pair: Int, _ bits: Int) {
+        guard index < inputMixes.count else { return }
+        updateMix(inputMixes[index].id) { $0.setRoutes(bits, onPair: pair) }
+    }
+
+    /// The captures' channels as their taps have them: their sources take them (a source of
+    /// more than two gets a strip per channel, its mixes as many channels).
+    func captureChannelsKnown(_ channels: [String: Int]) {
+        var mixes = inputMixes
+        for m in mixes.indices {
+            for s in mixes[m].sources.indices {
+                if let count = channels[mixes[m].sources[s].kind.key] {
+                    mixes[m].sources[s].channels = count
+                }
+            }
+        }
+        if mixes != inputMixes {
+            inputMixes = mixes
+        }
+    }
+
+    /// Multichannel sources: sound on more channels than shown gives them their strips (once
+    /// a second).
+    func followPlayedChannels() {
+        var mixes = inputMixes
+        // Each capture read once (reading resets it), for all its strips in all mixes.
+        var played: [String: Int] = [:]
+        for m in mixes.indices {
+            for s in mixes[m].sources.indices where mixes[m].sources[s].channels > MixSource.shownStrips {
+                let key = mixes[m].sources[s].kind.key
+                if played[key] == nil {
+                    played[key] = 32 - router.takeCaptureChannels(key).leadingZeroBitCount
+                }
+                let played = played[key] ?? 0
+                if played > mixes[m].sources[s].playedChannels {
+                    mixes[m].sources[s].playedChannels = played
+                }
+            }
+        }
+        if mixes != inputMixes {
+            inputMixes = mixes
+        }
+    }
+
+    /// A stereo strip that became a multichannel one: its chain (now channel 1's) on channel 2
+    /// as well – a copy, if channel 2 has none yet. (Back to stereo, channel 1's chain plays:
+    /// it is the source's own.)
+    func inheritStereoChains(from old: [InputMix]) {
+        func strips(_ source: MixSource, in mix: InputMix) -> Int {
+            mix.playsStereo ? 1 : source.strips
+        }
+        let before = Dictionary(old.flatMap { mix in mix.sources.map { ($0.id, strips($0, in: mix)) } }, uniquingKeysWith: { a, _ in a })
+        var chains = sourceChains
+        for mix in inputMixes {
+            for source in mix.sources where strips(source, in: mix) > 1 && before[source.id] == 1 {
+                let second = source.stripKey(1)
+                let stereo = sourceChainEntry(source.chainKey)
+                guard !stereo.effects.isEmpty, sourceChainEntry(second).effects.isEmpty else { continue }
+                let copy = ChainPreset(name: second, chain: stereo.effects, profiles: eqProfiles, window: { _ in nil }).instantiate()
+                if !copy.newProfiles.isEmpty {
+                    eqProfiles += copy.newProfiles
+                }
+                chains.removeAll { $0.key == second }
+                chains.append(SourceChain(key: second, effects: copy.slots, bypassed: stereo.bypassed, autoGain: stereo.autoGain))
+            }
+        }
+        if chains != sourceChains {
+            sourceChains = chains
+        }
+    }
+
+    /// Whether a mix's chains work on each of its channels alone (else on each pair).
+    func setChainsPerChannel(_ id: UUID, _ on: Bool) {
+        updateMix(id) { $0.chainsPerChannel = on }
+    }
+
+    /// A mix's name (as in the routing).
+    func mixName(_ index: Int) -> String {
+        guard index < inputMixes.count else { return String(localized: "Mix \(index + 1)") }
+        return displayName(ofMix: inputMixes[index].id)
+    }
+
+    /// The mixes in the mixer's order.
+    var mixerOrder: [UUID] {
+        inputMixes.map(\.id)
+    }
+
+    /// A mix's name: its own, or "Mix n" by its place in the mixer.
+    func displayName(ofMix id: UUID) -> String {
+        let mix = inputMixes.first { $0.id == id }
+        let name = mix?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !name.isEmpty {
+            return name
+        }
+        return String(localized: "Mix \((mixerOrder.firstIndex(of: id) ?? 0) + 1)")
+    }
+
+    /// The mixes in a new order.
+    func setMixerOrder(_ ids: [UUID]) {
+        let mixes = inputMixes.ordered(ids)
+        if mixes.map(\.id) != inputMixes.map(\.id) {
+            inputMixes = mixes
+        }
+    }
+
+    /// The mix new applications go to (the stereo mix when the one chosen is gone).
+    /// The mix docked on the mixer's left, if it is there.
+    var dockedMix: UUID? {
+        mixerState.dockedMixID.flatMap { id in inputMixes.contains { $0.id == id } ? id : nil }
+    }
+
+    /// The mixes applications that start playing (without a rule) arrive in, in the mixer's
+    /// order – one at least (the stored choice, else the first mix).
+    var newAppMixes: [UUID] {
+        #if MINIMAL
+            // None: everything plays in the one sum.
+            return []
+        #else
+            let chosen = Set(mixerState.newAppMixIDs)
+            let valid = inputMixes.map(\.id).filter { chosen.contains($0) }
+            return valid.isEmpty ? inputMixes.first.map { [$0.id] } ?? [] : valid
+        #endif
+    }
+
+    /// A saved chain (its file name) applications without a rule get in their mixes (Rules →
+    /// All other applications); nil: none.
+    var newAppChain: String? {
+        get { defaults.string(forKey: Keys.newAppChain).flatMap { $0.isEmpty ? nil : $0 } }
+        set { defaults.set(newValue ?? "", forKey: Keys.newAppChain) }
+    }
+
+    func isNewAppMix(_ id: UUID) -> Bool {
+        newAppMixes.contains(id)
+    }
+
+    /// What "Everything else" is (its tooltips).
+    static var everythingElseHelp: String {
+        String(localized: "Everything else: what plays in no mix of its own – system sounds and alerts, background processes, applications without a strip in any mix (not the ones a rule leaves out of MasterChain). It plays in every mix it is routed to (input matrix), as it is.")
+    }
+
+    /// New applications into a mix too, or not any more (not out of the last one).
+    func setNewAppMix(_ id: UUID, _ on: Bool) {
+        var ids = Set(newAppMixes)
+        if on {
+            ids.insert(id)
+        } else {
+            guard ids.count > 1 else { return }
+            ids.remove(id)
+        }
+        mixerState.newAppMixIDs = inputMixes.map(\.id).filter { ids.contains($0) }
+    }
+
+    /// The mixes that play everything else (what plays in no mix of its own, as it is: no strip,
+    /// unity gain) – one at least; "Everything else" can be routed into several (input matrix, a
+    /// mix's menu). Where new applications arrive is chosen apart (`newAppMixes`).
+    var everythingElseMixes: [UUID] {
+        inputMixes.filter { $0.sources.contains { $0.kind == .others } }.map(\.id)
+    }
+
+    func playsEverythingElse(_ id: UUID) -> Bool {
+        inputMixes.first { $0.id == id }?.sources.contains { $0.kind == .others } ?? false
+    }
+
+    /// Everything else into a mix, or out of it (not out of the last one).
+    func setPlaysEverythingElse(_ id: UUID, _ on: Bool) {
+        if on {
+            guard !playsEverythingElse(id) else { return }
+            updateMix(id) { $0.sources.insert(MixSource(kind: .others), at: 0) }
+        } else {
+            guard playsEverythingElse(id), everythingElseMixes.count > 1 else { return }
+            updateMix(id) { $0.sources.removeAll { $0.kind == .others } }
+        }
+        ensureEverythingElse()
+    }
+
+    /// There is always a mix, and everything else plays in one at least.
+    func ensureEverythingElse() {
+        guard mixerState.mixesLoaded, !mixerState.ensuringEverythingElse else { return }
+        mixerState.ensuringEverythingElse = true
+        defer { mixerState.ensuringEverythingElse = false }
+        // The first one plays on all outputs.
+        if inputMixes.isEmpty {
+            inputMixes = [InputMix(name: "", outputPairs: Array(0 ..< pairCount))]
+        }
+        if everythingElseMixes.isEmpty, let first = inputMixes.first?.id {
+            updateMix(first) { $0.sources.insert(MixSource(kind: .others), at: 0) }
+        }
+    }
+
+    func launchKey(_ bundleID: String) -> String {
+        let pid = NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == bundleID }?.processIdentifier ?? 0
+        return "default:\(bundleID)#\(pid)"
+    }
+
+    /// What new mixes and new outputs get (Rules/Defaults).
+    var newItemDefaults: NewItemDefaults {
+        get { NewItemDefaults(table: defaults.dictionary(forKey: Keys.outputDefaultChains) as? [String: String] ?? [:]) }
+        set { defaults.set(newValue.table, forKey: Keys.outputDefaultChains) }
+    }
+
+    /// Output pairs seen so far (outputs from this one on are new: they get the default chains).
+    private static let outputPairsSeenKey = "outputPairsSeen"
+
+    /// Outputs that are there for the first time get the default chains for new outputs (once;
+    /// at the first launch with this, the outputs there are count as seen).
+    func applyNewOutputDefaultChains() {
+        let count = pairCount
+        guard count > 0 else { return }
+        guard let seen = defaults.object(forKey: Self.outputPairsSeenKey) as? Int else {
+            defaults.set(count, forKey: Self.outputPairsSeenKey)
+            return
+        }
+        guard count > seen else { return }
+        let new = newItemDefaults
+        var hidden = Set((defaults.string(forKey: Keys.menuHiddenEffectPairs) ?? "").split(separator: ",").map(String.init))
+        for pair in seen ..< count {
+            if let menuView = new.menuView {
+                viewState.menuEffectsModes[String(pair)] = menuView.rawValue
+                viewState.menuEffectsModes[String(postChain(pair))] = menuView.rawValue
+            }
+            // Shown in the menu: its chain (pre), its post-fader chain, both or neither.
+            for (token, shown) in [(String(pair), new.menuShows.shows(post: false)),
+                                   ("p\(pair)", new.menuShows.shows(post: true))]
+            {
+                if shown { hidden.remove(token) } else { hidden.insert(token) }
+            }
+            if let limit = new.limitDB {
+                updateVolume(for: pair) { $0.limitDB = limit }
+            }
+            for (name, index) in [(new.outputChain, pair), (new.outputPostChain, postChain(pair))] {
+                guard let name, let url = chainFile(named: name), chain(for: index).isEmpty else { continue }
+                loadChain(url, into: index, append: false)
+            }
+        }
+        defaults.set(hidden.sorted().joined(separator: ","), forKey: Keys.menuHiddenEffectPairs)
+        defaults.set(count, forKey: Self.outputPairsSeenKey)
+    }
+
+    /// Applications that started playing (in no mix, without a rule) go to every mix chosen for
+    /// them – once per launch (taken out there, they play where everything else plays).
+    func routeNewApps() {
+        let targets = newAppMixes
+        guard !targets.isEmpty else { return }
+        let ruled = Set(appRules.filter(\.enabled).map(\.bundleID))
+        for source in appsInNoMix() {
+            guard case let .app(bundleID, name) = source.kind, !ruled.contains(bundleID) else { continue }
+            let launch = launchKey(bundleID)
+            guard !appliedRuleLaunches.contains(launch) else { continue }
+            appliedRuleLaunches.insert(launch)
+            for target in targets {
+                addSource(.app(bundleID: bundleID, name: name), to: target)
+                // The chain chosen for all other applications (Rules), if its chain is empty.
+                if let chain = newAppChain,
+                   let added = inputMixes.first(where: { $0.id == target })?.sources.first(where: { $0.kind.key == source.kind.key }),
+                   let index = sourceChain(of: added), self.chain(for: index).isEmpty,
+                   let url = chainFile(named: chain)
+                {
+                    loadChain(url, into: index, append: false)
+                }
+            }
+        }
+    }
+}

@@ -7,6 +7,8 @@ license.workspace = true
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-cson_edit = { git = "https://github.com/lhpt2/cson_edit" }
+serde_json = "1"
+cson_edit = "0.1"
 uuid = { version = "1", features = ["v4", "serde"] }
 base64 = "0.22"
+plist = "1"

@@ -1,27 +1,30 @@
-/// What this build of MasterChain includes. The editions share the same code (on the Rust
-/// foundation, like `rust-foundation`); `Package.swift` decides what is built:
-/// - `au_support` (Full): JSFX with graphics and Audio Units (`JSFX`, `JSFX_GRAPHICS`,
-///   `AUDIO_UNITS`) – the same as `rust-foundation`.
-/// - `jsfx-graphics` (Graphics): JSFX with graphics, no Audio Units (the AU files aren't built).
-/// - `main` (Basic): JSFX without their graphics – `JSFXGraphicsView.swift` isn't built, and
-///   code marked `#if JSFX_GRAPHICS` neither.
-/// - `minimal` (Minimal): only the 10-band EQ, without the Rust foundation (the Swift version).
+/// What this build of MasterChain includes. The editions share the same code and branch;
+/// `make EDITION=…` (or the environment variable `MASTERCHAIN_EDITION`) chooses one, read by
+/// `Package.swift`:
+/// - `full` (default): everything – JSFX with graphics, Audio Units, CLAP, own streams and
+///   multichannel (`JSFX`, `JSFX_GRAPHICS`, `AUDIO_UNITS`, `CLAP`, `OWN_STREAMS`, `MULTICHANNEL`).
+/// - `basic`: JSFX with graphics and Audio Units; no CLAP, no own streams (separate clock
+///   interface) and no multichannel.
+/// - `minimal` (`MINIMAL`): only the menu bar, one fixed stereo sum of everything that plays,
+///   the built-in EQ as the only effect.
+/// Single parts on top (`make JSFX=0 AUDIO_UNITS=0 CLAP=0 OWN_STREAMS=0 MULTICHANNEL=0`, see
+/// `Package.swift`): `OWN_STREAMS` and `MULTICHANNEL` mark their code with `#if` too.
 enum Features {
-    #if JSFX
-    static let jsfx = true
+    #if JSFX && !MINIMAL
+        static let jsfx = true
     #else
-    static let jsfx = false
+        static let jsfx = false
     #endif
 
     #if AUDIO_UNITS
-    static let audioUnits = true
+        static let audioUnits = true
     #else
-    static let audioUnits = false
+        static let audioUnits = false
     #endif
 
-    #if JSFX_GRAPHICS && JSFX
-    static let jsfxGraphics = true
+    #if CLAP
+        static let clap = true
     #else
-    static let jsfxGraphics = false
+        static let clap = false
     #endif
 }

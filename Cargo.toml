@@ -1,11 +1,9 @@
 [workspace]
 members = ["core", "engine", "ysfx", "lv2", "clap", "app", "ffi"]
 resolver = "2"
-# A path dependency, not one of our crates.
-exclude = ["ThirdParty/cson_edit"]
 
 [workspace.package]
-version = "1.8.0"
+version = "4.0.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 
@@ -15,7 +13,3 @@ opt-level = 3
 # egui, the renderer and ysfx are slow unoptimized; build dependencies optimized even in debug.
 [profile.dev.package."*"]
 opt-level = 2
-
-# cson_edit is a private repository: use the copy in ThirdParty/cson_edit (see its Cargo.toml).
-[patch."https://github.com/lhpt2/cson_edit"]
-cson_edit = { path = "ThirdParty/cson_edit" }

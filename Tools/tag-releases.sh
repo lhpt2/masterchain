@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 # Sets the release tags (annotated) and pushes them. Run in a clone of the repository.
-# Tags that exist already are left as they are (delete one with `git tag -d NAME` and
-# `git push origin :refs/tags/NAME` to set it anew).
+# From 1.9 on, a release is a branch release/<version> with a commit that sets the version
+# (Cargo.toml, Info.plist, CHANGELOG); the tag is on that commit.
+# Tags that exist on the right commit are left as they are; a tag on another commit is
+# deleted (locally and on origin) and set anew on the commit listed here.
+# From 4.1 on, the versions follow the history of the branch multichannel (each tag on its
+# first-parent line), so some of their commits are merges into it.
 set -euo pipefail
 
-git fetch origin
+git fetch --tags origin
 
 tags=(
   "v1.0.1-jsfx-graphics 4775262 MasterChain 1.0.1 (Graphics)"
@@ -32,13 +36,62 @@ tags=(
   "v1.8-main d3db4a6 MasterChain 1.8 (Basic) on the Rust foundation"
   "v1.8.1-firefox-tabs a8e3f25 MasterChain 1.8.1: 1.8 with the Firefox extension"
   "v1.8.2-clap 933d943 MasterChain 1.8.2: 1.8 with CLAP effects on clack-host"
+  "v1.9 94c1ec9 MasterChain 1.9: overview overlay, reloading plugins, overview and rack handling"
+  "v1.10 50c1d0d MasterChain 1.10: Audio Unit interface scaling, combined interfaces, Quit in the Dock"
+  "v1.11 76ca6d9 MasterChain 1.11: channel names, sample rate, effects moved and duplicated between chains, single views"
+  "v1.12 e904449 MasterChain 1.12: audio first and real-time mode, output strips, JSFX scanner in the Rust foundation, observation"
+  "v2.0 aeadb98 MasterChain 2.0: without the migration code of earlier versions (breaking), editions as a build option"
+  "v2.1 7221036 MasterChain 2.1: remote control (OSC, MIDI, MIDI learn), REAPER preset libraries"
+  "v3.0 5f8a133 MasterChain 3.0: files as CSON in new formats (breaking), scenes hold the whole state, Linux reads the chains the Mac writes"
+  "v3.1 90d0a1b MasterChain 3.1: CLAP effects in the main line (Full)"
+  "v3.2 f69a872 MasterChain 3.2: cson_edit from crates.io, current.mcscene, masterchain-convert"
+  "v3.2.1 4db79d5 MasterChain 3.2.1: CLAP presets, JSFX presets of plugins that set their own sliders"
+  "v3.3 44c6869 MasterChain 3.3: MIDI learn on controls, operating safety, delay compensation, interfaces on any USB port"
+  "v3.3.1 8e6c830 MasterChain 3.3.1: JSFX state with file_avail, buffer sizes 1024/2048, MasterChain devices not made anew"
+  "v3.4 0abbe95 MasterChain 3.4: outgoing level under the faders, chain for all other applications, no freeze with JSFX menus"
+  "v3.5 8148b04 MasterChain 3.5: delay compensation per interface and output, clock priority, output volume on the interface"
+  "v3.6 e447e23 MasterChain 3.6: brickwall limiter, post-fader effects per output, LUFS/RMS meters"
+  "v3.7 23cfe60 MasterChain 3.7: menu effects view per output, silence while audio starts, fallback for combined interfaces"
+  "v3.8 809aca0 MasterChain 3.8: meters on the fader scale, mute groups and fader links, Recall Safe"
+  "v3.9 e864be9 MasterChain 3.9: Rules/Defaults, nested mixes, post-fader chains for mixes"
+  "v3.10 eca441d MasterChain 3.10: effects tab in the mixer window"
+  "v3.11 9993b1e MasterChain 3.11: load without audio restart, combined interfaces' Then add"
+  "v3.12 a98e923 MasterChain 3.12: code: typed settings, dialogs out of the model, shared strip controls"
+  "v3.13 e97c821 MasterChain 3.13: code: AudioPhase, Failover, DelayMath, combined interfaces in MasterChainCore"
+  "v3.14 d229900 MasterChain 3.14: code: services in MasterChainCore, model files split by subject"
+  "v3.15 e504d8b MasterChain 3.15: scene crossfade"
+  "v4.0 55e6420 MasterChain 4.0: without the code for files of earlier versions (breaking)"
+  "v4.1 6bf1a41 MasterChain 4.1: Mixes fold, Linux backup, architecture docs, release tooling"
+  "v5.0 b97143e MasterChain 5.0: Chains and presets in REAPER's formats (own CLAP preset format removed – breaking), chain folders, CLAP windows"
+  "v5.1 1532778 MasterChain 5.1: Interfaces' own volume, speaker buttons, mixes in the menu bar"
+  "v5.2 3f67f44 MasterChain 5.2: UI and build performance, mix on all outputs, own-aggregate probe"
+  "v6.0 bfbbadc MasterChain 6.0: Own clock per interface: clock bridge, interfaces on their own clock (experimental)"
+  "v6.1 9a613b2 MasterChain 6.1: Delay compensation corrections, mute groups and fader links for sources and outputs, groups bar"
+  "v7.0 5081877 MasterChain 7.0: Overview with docked plugins, mixer and matrix (older saved views not loaded – breaking)"
+  "v7.1 00b1f23 MasterChain 7.1: Own streams: uninterrupted (dis)connects, fallback stream, interface inputs, “MasterChain System”, on by default"
+  "v8.0 2420e7d MasterChain 8.0: Multichannel: per-channel mix routing (earlier mix routing not read – breaking), surround sources and mixes"
+  "v8.1 bbd4ed9 MasterChain 8.1: Multichannel strips, seamless audio restarts, strip marking"
+  "v8.2 1c62b2a MasterChain 8.2: Multichannel: stereo-output mixes, channels into other mixes"
+  "v8.3 29d4622 MasterChain 8.3: Minimal edition and compile-time switches for single parts"
 )
 
 names=()
 for entry in "${tags[@]}"; do
   read -r name commit message <<<"$entry"
+  # A release with a branch release/<version> gets its tag on the latest commit of that branch.
+  if tip=$(git rev-parse -q --verify "refs/remotes/origin/release/${name#v}^{commit}"); then
+    commit=$(git rev-parse --short "$tip")
+  fi
   if git rev-parse -q --verify "refs/tags/$name" >/dev/null; then
-    echo "exists:  $name ($(git rev-parse --short "$name^{commit}"))"
+    if [ "$(git rev-parse "$name^{commit}")" = "$(git rev-parse "$commit^{commit}")" ]; then
+      echo "exists:  $name ($(git rev-parse --short "$name^{commit}"))"
+    else
+      old=$(git rev-parse --short "$name^{commit}")
+      git tag -d "$name" >/dev/null
+      git push -q origin ":refs/tags/$name" || true
+      git tag -a "$name" "$commit" -m "$message"
+      echo "moved:   $name $old -> $commit"
+    fi
   else
     git tag -a "$name" "$commit" -m "$message"
     echo "tagged:  $name -> $commit"

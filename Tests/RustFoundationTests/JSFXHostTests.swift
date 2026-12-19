@@ -13,7 +13,7 @@ final class JSFXHostTests: XCTestCase {
         let url = try write("gain.jsfx", "desc:Half\nslider1:0.5<0,1,0.01>Gain\n@gfx 300 200\n@sample\nspl0 *= slider1;\nspl1 *= slider1;\n")
         defer { try? FileManager.default.removeItem(at: url) }
         var error = [CChar](repeating: 0, count: 1024)
-        let fx = try XCTUnwrap(mc_jsfx_load(url.path, 48_000, 64, &error, error.count))
+        let fx = try XCTUnwrap(mc_jsfx_load(url.path, 48000, 64, &error, error.count))
         defer { mc_jsfx_free(fx) }
         let handle = try XCTUnwrap(mc_jsfx_handle(fx))
         XCTAssertEqual(String(cString: ysfx_get_name(handle)), "Half")
@@ -34,7 +34,7 @@ final class JSFXHostTests: XCTestCase {
         let url = try write("bad.jsfx", "desc:Bad\n@sample\nspl0 = (;\n")
         defer { try? FileManager.default.removeItem(at: url) }
         var error = [CChar](repeating: 0, count: 1024)
-        XCTAssertNil(mc_jsfx_load(url.path, 48_000, 64, &error, error.count))
+        XCTAssertNil(mc_jsfx_load(url.path, 48000, 64, &error, error.count))
         XCTAssertFalse(String(cString: error).isEmpty)
     }
 
@@ -47,7 +47,7 @@ final class JSFXHostTests: XCTestCase {
         try "desc:Gain\n@sample\nspl0*=2;".write(to: sub.appendingPathComponent("gain"), atomically: true, encoding: .utf8)
         try "desc:Compressor\ntags:dynamics\n@init".write(to: root.appendingPathComponent("Comp.jsfx"), atomically: true, encoding: .utf8)
         try "desc:Skipped\n@init".write(to: root.appendingPathComponent("lib.jsfx-inc"), atomically: true, encoding: .utf8)
-        let text = try XCTUnwrap(mc_jsfx_scan(root.path + "\n" + root.path, 20_000))
+        let text = try XCTUnwrap(mc_jsfx_scan(root.path + "\n" + root.path, 20000))
         defer { mc_string_free(text) }
         let entries = JSFXScanner.entries(fromScan: String(cString: text))
         XCTAssertEqual(entries.map(\.name), ["Compressor", "Gain"])

@@ -22,8 +22,11 @@
 //! come back to the main thread to be freed there. Nothing is allocated or freed on the audio
 //! thread.
 
+pub mod clockbridge;
+
 use masterchain_core::eq::EqProcessor;
 use masterchain_core::gain;
+use masterchain_core::loudness;
 use masterchain_core::routing::ChannelSource;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use std::sync::Arc;
@@ -31,16 +34,21 @@ use uuid::Uuid;
 
 /// Longest block processed at once; longer ones are processed in pieces.
 pub const MAX_FRAMES: usize = 4096;
-/// How many input mixes there can be, sources per mix, and mix sources in all.
-pub const MAX_MIXES: usize = 16;
+/// How many input mixes there can be, sources per mix, and mix sources in all. A mix here is
+/// stereo: one of more channels is several of them (a lane per pair, or per channel when its
+/// chains work on each channel alone), set up alike.
+pub const MAX_MIXES: usize = 64;
 /// The stereo mix's own sources (applications in no input mix that have settings of their own:
 /// a chain, a level): a mix like the others, added to the captured stereo mix before its gain.
 /// Not a routing source of its own.
 pub const MAIN_MIX: usize = MAX_MIXES;
-pub const MAX_MIX_SOURCES: usize = 32;
-pub const MAX_SOURCES: usize = 32;
-/// Most applications captured on their own (`Inputs::app`).
+pub const MAX_MIX_SOURCES: usize = 64;
+pub const MAX_SOURCES: usize = 64;
+/// Most applications captured on their own (`Inputs::app`), and channels taken of each.
 pub const MAX_APPS: usize = 32;
+pub const MAX_APP_CHANNELS: usize = 16;
+/// Most output channels a mix plays on (a bit each, `Params::set_mix_outputs`).
+pub const MAX_MIX_OUTPUTS: usize = 128;
 /// Index of mix source 0's effect chain in [`Chains`]: the sources' chains come after the
 /// pairs' (at most 64 pairs).
 pub const SOURCE_CHAIN_BASE: usize = 64;
@@ -49,17 +57,27 @@ pub const SOURCE_CHAIN_BASE: usize = 64;
 pub const MIX_CHAIN_BASE: usize = SOURCE_CHAIN_BASE + MAX_SOURCES;
 /// All chains (the pairs', the mix sources', the input mixes', the stereo mix's): each can have
 /// its automatic gain.
-pub const CHAINS: usize = MIX_CHAIN_BASE + MAX_MIXES + 1;
-/// Most output pairs a mix can be sent to (a bit each).
-pub const MAX_MIX_OUTPUT_PAIRS: usize = 64;
+pub const CHAINS: usize = MIX_POST_CHAIN_BASE + MAX_MIXES;
+/// Index of input mix 0's post-fader chain in [`Chains`]: after the pairs' post-fader chains. It
+/// runs after the mix's gain and balance, before its meters and before it goes anywhere.
+pub const MIX_POST_CHAIN_BASE: usize = POST_CHAIN_BASE + MAX_PAIRS;
+/// Index of output pair 0's post-fader chain in [`Chains`]: after the stereo mix's. It runs after
+/// the pair's volume (a meter, say) on what goes out, scaled by its post input gain first (where
+/// the interface itself sets the level, what that level would have made of it).
+pub const POST_CHAIN_BASE: usize = MIX_CHAIN_BASE + MAX_MIXES + 1;
+/// Most output pairs (a post-fader chain each).
+pub const MAX_PAIRS: usize = 64;
 
 /// Where a mix source comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MixInput {
     /// Nothing (an unused place).
     None,
-    /// A captured application (its index among the captured ones), stereo.
-    App(usize),
+    /// Two channels of a captured application (its index among the captured ones): this one
+    /// and the next (this one again if it has no next), stereo.
+    App { app: usize, channel: usize },
+    /// One channel of a captured application, mono.
+    AppChannel { app: usize, channel: usize },
     /// An input channel of the device, mono.
     Device(usize),
     /// Two input channels of the device (this one and the next), stereo.
@@ -70,23 +88,26 @@ pub enum MixInput {
 
 impl MixInput {
     fn encode(self) -> u32 {
-        let (kind, index) = match self {
-            Self::None => (0, 0),
-            Self::App(i) => (1, i),
-            Self::Device(i) => (2, i),
-            Self::DevicePair(i) => (3, i),
-            Self::Main => (4, 0),
+        let (kind, index, channel) = match self {
+            Self::None => (0, 0, 0),
+            Self::App { app, channel } => (1, app, channel),
+            Self::Device(i) => (2, i, 0),
+            Self::DevicePair(i) => (3, i, 0),
+            Self::Main => (4, 0, 0),
+            Self::AppChannel { app, channel } => (5, app, channel),
         };
-        (kind << 16) | (index.min(0xFFFF) as u32)
+        (kind << 24) | ((channel.min(0xFF) as u32) << 16) | (index.min(0xFFFF) as u32)
     }
 
     fn decode(value: u32) -> Self {
         let index = (value & 0xFFFF) as usize;
-        match value >> 16 {
-            1 => Self::App(index),
+        let channel = ((value >> 16) & 0xFF) as usize;
+        match value >> 24 {
+            1 => Self::App { app: index, channel },
             2 => Self::Device(index),
             3 => Self::DevicePair(index),
             4 => Self::Main,
+            5 => Self::AppChannel { app: index, channel },
             _ => Self::None,
         }
     }
@@ -107,18 +128,21 @@ struct MixParams {
     active: AtomicBool,
     /// Linear gain of the whole mix (volume, mute), after its chain.
     gain: AtomicU32,
-    /// A bit per output pair the mix is added to.
-    outputs: AtomicU64,
-    /// Where its sides go on each output pair, a bit per pair each: its left to the pair's left,
-    /// its left to the pair's right, its right to the left, its right to the right. A pair
-    /// with none of them set gets left to left and right to right.
-    routes: [AtomicU64; 4],
+    /// Per side (left, right): the output channels it is added to, a bit each (two words).
+    outputs: [[AtomicU64; 2]; 2],
     /// Per place: the mix source + 1 (0: none), the gains to the left and right.
     sources: Vec<(AtomicU32, AtomicU32, AtomicU32)>,
     /// Peaks since the last read (after the gain).
     peaks: [AtomicU32; 2],
     /// Balance: linear gains of its left and right side.
     balance: [AtomicU32; 2],
+    /// Per side (left, right): the sides of the mixes it plays into (mix m's left: bit 2m, its
+    /// right: bit 2m + 1; two words), after its fader, before that mix's chain.
+    into: [[AtomicU64; 2]; 2],
+    /// Its loudness (after its gain): momentary and short-term, in LUFS (f32 bits; NaN: none).
+    loudness: [AtomicU32; 2],
+    /// Its RMS level (left, right; linear, over about 300 ms).
+    rms: [AtomicU32; 2],
 }
 
 impl MixParams {
@@ -126,15 +150,38 @@ impl MixParams {
         Self {
             active: AtomicBool::new(false),
             gain: AtomicU32::new(1f32.to_bits()),
-            outputs: AtomicU64::new(0),
-            routes: [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)],
+            outputs: Default::default(),
             sources: (0..MAX_MIX_SOURCES)
                 .map(|_| (AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0)))
                 .collect(),
             peaks: [AtomicU32::new(0), AtomicU32::new(0)],
             balance: [AtomicU32::new(1f32.to_bits()), AtomicU32::new(1f32.to_bits())],
+            into: Default::default(),
+            loudness: [AtomicU32::new(f32::NAN.to_bits()), AtomicU32::new(f32::NAN.to_bits())],
+            rms: [AtomicU32::new(0), AtomicU32::new(0)],
         }
     }
+}
+
+/// How long the RMS level averages (seconds): the usual 300 ms of an RMS meter.
+const RMS_SECONDS: f64 = 0.3;
+
+/// The next mean square after a block (`block`: its mean square), exponentially averaged.
+fn rms_step(state: &mut f64, block: f64, seconds: f64) {
+    let keep = (-seconds / RMS_SECONDS).exp();
+    *state = keep * *state + (1.0 - keep) * block;
+}
+
+/// Publishes a meter's loudness (momentary, short-term; NaN: none).
+fn publish_loudness(cells: &[AtomicU32; 2], meter: &loudness::Meter) {
+    let value = |v: Option<f64>| v.map_or(f32::NAN, |v| v as f32).to_bits();
+    cells[0].store(value(meter.momentary()), Ordering::Relaxed);
+    cells[1].store(value(meter.short_term()), Ordering::Relaxed);
+}
+
+fn read_loudness(cells: &[AtomicU32; 2]) -> (Option<f32>, Option<f32>) {
+    let value = |c: &AtomicU32| Some(f32::from_bits(c.load(Ordering::Relaxed))).filter(|v| !v.is_nan());
+    (value(&cells[0]), value(&cells[1]))
 }
 
 /// An effect that isn't built in (JSFX, LV2, CLAP, a plugin in its own process, …).
@@ -375,6 +422,23 @@ pub struct Params {
     gains: Vec<AtomicU32>,
     /// Per channel: peak since the last read, as f32 bits.
     meters: Vec<AtomicU32>,
+    /// Per channel: linear gain its post-fader chain hears it at (undone afterwards): the
+    /// level the interface sets itself, where it does (as f32 bits; 1 otherwise).
+    post_gains: Vec<AtomicU32>,
+    /// Per output pair: the brickwall limiter's ceiling (linear, f32 bits; 0: off).
+    limits: Vec<AtomicU32>,
+    /// The limiters after the post-fader chains (else before them).
+    limit_after_post: AtomicBool,
+    /// Per output pair: its loudness after its volume (see `MixParams::loudness`).
+    pair_loudness: Vec<[AtomicU32; 2]>,
+    /// Per channel: its RMS level after its volume (linear, over about 300 ms).
+    rms: Vec<AtomicU32>,
+    /// A bit per output pair played in mono ((L + R) / 2 on both, after its chain): a check.
+    mono_pairs: AtomicU64,
+    /// Safety mute: the level (linear, f32 bits; 0: off) above which an output pair goes
+    /// silent at once, and the pairs that did (a bit each; they stay silent until reset).
+    safety_limit: AtomicU32,
+    safety_tripped: AtomicU64,
     /// Per chain (pairs', then mix sources', see [`CHAINS`]): whether it keeps itself as loud
     /// as its input, and the gain it applies for that right now (f32 bits, for display).
     auto_gain: Vec<AtomicBool>,
@@ -382,20 +446,28 @@ pub struct Params {
     /// The device's sample rate (f64 bits): the meters' and loudness' timing.
     sample_rate: AtomicU64,
     mixes: Vec<MixParams>,
+    /// The order the mixes are worked out in (see `set_mix_order`).
+    mix_order: Vec<AtomicU8>,
     /// The mix sources (`MixInput` encoded), each run once through its chain.
     sources: Vec<AtomicU32>,
     /// Per mix source: peaks (left, right) after its chain since the last read.
     source_peaks: Vec<[AtomicU32; 2]>,
+    /// Per mix source, after its chain (only while `source_detail` is on): RMS (linear) and
+    /// loudness (momentary, short-term LUFS; NaN: none).
+    source_rms: Vec<[AtomicU32; 2]>,
+    source_loudness: Vec<[AtomicU32; 2]>,
+    source_detail: AtomicBool,
     /// Per mix source: linear gain before its chain (its input gain).
     source_gains: Vec<AtomicU32>,
     /// The Mac's mix (the captured stereo sum: all applications in no input mix): its linear
-    /// gain before the routing, and its peaks since the last read.
+    /// gain before the routing.
     main_gain: AtomicU32,
-    main_peaks: [AtomicU32; 2],
     /// The Mac's mix's balance (linear gains of its left and right).
     main_balance: [AtomicU32; 2],
     /// Per captured application (`Inputs::app`): peaks since the last read, as captured.
     app_peaks: Vec<[AtomicU32; 2]>,
+    /// Per captured application: a bit per channel that played (above -80 dBFS) since the last read.
+    app_channels: Vec<AtomicU32>,
 }
 
 impl Params {
@@ -406,17 +478,33 @@ impl Params {
                 .map(|_| AtomicU32::new(1f32.to_bits()))
                 .collect(),
             meters: (0..channels).map(|_| AtomicU32::new(0)).collect(),
+            post_gains: (0..channels).map(|_| AtomicU32::new(1f32.to_bits())).collect(),
+            limits: (0..channels.div_ceil(2)).map(|_| AtomicU32::new(0)).collect(),
+            limit_after_post: AtomicBool::new(false),
+            rms: (0..channels).map(|_| AtomicU32::new(0)).collect(),
+            mono_pairs: AtomicU64::new(0),
+            safety_limit: AtomicU32::new(0),
+            safety_tripped: AtomicU64::new(0),
+            pair_loudness: (0..channels.div_ceil(2))
+                .map(|_| [AtomicU32::new(f32::NAN.to_bits()), AtomicU32::new(f32::NAN.to_bits())])
+                .collect(),
             auto_gain: (0..CHAINS).map(|_| AtomicBool::new(false)).collect(),
             auto_gain_current: (0..CHAINS).map(|_| AtomicU32::new(1f32.to_bits())).collect(),
             sample_rate: AtomicU64::new(48_000f64.to_bits()),
             mixes: (0..=MAX_MIXES).map(|_| MixParams::new()).collect(),
+            mix_order: (0..=MAX_MIXES).map(|m| AtomicU8::new(m as u8)).collect(),
             sources: (0..MAX_SOURCES).map(|_| AtomicU32::new(0)).collect(),
             source_peaks: (0..MAX_SOURCES).map(|_| [AtomicU32::new(0), AtomicU32::new(0)]).collect(),
+            source_rms: (0..MAX_SOURCES).map(|_| [AtomicU32::new(0), AtomicU32::new(0)]).collect(),
+            source_loudness: (0..MAX_SOURCES)
+                .map(|_| [AtomicU32::new(f32::NAN.to_bits()), AtomicU32::new(f32::NAN.to_bits())])
+                .collect(),
+            source_detail: AtomicBool::new(false),
             source_gains: (0..MAX_SOURCES).map(|_| AtomicU32::new(1f32.to_bits())).collect(),
             main_gain: AtomicU32::new(1f32.to_bits()),
-            main_peaks: [AtomicU32::new(0), AtomicU32::new(0)],
             main_balance: [AtomicU32::new(1f32.to_bits()), AtomicU32::new(1f32.to_bits())],
             app_peaks: (0..MAX_APPS).map(|_| [AtomicU32::new(0), AtomicU32::new(0)]).collect(),
+            app_channels: (0..MAX_APPS).map(|_| AtomicU32::new(0)).collect(),
         }
     }
 
@@ -432,15 +520,42 @@ impl Params {
     /// without an entry get 1. Live.
     pub fn set_source_gains(&self, gains: &[f32]) {
         for (k, cell) in self.source_gains.iter().enumerate() {
-            let gain = gains.get(k).copied().filter(|g| g.is_finite()).unwrap_or(1.0).max(0.0);
+            // Negative: the source's polarity inverted.
+            let gain = gains.get(k).copied().filter(|g| g.is_finite()).unwrap_or(1.0);
             cell.store(gain.to_bits(), Ordering::Relaxed);
         }
     }
 
-    /// An input mix: whether it runs, its linear gain, the output pairs it is added to (a bit
-    /// per pair; none: it plays only where the routing takes it) and its sources (at most
+    /// Where a mix's sides play into the other mixes (per side: mix m's left bit 2m, its right
+    /// bit 2m + 1), after its fader, before their chains. Live.
+    pub fn set_mix_into(&self, mix: usize, left: u128, right: u128) {
+        if let Some(m) = self.mixes.get(mix) {
+            store128(&m.into[0], left);
+            store128(&m.into[1], right);
+        }
+    }
+
+    /// The output channels a mix's sides are added to (a bit per channel each; none: it plays
+    /// only where the routing takes it), before their pairs' chains. Live.
+    pub fn set_mix_outputs(&self, mix: usize, left: u128, right: u128) {
+        if let Some(m) = self.mixes.get(mix) {
+            store128(&m.outputs[0], left);
+            store128(&m.outputs[1], right);
+        }
+    }
+
+    /// The order the mixes are worked out in (one playing into another comes before it); the
+    /// ones left out after it, in their order. Live.
+    pub fn set_mix_order(&self, order: &[u8]) {
+        for (slot, cell) in self.mix_order.iter().enumerate() {
+            let mix = order.get(slot).copied().filter(|&m| (m as usize) <= MAX_MIXES).unwrap_or(slot as u8);
+            cell.store(mix, Ordering::Relaxed);
+        }
+    }
+
+    /// An input mix: whether it runs, its linear gain and its sources (at most
     /// [`MAX_MIX_SOURCES`]). Live.
-    pub fn set_mix(&self, mix: usize, active: bool, gain: f32, output_pairs: u64, sources: &[MixSource]) {
+    pub fn set_mix(&self, mix: usize, active: bool, gain: f32, sources: &[MixSource]) {
         let Some(m) = self.mixes.get(mix) else { return };
         for (i, (index, left, right)) in m.sources.iter().enumerate() {
             let (source, gain_left, gain_right) = sources
@@ -452,13 +567,17 @@ impl Params {
             index.store(source, Ordering::Relaxed);
         }
         m.gain.store(gain.to_bits(), Ordering::Relaxed);
-        m.outputs.store(output_pairs, Ordering::Relaxed);
         m.active.store(active, Ordering::Relaxed);
     }
 
     /// The Mac's mix: linear gain before the routing (volume, mute). Live.
     pub fn set_main_gain(&self, gain: f32) {
         self.main_gain.store(gain.to_bits(), Ordering::Relaxed);
+    }
+
+    /// The channels of a captured application that played since the last call (a bit each).
+    pub fn take_app_channels(&self, app: usize) -> u32 {
+        self.app_channels.get(app).map_or(0, |c| c.swap(0, Ordering::Relaxed))
     }
 
     /// A captured application's peaks (left, right; as captured) since the last call.
@@ -475,34 +594,12 @@ impl Params {
         self.main_balance[1].store(right.to_bits(), Ordering::Relaxed);
     }
 
-    /// Where a mix's sides go on its output pairs (a bit per pair each): left to the pair's
-    /// left, left to right, right to left, right to right. Pairs with none set: as they are
-    /// (left to left, right to right). Live.
-    pub fn set_mix_routes(&self, mix: usize, left_to_left: u64, left_to_right: u64, right_to_left: u64, right_to_right: u64) {
-        if let Some(settings) = self.mixes.get(mix) {
-            for (cell, mask) in settings.routes.iter().zip([left_to_left, left_to_right, right_to_left, right_to_right]) {
-                cell.store(mask, Ordering::Relaxed);
-            }
-        }
-    }
-
-    /// The output pairs (a bit each) a mix plays on swapped: its right on the pair's left. Live.
-    pub fn set_mix_swapped(&self, mix: usize, pairs: u64) {
-        self.set_mix_routes(mix, 0, pairs, pairs, 0);
-    }
-
     /// An input mix's balance: linear gains of its left and right side. Live.
     pub fn set_mix_balance(&self, mix: usize, left: f32, right: f32) {
         if let Some(m) = self.mixes.get(mix) {
             m.balance[0].store(left.to_bits(), Ordering::Relaxed);
             m.balance[1].store(right.to_bits(), Ordering::Relaxed);
         }
-    }
-
-    /// The Mac's mix's peaks (left, right; after its gain) since the last call, resetting them.
-    pub fn take_main_meters(&self) -> (f32, f32) {
-        let take = |c: &AtomicU32| f32::from_bits(c.swap(0, Ordering::Relaxed));
-        (take(&self.main_peaks[0]), take(&self.main_peaks[1]))
     }
 
     /// A mix source's peaks (left, right) after its chain since the last call, resetting them.
@@ -513,12 +610,40 @@ impl Params {
         })
     }
 
+    /// Whether the mix sources' RMS and loudness are measured (they cost a little). Live.
+    pub fn set_source_detail(&self, on: bool) {
+        self.source_detail.store(on, Ordering::Relaxed);
+    }
+
+    /// A mix source's RMS level after its chain (left, right; linear).
+    pub fn source_rms(&self, source: usize) -> (f32, f32) {
+        self.source_rms.get(source).map_or((0.0, 0.0), |m| {
+            (f32::from_bits(m[0].load(Ordering::Relaxed)), f32::from_bits(m[1].load(Ordering::Relaxed)))
+        })
+    }
+
+    /// A mix source's loudness after its chain (momentary, short-term; LUFS).
+    pub fn source_loudness(&self, source: usize) -> (Option<f32>, Option<f32>) {
+        self.source_loudness.get(source).map_or((None, None), read_loudness)
+    }
+
     /// An input mix's peaks (left, right) since the last call, resetting them.
     pub fn take_mix_meters(&self, mix: usize) -> (f32, f32) {
         self.mixes.get(mix).map_or((0.0, 0.0), |m| {
             let take = |p: &AtomicU32| f32::from_bits(p.swap(0, Ordering::Relaxed));
             (take(&m.peaks[0]), take(&m.peaks[1]))
         })
+    }
+
+    /// An output pair's loudness after its volume (momentary, short-term; LUFS), `None`
+    /// while silent.
+    pub fn pair_loudness(&self, pair: usize) -> (Option<f32>, Option<f32>) {
+        self.pair_loudness.get(pair).map_or((None, None), read_loudness)
+    }
+
+    /// An input mix's loudness after its gain (momentary, short-term; LUFS).
+    pub fn mix_loudness(&self, mix: usize) -> (Option<f32>, Option<f32>) {
+        self.mixes.get(mix).map_or((None, None), |m| read_loudness(&m.loudness))
     }
 
     pub fn set_sample_rate(&self, rate: f64) {
@@ -554,6 +679,33 @@ impl Params {
     }
 
     /// Linear gain per channel; channels without an entry play at 1.
+    /// Per channel: the gain its post-fader chain hears it at (see `post_gains`). Live.
+    pub fn set_post_gains(&self, gains: &[f32]) {
+        for (c, gain) in self.post_gains.iter().enumerate() {
+            gain.store(gains.get(c).copied().unwrap_or(1.0).to_bits(), Ordering::Relaxed);
+        }
+    }
+
+    /// Per output pair: a brickwall limiter's ceiling (linear; 0: off), after the volume. Live.
+    pub fn set_limits(&self, ceilings: &[f32]) {
+        for (pair, cell) in self.limits.iter().enumerate() {
+            cell.store(ceilings.get(pair).copied().unwrap_or(0.0).max(0.0).to_bits(), Ordering::Relaxed);
+        }
+    }
+
+    /// The limiters after the post-fader chains (true) or before them. Live.
+    pub fn set_limit_after_post(&self, after: bool) {
+        self.limit_after_post.store(after, Ordering::Relaxed);
+    }
+
+    fn limit(&self, pair: usize) -> f32 {
+        self.limits.get(pair).map_or(0.0, |c| f32::from_bits(c.load(Ordering::Relaxed)))
+    }
+
+    fn post_gain(&self, channel: usize) -> f32 {
+        self.post_gains.get(channel).map_or(1.0, |g| f32::from_bits(g.load(Ordering::Relaxed)))
+    }
+
     pub fn set_gains(&self, gains: &[f32]) {
         for (c, gain) in self.gains.iter().enumerate() {
             gain.store(
@@ -561,6 +713,40 @@ impl Params {
                 Ordering::Relaxed,
             );
         }
+    }
+
+    /// Safety mute: an output pair whose level goes above `limit` (linear; 0 or less: off) goes
+    /// silent at once, in that very block, and stays so until `reset_safety`. Live.
+    pub fn set_safety_limit(&self, limit: f32) {
+        let limit = if limit.is_finite() && limit > 0.0 { limit } else { 0.0 };
+        self.safety_limit.store(limit.to_bits(), Ordering::Relaxed);
+    }
+
+    /// The output pairs the safety mute silenced (a bit per pair).
+    pub fn safety_tripped(&self) -> u64 {
+        self.safety_tripped.load(Ordering::Relaxed)
+    }
+
+    /// Lets these pairs (a bit each) play again.
+    pub fn reset_safety(&self, pairs: u64) {
+        self.safety_tripped.fetch_and(!pairs, Ordering::Relaxed);
+    }
+
+    /// Output pairs played in mono (a bit per pair; pairs from 64 on can't be). Live.
+    pub fn set_mono_pairs(&self, pairs: u64) {
+        self.mono_pairs.store(pairs, Ordering::Relaxed);
+    }
+
+    /// Every channel's RMS level after its volume (linear, over about 300 ms).
+    pub fn rms(&self) -> Vec<f32> {
+        self.rms.iter().map(|m| f32::from_bits(m.load(Ordering::Relaxed))).collect()
+    }
+
+    /// An input mix's RMS level (left, right; linear, over about 300 ms).
+    pub fn mix_rms(&self, mix: usize) -> (f32, f32) {
+        self.mixes.get(mix).map_or((0.0, 0.0), |m| {
+            (f32::from_bits(m.rms[0].load(Ordering::Relaxed)), f32::from_bits(m.rms[1].load(Ordering::Relaxed)))
+        })
     }
 
     /// Peaks per channel since the last call, resetting them.
@@ -607,8 +793,8 @@ pub trait Inputs {
     fn pair(&self, _pair: usize) -> Option<(&[f32], &[f32])> {
         None
     }
-    /// A captured application (input mixes' sources), stereo.
-    fn app(&self, _index: usize) -> Option<(&[f32], &[f32])> {
+    /// A channel of a captured application (input mixes' sources).
+    fn app(&self, _index: usize, _channel: usize) -> Option<&[f32]> {
         None
     }
 }
@@ -660,6 +846,8 @@ pub struct Core {
     spare: Vec<f32>,
     /// Gains reached at the end of the last block (NaN: none yet, start at the target).
     current_gains: Vec<f32>,
+    /// Per output pair: the limiter's gain now (1: not limiting).
+    limiter_gains: Vec<f32>,
     /// Per pair: loudness before and after the chain (automatic gain).
     chain_power: Vec<(f64, f64)>,
     /// Per mix source: its block after its chain (left, right), whether it holds this block.
@@ -672,6 +860,15 @@ pub struct Core {
     /// The Mac's mix at its gain (left, right), and the gain reached.
     main: [Vec<f32>; 2],
     main_current: f32,
+    /// Loudness meters per output pair and per input mix.
+    pair_meters: Vec<loudness::Meter>,
+    mix_meters: Vec<loudness::Meter>,
+    /// Mean squares for the RMS levels: per channel, per input mix (left, right).
+    channel_power: Vec<f64>,
+    mix_power: Vec<[f64; 2]>,
+    /// Per mix source: its RMS state and loudness meter (see `Params::source_detail`).
+    source_power: Vec<[f64; 2]>,
+    source_meters: Vec<loudness::Meter>,
 }
 
 /// An engine for up to `channels` output channels; `hook` runs per pair after its chain.
@@ -693,6 +890,7 @@ pub fn new(channels: usize, hook: Option<PairHook>) -> (Handle, Core) {
         buffers: (0..channels).map(|_| vec![0.0; MAX_FRAMES]).collect(),
         spare: vec![0.0; MAX_FRAMES],
         current_gains: vec![f32::NAN; channels],
+        limiter_gains: vec![1.0; channels.div_ceil(2)],
         chain_power: vec![(0.0, 0.0); CHAINS],
         source_buffers: (0..MAX_SOURCES).map(|_| [vec![0.0; MAX_FRAMES], vec![0.0; MAX_FRAMES]]).collect(),
         source_ready: vec![false; MAX_SOURCES],
@@ -701,6 +899,12 @@ pub fn new(channels: usize, hook: Option<PairHook>) -> (Handle, Core) {
         mix_gains: vec![f32::NAN; MAX_MIXES + 1],
         main: [vec![0.0; MAX_FRAMES], vec![0.0; MAX_FRAMES]],
         main_current: f32::NAN,
+        pair_meters: (0..channels / 2).map(|_| loudness::Meter::new(48_000.0)).collect(),
+        mix_meters: (0..=MAX_MIXES).map(|_| loudness::Meter::new(48_000.0)).collect(),
+        channel_power: vec![0.0; channels],
+        mix_power: vec![[0.0; 2]; MAX_MIXES + 1],
+        source_power: vec![[0.0; 2]; MAX_SOURCES],
+        source_meters: (0..MAX_SOURCES).map(|_| loudness::Meter::new(48_000.0)).collect(),
     };
     (handle, core)
 }
@@ -757,12 +961,19 @@ impl Core {
 
         // The captured applications' levels (also of ones only listened to, for meters).
         for (app, cells) in self.params.app_peaks.iter().enumerate() {
-            let Some((l, r)) = inputs.app(app) else { continue };
+            let Some(l) = inputs.app(app, 0) else { continue };
+            let r = inputs.app(app, 1).unwrap_or(l);
             for (cell, side) in cells.iter().zip([slice(l, offset, n), slice(r, offset, n)]) {
                 let peak = side.iter().fold(0f32, |p, s| p.max(s.abs()));
                 if peak > f32::from_bits(cell.load(Ordering::Relaxed)) {
                     cell.store(peak.to_bits(), Ordering::Relaxed);
                 }
+            }
+            let playing = (0..MAX_APP_CHANNELS)
+                .filter(|&c| inputs.app(app, c).is_some_and(|d| slice(d, offset, n).iter().any(|s| s.abs() > 1e-4)))
+                .fold(0u32, |m, c| m | 1 << c);
+            if playing != 0 {
+                self.params.app_channels[app].fetch_or(playing, Ordering::Relaxed);
             }
         }
 
@@ -791,14 +1002,8 @@ impl Core {
         let step = (target - start) / n.max(1) as f32;
         for (side, out) in [&mut *main_l, &mut *main_r].into_iter().enumerate() {
             let balance = Stage::gain(&params.main_balance[side]);
-            let mut peak = 0f32;
             for (i, o) in out[..n].iter_mut().enumerate() {
                 *o *= (start + step * i as f32) * balance;
-                peak = peak.max(o.abs());
-            }
-            let cell = &params.main_peaks[side];
-            if peak > f32::from_bits(cell.load(Ordering::Relaxed)) {
-                cell.store(peak.to_bits(), Ordering::Relaxed);
             }
         }
         self.main_current = target;
@@ -837,10 +1042,10 @@ impl Core {
             }
         }
 
-        //    Input mixes sent to output pairs: added to what the pair plays, before its chain
-        //    (like the Mac's mix).
-        for pair in 0..pairs {
-            add_mixes(params, &mut self.buffers, &self.mix_buffers, &self.mix_ready, pair, n);
+        //    Input mixes sent to output channels: added to what they play, before their pairs'
+        //    chains (like the Mac's mix).
+        for (c, buffer) in self.buffers.iter_mut().enumerate() {
+            add_mixes(params, &mut buffer[..n], &self.mix_buffers, &self.mix_ready, c);
         }
 
         // 2. Effect chain per pair.
@@ -860,6 +1065,22 @@ impl Core {
             run_chain(params, pair, effects, l, r, seconds, &mut self.chain_power[pair], hook);
         }
 
+        // A mono check: the pairs asked for, (L + R) / 2 on both sides.
+        let mono = params.mono_pairs.load(Ordering::Relaxed);
+        if mono != 0 {
+            for pair in 0..(self.buffers.len() / 2).min(64) {
+                if mono & (1 << pair) == 0 {
+                    continue;
+                }
+                let (a, b) = self.buffers.split_at_mut(2 * pair + 1);
+                for (l, r) in a[2 * pair][..n].iter_mut().zip(b[0][..n].iter_mut()) {
+                    let m = 0.5 * (*l + *r);
+                    *l = m;
+                    *r = m;
+                }
+            }
+        }
+
         // 3. Volume, ramped over the block; meters.
         for (c, buffer) in self.buffers.iter_mut().enumerate() {
             let target = params.gain(c);
@@ -870,12 +1091,87 @@ impl Core {
             };
             let step = (target - start) / n.max(1) as f32;
             let mut peak = 0f32;
+            let mut power = 0f64;
             for (i, s) in buffer[..n].iter_mut().enumerate() {
                 *s *= start + step * i as f32;
                 peak = peak.max(s.abs());
+                power += (*s as f64) * (*s as f64);
             }
             self.current_gains[c] = target;
             params.raise_meter(c, peak);
+            rms_step(&mut self.channel_power[c], power / n.max(1) as f64, seconds);
+            params.rms[c].store((self.channel_power[c].sqrt() as f32).to_bits(), Ordering::Relaxed);
+            // Safety mute: far too loud (feedback, a plugin gone wild) – the pair goes silent.
+            let limit = f32::from_bits(params.safety_limit.load(Ordering::Relaxed));
+            if limit > 0.0 && (peak > limit || !peak.is_finite()) && c / 2 < 64 {
+                params.safety_tripped.fetch_or(1 << (c / 2), Ordering::Relaxed);
+            }
+        }
+        // The silenced pairs: nothing out (also this block, which went over).
+        let tripped = params.safety_tripped.load(Ordering::Relaxed);
+        if tripped != 0 {
+            for (c, buffer) in self.buffers.iter_mut().enumerate() {
+                if c / 2 < 64 && tripped & (1 << (c / 2)) != 0 {
+                    buffer[..n].fill(0.0);
+                }
+            }
+        }
+        // The brickwall limiters before the post-fader chains (unless set to come after them).
+        if !params.limit_after_post.load(Ordering::Relaxed) {
+            limit(params, &mut self.buffers, &mut self.limiter_gains, n);
+        }
+        // 4. The post-fader chains, on what goes out (at the level the interface plays it).
+        for pair in 0..(self.buffers.len() / 2).min(MAX_PAIRS) {
+            let index = POST_CHAIN_BASE + pair;
+            if self.chains.0.get(index).is_none_or(|c| c.is_empty()) {
+                continue;
+            }
+            let (gl, gr) = (params.post_gain(2 * pair), params.post_gain(2 * pair + 1));
+            let (a, b) = self.buffers.split_at_mut(2 * pair + 1);
+            let (l, r) = (&mut a[2 * pair][..n], &mut b[0][..n]);
+            scale_by(l, gl);
+            scale_by(r, gr);
+            run_chain(params, index, self.chains.0.get_mut(index), l, r, seconds, &mut self.chain_power[index], None);
+            scale_by(l, if gl > 1e-6 { 1.0 / gl } else { 0.0 });
+            scale_by(r, if gr > 1e-6 { 1.0 / gr } else { 0.0 });
+        }
+        // 5. The limiters after the post-fader chains, where so set.
+        if params.limit_after_post.load(Ordering::Relaxed) {
+            limit(params, &mut self.buffers, &mut self.limiter_gains, n);
+        }
+        // Each pair's loudness.
+        let rate = f64::from_bits(params.sample_rate.load(Ordering::Relaxed));
+        for (pair, meter) in self.pair_meters.iter_mut().enumerate() {
+            meter.set_sample_rate(rate);
+            meter.process(&self.buffers[2 * pair][..n], &self.buffers[2 * pair + 1][..n]);
+            publish_loudness(&params.pair_loudness[pair], meter);
+        }
+    }
+}
+
+/// The brickwall limiters: no sample over the ceiling (at once), back up over ≈ 50 ms.
+fn limit(params: &Params, buffers: &mut [Vec<f32>], gains: &mut [f32], n: usize) {
+    {
+        let rate = f64::from_bits(params.sample_rate.load(Ordering::Relaxed)).max(1.0);
+        let release = 1.0 - (-1.0 / (0.05 * rate)).exp() as f32;
+        for pair in 0..buffers.len() / 2 {
+            let ceiling = params.limit(pair);
+            if ceiling <= 0.0 {
+                gains[pair] = 1.0;
+                continue;
+            }
+            let mut g = gains[pair];
+            let (a, b) = buffers.split_at_mut(2 * pair + 1);
+            for (l, r) in a[2 * pair][..n].iter_mut().zip(b[0][..n].iter_mut()) {
+                g += (1.0 - g) * release;
+                let peak = l.abs().max(r.abs());
+                if peak * g > ceiling {
+                    g = ceiling / peak;
+                }
+                *l = (*l * g).clamp(-ceiling, ceiling);
+                *r = (*r * g).clamp(-ceiling, ceiling);
+            }
+            gains[pair] = if g.is_finite() { g } else { 1.0 };
         }
     }
 }
@@ -893,8 +1189,12 @@ impl Core {
             }
             let (a, b) = match MixInput::decode(params.sources[k].load(Ordering::Relaxed)) {
                 MixInput::None => continue,
-                MixInput::App(i) => match inputs.app(i) {
-                    Some((a, b)) => (slice(a, offset, n), slice(b, offset, n)),
+                MixInput::App { app, channel } => match inputs.app(app, channel) {
+                    Some(a) => (slice(a, offset, n), slice(inputs.app(app, channel + 1).unwrap_or(a), offset, n)),
+                    None => continue,
+                },
+                MixInput::AppChannel { app, channel } => match inputs.app(app, channel) {
+                    Some(a) => (slice(a, offset, n), slice(a, offset, n)),
                     None => continue,
                 },
                 MixInput::Device(i) => match inputs.device(i) {
@@ -929,13 +1229,40 @@ impl Core {
                     cell.store(peak.to_bits(), Ordering::Relaxed);
                 }
             }
+            if params.source_detail.load(Ordering::Relaxed) {
+                for (side, samples) in [&*l, &*r].into_iter().enumerate() {
+                    let power = samples.iter().map(|s| (*s as f64) * (*s as f64)).sum::<f64>();
+                    rms_step(&mut self.source_power[k][side], power / n.max(1) as f64, seconds);
+                    params.source_rms[k][side].store((self.source_power[k][side].sqrt() as f32).to_bits(), Ordering::Relaxed);
+                }
+                let meter = &mut self.source_meters[k];
+                meter.set_sample_rate(f64::from_bits(params.sample_rate.load(Ordering::Relaxed)));
+                meter.process(l, r);
+                publish_loudness(&params.source_loudness[k], meter);
+            }
             self.source_ready[k] = true;
         }
-        for mix in 0..=MAX_MIXES {
+        // Worked out this block (a mix playing into another one is added only once it is).
+        let mut done = [false; MAX_MIXES + 1];
+        // In their order, then any it left out.
+        let ordered = (0..=MAX_MIXES).map(|slot| (params.mix_order[slot].load(Ordering::Relaxed) as usize).min(MAX_MIXES));
+        for mix in ordered.chain(0..=MAX_MIXES) {
+            if done[mix] {
+                continue;
+            }
+            done[mix] = true;
             let settings = &params.mixes[mix];
             if !settings.active.load(Ordering::Relaxed) {
                 self.mix_ready[mix] = false;
                 self.mix_gains[mix] = f32::NAN;
+                if self.mix_power[mix] != [0.0; 2] {
+                    self.mix_power[mix] = [0.0; 2];
+                    settings.rms.iter().for_each(|c| c.store(0, Ordering::Relaxed));
+                }
+                if self.mix_meters[mix].momentary().is_some() || self.mix_meters[mix].short_term().is_some() {
+                    self.mix_meters[mix].reset();
+                    publish_loudness(&settings.loudness, &self.mix_meters[mix]);
+                }
                 continue;
             }
             let [l, r] = &mut self.mix_buffers[mix];
@@ -952,6 +1279,31 @@ impl Core {
                 l.iter_mut().zip(&a[..n]).for_each(|(o, x)| *o += x * gl);
                 r.iter_mut().zip(&b[..n]).for_each(|(o, x)| *o += x * gr);
             }
+            // The mixes playing into it (worked out before it, after their faders).
+            for child in 0..MAX_MIXES {
+                let into = &params.mixes[child].into;
+                // Its sides into this one's (left to left, to right, right to left, to right).
+                let side = |s: usize, t: usize| mix < MAX_MIXES && load128(&into[s]) >> (2 * mix + t) & 1 != 0;
+                let bits = [side(0, 0), side(0, 1), side(1, 0), side(1, 1)];
+                if child == mix || !done[child] || !self.mix_ready[child] || !bits.contains(&true) {
+                    continue;
+                }
+                let (dst, src) = if child < mix {
+                    let (a, b) = self.mix_buffers.split_at_mut(mix);
+                    (&mut b[0], &a[child])
+                } else {
+                    let (a, b) = self.mix_buffers.split_at_mut(child);
+                    (&mut a[mix], &b[0])
+                };
+                // Its left and right onto this one's left and right, as routed.
+                for (on, from, to) in bits.into_iter().zip([(0, 0), (0, 1), (1, 0), (1, 1)]).map(|(on, (f, t))| (on, f, t)) {
+                    if on {
+                        dst[to][..n].iter_mut().zip(&src[from][..n]).for_each(|(o, x)| *o += x);
+                    }
+                }
+            }
+            let [l, r] = &mut self.mix_buffers[mix];
+            let (l, r) = (&mut l[..n], &mut r[..n]);
             // The mix's own chain, on the sum of its sources (before its pan and gain). The
             // stereo mix's own sources go through its chain with the rest of it (in `block`).
             if mix < MAX_MIXES {
@@ -962,15 +1314,33 @@ impl Core {
             let start = if self.mix_gains[mix].is_nan() { target } else { self.mix_gains[mix] };
             let step = (target - start) / n.max(1) as f32;
             let (mut peak_l, mut peak_r) = (0f32, 0f32);
+            let (mut power_l, mut power_r) = (0f64, 0f64);
             let (bl, br) = (Stage::gain(&settings.balance[0]), Stage::gain(&settings.balance[1]));
             for (i, (a, b)) in l.iter_mut().zip(r.iter_mut()).enumerate() {
                 let g = start + step * i as f32;
                 *a *= g * bl;
                 *b *= g * br;
+            }
+            // The mix's post-fader chain, on what it plays out.
+            if mix < MAX_MIXES {
+                let index = MIX_POST_CHAIN_BASE + mix;
+                run_chain(params, index, self.chains.0.get_mut(index), l, r, seconds, &mut self.chain_power[index], None);
+            }
+            for (a, b) in l.iter().zip(r.iter()) {
                 peak_l = peak_l.max(a.abs());
                 peak_r = peak_r.max(b.abs());
+                power_l += (*a as f64) * (*a as f64);
+                power_r += (*b as f64) * (*b as f64);
             }
             self.mix_gains[mix] = target;
+            for (side, power) in [power_l, power_r].into_iter().enumerate() {
+                rms_step(&mut self.mix_power[mix][side], power / n.max(1) as f64, seconds);
+                settings.rms[side].store((self.mix_power[mix][side].sqrt() as f32).to_bits(), Ordering::Relaxed);
+            }
+            let meter = &mut self.mix_meters[mix];
+            meter.set_sample_rate(f64::from_bits(params.sample_rate.load(Ordering::Relaxed)));
+            meter.process(l, r);
+            publish_loudness(&settings.loudness, meter);
             for (cell, peak) in settings.peaks.iter().zip([peak_l, peak_r]) {
                 if peak > f32::from_bits(cell.load(Ordering::Relaxed)) {
                     cell.store(peak.to_bits(), Ordering::Relaxed);
@@ -981,52 +1351,39 @@ impl Core {
     }
 }
 
-/// Adds the input mixes sent to a pair to its two channels (a mono "pair", the odd last
-/// channel: both sides).
-fn add_mixes(params: &Params, buffers: &mut [Vec<f32>], mix_buffers: &[[Vec<f32>; 2]], mix_ready: &[bool], pair: usize, n: usize) {
-    let channels = buffers.len();
-    if pair >= MAX_MIX_OUTPUT_PAIRS || 2 * pair >= channels {
+/// Adds the input mixes' sides sent to an output channel to it.
+fn add_mixes(params: &Params, buffer: &mut [f32], mix_buffers: &[[Vec<f32>; 2]], mix_ready: &[bool], channel: usize) {
+    if channel >= MAX_MIX_OUTPUTS {
         return;
     }
-    for mix in 0..MAX_MIXES {
-        if !mix_ready[mix] || params.mixes[mix].outputs.load(Ordering::Relaxed) & (1u64 << pair) == 0 {
-            continue;
-        }
-        let [ml, mr] = &mix_buffers[mix];
-        // Where its sides go on this pair (none set: as they are).
-        let bit = 1u64 << pair;
-        let routes = &params.mixes[mix].routes;
-        let mut set = [false; 4];
-        for (on, cell) in set.iter_mut().zip(routes.iter()) {
-            *on = cell.load(Ordering::Relaxed) & bit != 0;
-        }
-        if !set.iter().any(|&on| on) {
-            set = [true, false, false, true];
-        }
-        let [ll, lr, rl, rr] = set;
-        if 2 * pair + 1 < channels {
-            let (a, b) = buffers.split_at_mut(2 * pair + 1);
-            let (left, right) = (&mut a[2 * pair][..n], &mut b[0][..n]);
-            for i in 0..n {
-                let (l, r) = (ml[i], mr[i]);
-                if ll { left[i] += l }
-                if rl { left[i] += r }
-                if lr { right[i] += l }
-                if rr { right[i] += r }
+    for mix in (0..MAX_MIXES).filter(|&m| mix_ready[m]) {
+        for (side, cells) in params.mixes[mix].outputs.iter().enumerate() {
+            if load128(cells) >> channel & 1 != 0 {
+                buffer.iter_mut().zip(&mix_buffers[mix][side]).for_each(|(o, x)| *o += x);
             }
-        } else {
-            buffers[2 * pair][..n]
-                .iter_mut()
-                .zip(ml[..n].iter().zip(&mr[..n]))
-                .for_each(|(o, (a, b))| *o += 0.5 * (a + b));
         }
     }
+}
+
+fn load128(cells: &[AtomicU64; 2]) -> u128 {
+    cells[0].load(Ordering::Relaxed) as u128 | (cells[1].load(Ordering::Relaxed) as u128) << 64
+}
+
+fn store128(cells: &[AtomicU64; 2], value: u128) {
+    cells[0].store(value as u64, Ordering::Relaxed);
+    cells[1].store((value >> 64) as u64, Ordering::Relaxed);
 }
 
 /// Runs chain `index` (a pair's, or a mix source's) on a stereo block: its effects, the pair
 /// hook (pairs only), and the automatic gain that keeps the chain as loud as its input, if on.
 /// The same for every chain.
 #[allow(clippy::too_many_arguments)]
+fn scale_by(buffer: &mut [f32], gain: f32) {
+    if gain != 1.0 {
+        buffer.iter_mut().for_each(|s| *s *= gain);
+    }
+}
+
 fn run_chain(
     params: &Params,
     index: usize,

@@ -1,5 +1,5 @@
-import XCTest
 @testable import MasterChainCore
+import XCTest
 
 final class InputMixTests: XCTestCase {
     func testSourceGainsAndPanAsBalance() {
@@ -18,8 +18,8 @@ final class InputMixTests: XCTestCase {
             MixSource(kind: .input(channel: 1)),
             MixSource(kind: .app(bundleID: "com.hnc.Discord", name: "Discord")),
         ], outputPairs: [0, 2, 99])
-        XCTAssertEqual(mix.outputPairMask, 0b101)
-        XCTAssertEqual(mix.appBundleIDs, ["com.spotify.client", "com.hnc.Discord"])
+        XCTAssertEqual(mix.outputs, [[0, 4, 198], [1, 5, 199]])
+        XCTAssertEqual(mix.outputMask(ofChannel: 1).low, 0b100010)
         XCTAssertEqual(mix.gain, 1)
         mix.muted = true
         XCTAssertEqual(mix.gain, 0)
@@ -34,16 +34,15 @@ final class InputMixTests: XCTestCase {
         XCTAssertFalse(InputMixStorage.process("com.google.Chromecast", belongsTo: "com.google.Chrome"))
     }
 
-    func testStorageRoundTripAndMissingFields() throws {
+    func testStorageRoundTrip() {
         let kind = MixSource.Kind.inputPair(firstChannel: 2)
         let setup = InputMixSetup(mixes: [InputMix(name: "A", sources: [MixSource(kind: kind, gainDB: -3, pan: 0.2)],
                                                    volumeDB: -1, outputPairs: [1])],
                                   chains: [SourceChain(key: kind.key, bypassed: true)])
         XCTAssertEqual(InputMixStorage.decode(InputMixStorage.encode(setup)), setup)
-        // The first version saved only the mixes.
-        let old = try XCTUnwrap(#"[{"name": "B"}]"#.data(using: .utf8))
-        XCTAssertEqual(InputMixStorage.decode(old).mixes.first?.name, "B")
-        XCTAssertEqual(InputMixStorage.decode(nil), InputMixSetup())
+        // nothing saved: no mixes
+        let empty = InputMixStorage.decode(nil)
+        XCTAssertTrue(empty.mixes.isEmpty && empty.chains.isEmpty)
     }
 
     func testASourceInSeveralMixesIsOneSource() {
@@ -91,5 +90,22 @@ final class InputMixTests: XCTestCase {
         // Saved before solo existed.
         let old = try? JSONDecoder().decode(MixSource.self, from: Data(#"{"id":"\#(UUID().uuidString)","kind":{"input":{"channel":0}},"gainDB":0,"pan":0,"muted":false}"#.utf8))
         XCTAssertEqual(old?.solo, false)
+    }
+
+    func testSurroundSourceStripsAndLanes() {
+        var movie = MixSource(kind: .app(bundleID: "com.apple.TV", name: "TV"))
+        movie.channels = 6
+        var mix = InputMix(name: "Cinema", sources: [movie, MixSource(kind: .input(channel: 0))])
+        XCTAssertEqual(movie.strips, 6)
+        XCTAssertEqual(mix.channels, 6)
+        XCTAssertEqual(mix.lanes, 3)
+        mix.chainsPerChannel = true
+        XCTAssertEqual(mix.lanes, 6)
+        XCTAssertTrue(InputMix.place(ofChannel: 3, perChannel: true) == (3, 1))
+        XCTAssertTrue(InputMix.place(ofChannel: 3, perChannel: false) == (1, 1))
+        let sources = InputMixStorage.sources([mix])
+        XCTAssertEqual(sources.map(\.chainKey), ["app:com.apple.TV", "app:com.apple.TV/2", "app:com.apple.TV/3",
+                                                  "app:com.apple.TV/4", "app:com.apple.TV/5", "app:com.apple.TV/6", "input:0"])
+        XCTAssertEqual(sources[2].channel, 2)
     }
 }

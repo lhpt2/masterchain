@@ -4,6 +4,19 @@ MasterChain for Linux (`linux`): the Rust version of MasterChain, on JACK/PipeWi
 chains and presets are compatible with the macOS version's files. On `rust-foundation` it is
 built from the same workspace as the macOS version and shares its version number.
 
+## Unreleased
+
+- Fixed: saving a scene that came from the Mac dropped its parts, settings, overview and channel
+  names; they are kept now (as its mixer and windows already were).
+- Tests: chains, scenes and preset libraries through real files (save, load, save over, Mac
+  scenes, broken files).
+
+- The shared engine measures loudness (EBU R 128) per output pair and mix (no display in the
+  Linux app yet).
+- The app's window code (`app/src/ui/`: main view, rules, browser, presets, LV2 windows, chain
+  views, JSFX graphics) and the service (`app/src/service/`: commands, effects, JSFX graphics)
+  split by subject instead of two files of 2,350 and 1,630 lines.
+
 ## 1.6 – 2026-11-25 (`rust-foundation`)
 
 - Dry/wet per effect (from chains and scenes made on the Mac; no control for it in the Linux

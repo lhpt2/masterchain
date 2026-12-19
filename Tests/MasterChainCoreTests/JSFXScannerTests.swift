@@ -1,9 +1,9 @@
-import XCTest
 @testable import MasterChainCore
+import XCTest
 
 final class JSFXScannerTests: XCTestCase {
-    // Finding and analyzing plugins is tested in the Rust foundation (core/src/jsfx.rs); here
-    // reading its result and the browser's lists.
+    /// Finding and analyzing plugins is tested in the Rust foundation (core/src/jsfx.rs); here
+    /// reading its result and the browser's lists.
     func testEntriesFromScan() {
         let text = "/a/Comp.jsfx\tCompressor\t\tdynamics comp\t3\t0\t0\t0\n/a/Utility/gain\tGain\tUtility\t\t1\t1\t0\t1\n"
         let entries = JSFXScanner.entries(fromScan: text)

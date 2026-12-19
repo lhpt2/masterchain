@@ -1,0 +1,96 @@
+import AppKit
+import MasterChainCore
+import SwiftUI
+
+/// The colors of output pairs and mixes: chosen (a preset or any color) or automatic, and
+/// whether color coding shows them.
+extension RouterModel {
+    /// The color panel's target (one for the app: the panel is shared).
+    static let colorPanelTarget = ColorPanelTarget()
+
+    /// Whose color a chain index stands for: an output pair (its index) or a mix ("mix:<ID>",
+    /// the stereo mix included). Mix sources' chains have none of their own.
+    func colorKey(_ pair: Int) -> String {
+        if let output = self.pair(ofPostChain: pair) {
+            return String(output)
+        }
+        return (mix(ofChain: pair) ?? mix(ofPostChain: pair)).map { "mix:" + $0.id.uuidString } ?? String(pair)
+    }
+
+    /// All routing entities with a color, in order (pairs, mixes, the stereo mix): by chain index.
+    var colorEntities: [Int] {
+        Array(0 ..< pairCount) + mixChainIndices
+    }
+
+    /// An entity's color when none was chosen: the standard colors in turn, or (`audioState.distinctColors`)
+    /// evenly spread hues – a second, darker round after twelve, so neighbours differ too.
+    func automaticColor(_ pair: Int) -> Color {
+        let entities = colorEntities
+        let index = entities.firstIndex(of: pair) ?? pair
+        guard audioState.distinctColors else { return PairColor.standard(for: index).color }
+        let count = max(entities.count, 1)
+        // Every other one half a step further on, so that neighbours aren't next to each other on
+        // the color wheel.
+        let ordered = index % 2 == 0 ? index / 2 : (count + 1) / 2 + index / 2
+        let hue = Double(ordered) / Double(count)
+        let dark = count > 12 && index % 3 == 2
+        return Color(hue: hue, saturation: dark ? 0.85 : 0.7, brightness: dark ? 0.65 : 0.9)
+    }
+
+    /// The preset color of a pair, or `nil` if it has a custom or an automatic distinct one.
+    func pairColorChoice(_ pair: Int) -> PairColor? {
+        guard let saved = audioState.pairColors[colorKey(pair)] else {
+            if audioState.distinctColors {
+                return nil
+            }
+            return .standard(for: colorEntities.firstIndex(of: pair) ?? pair)
+        }
+        return PairColor(rawValue: saved)
+    }
+
+    /// The entity's color (preset, custom or automatic), whether or not color coding is on.
+    func pairColorValue(_ pair: Int) -> Color {
+        if let saved = audioState.pairColors[colorKey(pair)] {
+            if let custom = PairColor.color(hex: saved) {
+                return custom
+            }
+            if let preset = PairColor(rawValue: saved) {
+                return preset.color
+            }
+        }
+        return automaticColor(pair)
+    }
+
+    /// The pair's color, or `nil` if color coding is off.
+    func pairColor(_ pair: Int) -> Color? {
+        audioState.colorCodePairs ? pairColorValue(pair) : nil
+    }
+
+    func setPairColor(_ color: PairColor, for pair: Int) {
+        audioState.pairColors[colorKey(pair)] = color.rawValue
+    }
+
+    /// Any color, e.g. from the color panel (saved as "#RRGGBB").
+    func setCustomPairColor(_ color: NSColor, for pair: Int) {
+        audioState.pairColors[colorKey(pair)] = PairColor.hex(color)
+    }
+
+    /// Opens the macOS color panel to pick any color for a pair; changes apply live.
+    func chooseCustomPairColor(for pair: Int) {
+        let panel = NSColorPanel.shared
+        panel.showsAlpha = false
+        panel.isContinuous = true
+        panel.color = NSColor(pairColorValue(pair))
+        Self.colorPanelTarget.onChange = { [weak self] color in self?.setCustomPairColor(color, for: pair) }
+        panel.setTarget(Self.colorPanelTarget)
+        panel.setAction(#selector(ColorPanelTarget.colorChanged(_:)))
+        panel.title = mix(ofChain: pair) != nil ? String(localized: "Color of \(pairLabel(pair))")
+            : String(localized: "Color of the outputs \(pairLabel(pair))")
+        NSApp.activate()
+        panel.orderFront(nil)
+    }
+
+    func resetPairColors() {
+        audioState.pairColors = [:]
+    }
+}

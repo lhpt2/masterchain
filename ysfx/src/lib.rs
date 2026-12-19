@@ -51,6 +51,7 @@ mod ffi {
         pub fn ysfx_set_log_reporter(config: *mut ysfx_config_t, reporter: Reporter);
         pub fn ysfx_set_user_data(config: *mut ysfx_config_t, userdata: isize);
         pub fn ysfx_new(config: *mut ysfx_config_t) -> *mut ysfx_t;
+        pub fn mc_ysfx_install_functions();
         pub fn ysfx_free(fx: *mut ysfx_t);
         pub fn ysfx_load_file(fx: *mut ysfx_t, path: *const c_char, options: u32) -> bool;
         pub fn ysfx_compile(fx: *mut ysfx_t, options: u32) -> bool;
@@ -250,6 +251,8 @@ impl Jsfx {
             }
             ffi::ysfx_register_builtin_audio_formats(config);
             let fx = ffi::ysfx_new(config);
+            // REAPER's `file_avail` (see cpp/mc_ysfx_ext.cpp), once ysfx has its functions.
+            ffi::mc_ysfx_install_functions();
             ffi::ysfx_config_free(config); // the effect keeps its own reference
             if fx.is_null() {
                 drop(Box::from_raw(log));
@@ -326,6 +329,13 @@ impl Jsfx {
         self.queued[i].store(value.to_bits(), Ordering::Relaxed);
         self.values[i].store(value.to_bits(), Ordering::Relaxed);
         self.pending[i / 64].fetch_or(1 << (i % 64), Ordering::Release);
+    }
+
+    /// Any thread: whether a value set with [`Jsfx::set_slider`] still waits for the next block
+    /// (the effect itself doesn't have it yet).
+    pub fn is_pending(&self, index: u32) -> bool {
+        let i = index as usize;
+        i < MAX_SLIDERS && self.pending[i / 64].load(Ordering::Acquire) & (1 << (i % 64)) != 0
     }
 
     /// Any thread: the slider's current value.
@@ -449,22 +459,6 @@ impl Drop for Jsfx {
     }
 }
 
-/// Whether a file looks like a JSFX effect (has a `desc:` line near the top).
-pub fn is_jsfx_file(path: &std::path::Path) -> bool {
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-    if name.starts_with('.') {
-        return false;
-    }
-    match path.extension().and_then(|e| e.to_str()) {
-        Some("jsfx") | None => {}
-        Some(_) => return false,
-    }
-    let Ok(mut file) = std::fs::File::open(path) else { return false };
-    let mut head = vec![0u8; 4096];
-    let n = std::io::Read::read(&mut file, &mut head).unwrap_or(0);
-    String::from_utf8_lossy(&head[..n]).lines().any(|l| l.trim_start().starts_with("desc:"))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -480,7 +474,6 @@ mod tests {
              @slider\ng = 10^(gain_db/20) * (mode == 1 ? -1 : mode == 2 ? 0 : 1);\n@sample\nspl0 *= g;\nspl1 *= g;\n",
         )
         .unwrap();
-        assert!(is_jsfx_file(&path));
         let fx = Jsfx::load(path.to_str().unwrap(), 48_000.0, 512, &[(0, -6.0206)]).unwrap();
         assert_eq!(fx.info.name, "Test gain");
         assert_eq!(fx.info.sliders.len(), 2);
@@ -521,5 +514,84 @@ mod tests {
         });
         assert_eq!(seen, "First|#Greyed|>Sub|One|<Two");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    // A plugin that keeps its settings in `@serialize` (like ReEQ): its state saved from one
+    // instance and loaded into another one that runs – what applying a preset does.
+    #[test]
+    fn serialized_state_reaches_a_running_effect() {
+        #[repr(C)]
+        struct StateSlider { index: u32, value: f64 }
+        #[repr(C)]
+        struct State { sliders: *mut StateSlider, slider_count: u32, data: *mut u8, data_size: usize }
+        extern "C" {
+            fn ysfx_save_state(fx: *mut ffi::ysfx_t) -> *mut State;
+            fn ysfx_load_state(fx: *mut ffi::ysfx_t, state: *mut State) -> bool;
+            fn ysfx_state_free(state: *mut State);
+        }
+        let dir = std::env::temp_dir().join(format!("ysfx-state-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let code = |init: &str| format!("desc:Serialized\nslider1:mix=1<0,1,0.01>Mix\n@init\n{init}\n@serialize\nfile_var(0, gain);\n@sample\nspl0 *= gain * mix;\nspl1 *= gain * mix;\n");
+        let (a, b) = (dir.join("a.jsfx"), dir.join("b.jsfx"));
+        std::fs::write(&a, code("gain = 0.25;")).unwrap();
+        std::fs::write(&b, code("gain = 1;")).unwrap();
+        let source = Jsfx::load(a.to_str().unwrap(), 48_000.0, 64, &[]).unwrap();
+        let target = Jsfx::load(b.to_str().unwrap(), 48_000.0, 64, &[]).unwrap();
+        let run = |fx: &Jsfx| {
+            let (mut l, mut r) = (vec![1.0f32; 64], vec![1.0f32; 64]);
+            fx.process(&mut l, &mut r);
+            l[63]
+        };
+        assert_eq!(run(&target), 1.0);
+        target.set_slider(0, 0.5);
+        assert!(target.is_pending(0) && !target.is_pending(1));
+        target.set_slider(0, 1.0);
+        run(&target);
+        assert!(!target.is_pending(0));
+        unsafe {
+            let state = ysfx_save_state(source.fx);
+            assert!(!state.is_null());
+            let data = std::slice::from_raw_parts((*state).data, (*state).data_size).to_vec();
+            assert_eq!(data.len(), 4); // one value, as REAPER stores it
+            ysfx_state_free(state);
+            // as JSFXNode.loadState passes it
+            let mut sliders = [StateSlider { index: 0, value: 1.0 }];
+            let mut bytes = data.clone();
+            let mut state = State { sliders: sliders.as_mut_ptr(), slider_count: 1, data: bytes.as_mut_ptr(), data_size: bytes.len() };
+            assert!(ysfx_load_state(target.fx, &mut state));
+        }
+        assert_eq!(run(&target), 0.25);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    // A plugin that reads its state only when all of it is there (`file_avail(0) >= n`, as
+    // "Classic Stereo Loudness Meter" does): `file_avail` counts the values left, as in REAPER.
+    #[test]
+    fn file_avail_counts_the_values_left() {
+        #[repr(C)]
+        struct State { sliders: *mut u8, slider_count: u32, data: *mut u8, data_size: usize }
+        extern "C" {
+            fn ysfx_save_state(fx: *mut ffi::ysfx_t) -> *mut State;
+            fn ysfx_load_state(fx: *mut ffi::ysfx_t, state: *mut State) -> bool;
+            fn ysfx_state_free(state: *mut State);
+        }
+        let dir = std::env::temp_dir().join(format!("ysfx-avail-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let code = |init: &str| format!("desc:Avail\n@init\n{init}\n@serialize\nfile_avail(0) >= 0 ? (\n  file_avail(0) >= 3 ? (file_var(0, version); file_var(0, a); file_var(0, b););\n) : (\n  version = 7; file_var(0, version); file_var(0, a); file_var(0, b);\n);\n@sample\nspl0 = a + b * 10;\n");
+        let (a, b) = (dir.join("a.jsfx"), dir.join("b.jsfx"));
+        std::fs::write(&a, code("a = 2; b = 3;")).unwrap();
+        std::fs::write(&b, code("a = 0; b = 0;")).unwrap();
+        let source = Jsfx::load(a.to_str().unwrap(), 48_000.0, 64, &[]).unwrap();
+        let target = Jsfx::load(b.to_str().unwrap(), 48_000.0, 64, &[]).unwrap();
+        unsafe {
+            let state = ysfx_save_state(source.fx);
+            assert_eq!((*state).data_size, 12);
+            assert!(ysfx_load_state(target.fx, state));
+            ysfx_state_free(state);
+        }
+        let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
+        target.process(&mut l, &mut r);
+        assert_eq!(l[63], 32.0);
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

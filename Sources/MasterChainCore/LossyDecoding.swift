@@ -23,6 +23,6 @@ struct LossyArray<Element: Decodable>: Decodable {
 
     /// Accepts any value.
     private struct Skipped: Decodable {
-        init(from decoder: Decoder) throws {}
+        init(from _: Decoder) throws {}
     }
 }

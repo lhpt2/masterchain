@@ -43,19 +43,6 @@ pub unsafe extern "C" fn mc_jsfx_scan(folders: *const c_char, max_files: usize) 
     })
 }
 
-/// Frees a string this library returned.
-///
-/// # Safety
-/// `text` must come from this library (or be null), and not be used afterwards.
-#[no_mangle]
-pub unsafe extern "C" fn mc_string_free(text: *mut c_char) {
-    guarded((), || {
-        if !text.is_null() {
-            drop(std::ffi::CString::from_raw(text));
-        }
-    })
-}
-
 /// Loads and compiles the JSFX at `path`. On failure returns null and writes the plugin's error
 /// messages to `error` (`error_size` bytes, NUL-terminated; may be null). Free with
 /// `mc_jsfx_free`.
@@ -109,6 +96,16 @@ pub unsafe extern "C" fn mc_jsfx_set_slider(jsfx: *mut McJsfx, index: u32, value
             j.0.set_slider(index, value);
         }
     })
+}
+
+/// Whether a value set with `mc_jsfx_set_slider` still waits for the next block (any thread):
+/// the effect's own value of that slider isn't the one set yet.
+///
+/// # Safety
+/// Pointers as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_jsfx_slider_pending(jsfx: *mut McJsfx, index: u32) -> bool {
+    guarded(false, || jsfx.as_ref().is_some_and(|j| j.0.is_pending(index)))
 }
 
 /// Processes `frames` samples of each channel in place (audio thread).

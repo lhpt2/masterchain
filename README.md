@@ -82,6 +82,7 @@ right-click → *Open* the first time.
 - [User guide](docs/USER_GUIDE.md) – every feature in detail
 - [How it works](docs/HOW_IT_WORKS.md) – audio path, latency, settings and state files, backup
 - [Building and development](docs/BUILDING.md) – build commands, editions, tests, translations
+- [Own aggregate](docs/OWN_AGGREGATE.md) – MasterChain's own output combination
 - [Architecture](docs/ARCHITECTURE.md) and [code map](docs/CODE_MAP.md)
 - [Changelog](CHANGELOG.md)
 

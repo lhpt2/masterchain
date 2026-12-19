@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- .github/FUNDING.yml (Ko-fi) as in cson_edit.
 - README banner with a dark-mode version (docs/masterchain_banner_dark.svg).
 - README: the banner at the top; the same README on all branches (as on multichannel).
 - README shows the app icon as logo.

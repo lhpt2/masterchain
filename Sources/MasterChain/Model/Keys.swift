@@ -69,6 +69,7 @@ enum Keys {
     static let effectsWindowCurveHeight = "effectsWindowCurveHeight"
     static let eqProfiles = "eqProfiles"
     static let hideAppleAudioUnits = "hideAppleAudioUnits"
+    static let hideGraphicsOnlyJSFX = "hideGraphicsOnlyJSFX"
     static let hideNonAudioJSFX = "hideNonAudioJSFX"
     static let inputMixes = "inputMixes"
     static let invertedSources = "invertedSources"

@@ -385,9 +385,48 @@ impl Model {
             .collect()
     }
 
+    /// Each mix's lanes in the engine: its own index first, then the rest after all mixes'
+    /// first ones (as many as there are places).
+    pub fn lanes(&self) -> Vec<Vec<usize>> {
+        let mut next = self.mixes.len();
+        self.mixes
+            .iter()
+            .enumerate()
+            .map(|(m, mix)| {
+                let mut list = vec![m];
+                for _ in 1..mix.lanes().max(1) {
+                    if next < masterchain_engine::MAX_MIXES {
+                        list.push(next);
+                        next += 1;
+                    }
+                }
+                list
+            })
+            .collect()
+    }
+
     /// The applications the mixes take, in the engine's order (its application index).
     pub fn captured_apps(&self) -> Vec<String> {
         masterchain_core::mixer::captured_apps(&self.mixes)
+    }
+
+    /// Per captured application: the channels its sink and inputs have (2 … 16; as many as
+    /// its sources have, or were chosen).
+    pub fn app_channels(&self) -> Vec<usize> {
+        use masterchain_core::mixer::SourceKind;
+        self.captured_apps()
+            .iter()
+            .map(|app| {
+                self.mixes
+                    .iter()
+                    .flat_map(|m| &m.sources)
+                    .filter(|s| matches!(&s.kind, SourceKind::App { bundle_id, .. } if bundle_id == app))
+                    .map(|s| s.chosen_channels.unwrap_or(s.channels))
+                    .max()
+                    .unwrap_or(2)
+                    .clamp(2, 16)
+            })
+            .collect()
     }
 
     /// The input channels the mixes take (the highest one + 1).
@@ -407,7 +446,7 @@ impl Model {
 
     /// What the audio thread runs for this setup.
     pub fn engine_config(&self, sample_rate: f64, plugins: &Plugins) -> Config {
-        use masterchain_core::mixer::{balance_gains, engine_sources, route_bit, SourceKind};
+        use masterchain_core::mixer::{balance_gains, engine_sources, SourceKind};
         use masterchain_engine as shared;
         let pairs = self.pair_count();
         let gains = (0..pairs).map(|p| self.volumes[p].gain()).collect();
@@ -419,67 +458,117 @@ impl Model {
         let apps = self.captured_apps();
         let inputs: Vec<shared::MixInput> = sources
             .iter()
-            .map(|s| match &s.kind {
-                SourceKind::App { bundle_id, .. } => apps.iter().position(|a| a == bundle_id).map_or(shared::MixInput::None, |app| shared::MixInput::App { app, channel: 0 }),
-                SourceKind::Input { channel } => shared::MixInput::Device(*channel as usize),
-                SourceKind::InputPair { first_channel } => shared::MixInput::DevicePair(*first_channel as usize),
-                SourceKind::Others {} => shared::MixInput::Main,
-                SourceKind::Device { .. } => shared::MixInput::None,
+            .map(|s| match (&s.kind, s.channel) {
+                (SourceKind::App { bundle_id, .. }, channel) => apps.iter().position(|a| a == bundle_id).map_or(shared::MixInput::None, |app| match channel {
+                    // A strip: one channel of it.
+                    Some(channel) => shared::MixInput::AppChannel { app, channel },
+                    None => shared::MixInput::App { app, channel: 0 },
+                }),
+                (SourceKind::Input { channel }, _) => shared::MixInput::Device(*channel as usize),
+                (SourceKind::InputPair { first_channel }, Some(strip)) => shared::MixInput::Device(*first_channel as usize + strip),
+                (SourceKind::InputPair { first_channel }, None) => shared::MixInput::DevicePair(*first_channel as usize),
+                (SourceKind::Others {}, _) => shared::MixInput::Main,
+                (SourceKind::Device { .. }, _) => shared::MixInput::None,
             })
             .collect();
+        let index = |key: &str| sources.iter().position(|e| e.chain_key == key);
+        let lanes = self.lanes();
+        let lane_count = lanes.iter().flatten().max().map_or(0, |l| l + 1);
         let solo_among = self.mixes.iter().any(|m| m.solo);
-        let mixes = self
-            .mixes
-            .iter()
-            .map(|m| {
-                let solo_in_mix = m.has_soloed_source();
-                let mix_sources = m
-                    .sources
-                    .iter()
-                    .filter_map(|s| {
-                        let source = sources.iter().position(|e| e.chain_key == s.chain_key())?;
-                        let (gain_left, gain_right) = s.channel_gains_soloed(solo_in_mix);
-                        Some(shared::MixSource { source, gain_left, gain_right })
-                    })
-                    .collect();
-                let grouped;
-                let m = if masterchain_core::mixer::group_mutes(&self.groups, m.id) {
-                    grouped = InputMix { muted: true, ..m.clone() };
-                    &grouped
+        let mut mixes: Vec<MixConfig> = (0..lane_count).map(|_| MixConfig::default()).collect();
+        for (m, mix) in self.mixes.iter().enumerate() {
+            let grouped;
+            let mix = if masterchain_core::mixer::group_mutes(&self.groups, mix.id) {
+                grouped = InputMix { muted: true, ..mix.clone() };
+                &grouped
+            } else {
+                mix
+            };
+            let per_channel = mix.chains_per_channel;
+            let solo_in_mix = mix.has_soloed_source();
+            let channels = mix.channels();
+            let (left, right) = (InputMix::place(0, per_channel), InputMix::place(1, per_channel));
+            let mut entries: Vec<Vec<shared::MixSource>> = vec![Vec::new(); lanes[m].len()];
+            // A source onto the first two channels, as it is (L, R gains).
+            let stereo = |entries: &mut Vec<Vec<shared::MixSource>>, source: usize, l: f32, r: f32| {
+                if left.0 == right.0 {
+                    entries[left.0].push(shared::MixSource { source, gain_left: l, gain_right: r });
                 } else {
-                    m
-                };
-                MixConfig {
-                    gain: m.gain_soloed(solo_among),
-                    outputs: [m.output_mask(0), m.output_mask(1)],
-                    sources: mix_sources,
-                    balance: balance_gains(m.pan),
-                    into: m.into_mixes.iter().fold([0u128; 2], |mut into, target| {
-                        if let Some(t) = self.mixes.iter().position(|x| x.id == *target).filter(|&t| t < shared::MAX_MIXES) {
-                            let bits = masterchain_core::mixer::routes_into(m, *target);
-                            // Bit 2t + side of the target, per side of this mix.
-                            for (bit, from, to) in [(route_bit::LEFT_TO_LEFT, 0, 0), (route_bit::LEFT_TO_RIGHT, 0, 1), (route_bit::RIGHT_TO_LEFT, 1, 0), (route_bit::RIGHT_TO_RIGHT, 1, 1)] {
-                                if bits & bit != 0 {
-                                    into[from] |= 1u128 << (2 * t + to);
-                                }
-                            }
-                        }
-                        into
-                    }),
+                    entries[left.0].push(shared::MixSource { source, gain_left: l, gain_right: 0.0 });
+                    entries[right.0].push(shared::MixSource { source, gain_left: 0.0, gain_right: r });
                 }
-            })
-            .collect();
+            };
+            for source in &mix.sources {
+                let (gl, gr) = source.channel_gains_soloed(solo_in_mix);
+                let strips = source.strips();
+                if strips > 1 && mix.stereo {
+                    // Into a stereo mix: its channels mixed down (or only the first two).
+                    for strip in 0..if source.first_two_only { 2 } else { strips } {
+                        let Some(k) = index(&source.strip_key(strip)) else { continue };
+                        let share = if source.first_two_only { if strip == 0 { (1.0, 0.0) } else { (0.0, 1.0) } } else { masterchain_core::mixer::MixSource::downmix_gains(strip, strips) };
+                        if share.0 > 0.0 || share.1 > 0.0 {
+                            let g = source.strip_gain(strip);
+                            stereo(&mut entries, k, share.0 * gl * g, share.1 * gr * g);
+                        }
+                    }
+                } else if strips > 1 {
+                    let level = gl.max(gr);
+                    for strip in 0..strips {
+                        let Some(k) = index(&source.strip_key(strip)) else { continue };
+                        let level = level * source.strip_gain(strip);
+                        let (lane, side) = InputMix::place(source.strip_target(strip).min(channels - 1), per_channel);
+                        entries[lane].push(shared::MixSource { source: k, gain_left: if side == 0 { level } else { 0.0 }, gain_right: if side == 1 { level } else { 0.0 } });
+                    }
+                } else if let Some(k) = index(&source.chain_key()) {
+                    stereo(&mut entries, k, gl, gr);
+                }
+            }
+            // Its outputs and the mixes it plays into, per lane and side.
+            let mut outputs = vec![[0u128; 2]; lanes[m].len()];
+            let mut into = outputs.clone();
+            for channel in 0..channels {
+                let (lane, side) = InputMix::place(channel, per_channel);
+                outputs[lane][side] |= mix.output_mask(channel);
+            }
+            for target in &mix.into_mixes {
+                let Some(t) = self.mixes.iter().position(|x| x.id == *target) else { continue };
+                let other = &self.mixes[t];
+                for from in 0..channels {
+                    for to in mix.targets(from, *target, other.channels()) {
+                        let (lane, side) = InputMix::place(from, per_channel);
+                        let (goal, goal_side) = InputMix::place(to, other.chains_per_channel);
+                        if let Some(&engine_mix) = lanes[t].get(goal) {
+                            into[lane][side] |= 1u128 << (2 * engine_mix + goal_side);
+                        }
+                    }
+                }
+            }
+            let balance = balance_gains(mix.pan);
+            for (lane, &engine_mix) in lanes[m].iter().enumerate() {
+                mixes[engine_mix] = MixConfig {
+                    gain: mix.gain_soloed(solo_among),
+                    outputs: outputs[lane],
+                    sources: std::mem::take(&mut entries[lane]),
+                    // The balance on the first two channels' sides.
+                    balance: (if lane == left.0 { balance.0 } else { 1.0 }, if lane == right.0 { balance.1 } else { 1.0 }),
+                    into: into[lane],
+                };
+            }
+        }
         for (index, mix) in self.mixes.iter().enumerate() {
             let slots = self.mix_chains.get(&mix.chain_key()).map(Vec::as_slice).unwrap_or(&[]);
-            let effects = self.engine_effects(slots, sample_rate, plugins);
-            if effects.is_empty() {
-                continue;
+            for (lane, &engine_mix) in lanes[index].iter().enumerate() {
+                // Its other lanes: the chain's EQs too (a plugin instance runs on the first only).
+                let effects: Vec<Effect> = self.engine_effects(slots, sample_rate, plugins).into_iter().filter(|e| lane == 0 || matches!(e.processor, Processor::Eq(_))).collect();
+                if effects.is_empty() {
+                    continue;
+                }
+                let at = shared::MIX_CHAIN_BASE + engine_mix;
+                while chains.len() <= at {
+                    chains.push(Vec::new());
+                }
+                chains[at] = effects;
             }
-            let at = shared::MIX_CHAIN_BASE + index;
-            while chains.len() <= at {
-                chains.push(Vec::new());
-            }
-            chains[at] = effects;
         }
         // The post-fader chains: of the mixes (after their volume), of the outputs (on what goes out).
         let post: Vec<(usize, String)> = self
@@ -517,7 +606,8 @@ impl Model {
         let mut config = Config::new(self.routes.clone(), gains, chains);
         config.source_gains = source_gains;
         config.sources = inputs;
-        config.mix_order = masterchain_core::mixer::nesting_order(&self.mixes).into_iter().map(|i| i as u8).collect();
+        // A mix after the ones playing into it (each with all its lanes).
+        config.mix_order = masterchain_core::mixer::nesting_order(&self.mixes).into_iter().filter_map(|i| lanes.get(i)).flatten().map(|&l| l as u8).collect();
         config.mixes = mixes;
         config
     }

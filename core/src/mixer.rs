@@ -13,6 +13,8 @@ use uuid::Uuid;
 /// The most sources per mix and mixes (as the engine runs them).
 pub const MAX_SOURCES: usize = 32;
 pub const MAX_MIXES: usize = 16;
+/// The most engine sources (all mixes together, strips counted).
+pub const MAX_ENGINE_SOURCES: usize = 64;
 /// The range of a mix's volume and a source's level, in dB.
 pub const VOLUME_RANGE: (f64, f64) = (-60.0, 12.0);
 pub const GAIN_RANGE: (f64, f64) = (-60.0, 12.0);
@@ -27,6 +29,19 @@ pub mod route_bit {
     pub const STRAIGHT: i64 = LEFT_TO_LEFT | RIGHT_TO_RIGHT;
     /// Swapped: its right on the pair's left and back.
     pub const SWAPPED: i64 = LEFT_TO_RIGHT | RIGHT_TO_LEFT;
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
+/// A mix ID as a key (as Swift writes UUIDs).
+fn key_of(id: Uuid) -> String {
+    id.to_string().to_uppercase()
 }
 
 fn zero() -> f64 {
@@ -118,14 +133,127 @@ pub struct MixSource {
     /// Its fader linked with the same source's in other mixes (those linked too).
     #[serde(default)]
     pub linked_gain: bool,
-    /// What the app keeps that the core doesn't know (strips, channels, …): handed back as it came.
+    /// How many channels it has (as its stream last had them; 0: not known yet, as its kind
+    /// has: an input one, the others two).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub channels: usize,
+    /// The channels chosen for it (none: as its stream has them).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chosen_channels: Option<usize>,
+    /// Per strip (channel): its level in dB after the source's (missing: 0).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub strip_gains: Vec<f64>,
+    /// The muted strips.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub muted_strips: Vec<usize>,
+    /// Its strips' faders as one group (moving one sets all to its level).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub links_strip_faders: bool,
+    /// Its strips' mutes as one group.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub links_strip_mutes: bool,
+    /// In a stereo mix: only its first two channels, else all mixed down.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub first_two_only: bool,
+    /// How many of its channels played sound so far (the highest one's number).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub played_channels: usize,
+    /// Per strip: the channel of the mix it plays on (missing: its own number).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub strip_targets: Vec<usize>,
+    /// What the app keeps that the core doesn't know: handed back as it came.
     #[serde(flatten)]
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 impl MixSource {
     pub fn new(kind: SourceKind) -> Self {
-        MixSource { id: Uuid::new_v4(), kind, gain_db: 0.0, pan: 0.0, muted: false, solo: false, chain: None, linked_gain: false, extra: Default::default() }
+        MixSource { id: Uuid::new_v4(), kind, gain_db: 0.0, pan: 0.0, muted: false, solo: false, chain: None, linked_gain: false,
+            channels: 0, chosen_channels: None, strip_gains: vec![], muted_strips: vec![], links_strip_faders: false,
+            links_strip_mutes: false, first_two_only: false, played_channels: 0, strip_targets: vec![], extra: Default::default() }
+    }
+
+    /// Strips shown of a source without a choice, unless more channels play.
+    pub const SHOWN_STRIPS: usize = 6;
+    /// The most channels taken of a source.
+    pub const MAX_CHANNELS: usize = 16;
+
+    /// Its strips: one per channel when it has more than two (each with a chain of its own,
+    /// `strip_key`), else one. At most `SHOWN_STRIPS`, unless sound played on more channels.
+    pub fn strips(&self) -> usize {
+        let count = self.chosen_channels.unwrap_or(self.channels);
+        if count <= 2 {
+            return 1;
+        }
+        let shown = if self.chosen_channels.is_some() { Self::MAX_CHANNELS } else { Self::SHOWN_STRIPS.max(self.played_channels) };
+        count.min(Self::MAX_CHANNELS).min(shown)
+    }
+
+    /// The chain key of one of its strips: the first runs through its chain, the others
+    /// through their own ("…/2", "…/3").
+    pub fn strip_key(&self, strip: usize) -> String {
+        if strip == 0 { self.chain_key() } else { format!("{}/{}", self.chain_key(), strip + 1) }
+    }
+
+    /// A strip's level in dB.
+    pub fn strip_gain_db(&self, strip: usize) -> f64 {
+        self.strip_gains.get(strip).copied().unwrap_or(0.0)
+    }
+
+    /// Sets a strip's level in dB (linked faders: all strips).
+    pub fn set_strip_gain_db(&mut self, strip: usize, db: f64) {
+        let count = if self.links_strip_faders { (strip + 1).max(self.strips()).max(self.strip_gains.len()) } else { strip + 1 };
+        if self.strip_gains.len() < count {
+            self.strip_gains.resize(count, 0.0);
+        }
+        if self.links_strip_faders {
+            self.strip_gains = vec![db; count];
+        } else {
+            self.strip_gains[strip] = db;
+        }
+    }
+
+    /// Mutes a strip or turns it on again (linked mutes: all strips with it).
+    pub fn set_strip_muted(&mut self, strip: usize, mute: bool) {
+        let affected: Vec<usize> = if self.links_strip_mutes { (0..(strip + 1).max(self.strips())).collect() } else { vec![strip] };
+        self.muted_strips.retain(|s| !affected.contains(s));
+        if mute {
+            self.muted_strips.extend(affected);
+            self.muted_strips.sort_unstable();
+        }
+    }
+
+    /// A strip's linear gain (its level and mute; the source's own comes on top).
+    pub fn strip_gain(&self, strip: usize) -> f32 {
+        if self.muted_strips.contains(&strip) { 0.0 } else { gain_of(self.strip_gain_db(strip), GAIN_RANGE) }
+    }
+
+    /// The mix channel a strip plays on.
+    pub fn strip_target(&self, strip: usize) -> usize {
+        self.strip_targets.get(strip).copied().unwrap_or(strip)
+    }
+
+    /// Lets a strip play on a mix channel.
+    pub fn set_strip_target(&mut self, strip: usize, channel: usize) {
+        while self.strip_targets.len() <= strip {
+            self.strip_targets.push(self.strip_targets.len());
+        }
+        self.strip_targets[strip] = channel;
+    }
+
+    /// A channel's share of left and right when its source of `count` channels is mixed down
+    /// to stereo: L and R as they are, the center (5 channels or more) on both at -3 dB, the
+    /// LFE (6 or more) left out, the others to their side at -3 dB.
+    pub fn downmix_gains(channel: usize, count: usize) -> (f32, f32) {
+        let half = 0.7071;
+        match channel {
+            0 => (1.0, 0.0),
+            1 => (0.0, 1.0),
+            2 if count >= 5 => (half, half),
+            3 if count >= 6 => (0.0, 0.0),
+            _ if channel % 2 == 0 => (half, 0.0),
+            _ => (0.0, half),
+        }
     }
 
     /// The key of the effect chain it runs through.
@@ -189,6 +317,16 @@ pub struct InputMix {
     /// Where its sides go in those mixes (mix ID → bits, see `route_bit`; missing: straight).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub into_routes: BTreeMap<String, i64>,
+    /// Into those mixes beyond its first two channels' four points: per mix ID, per channel of
+    /// it (as text), the channels there it plays on.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub into_channels: BTreeMap<String, BTreeMap<String, Vec<usize>>>,
+    /// Its chains work on each of its channels alone (else on each pair of them).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub chains_per_channel: bool,
+    /// A stereo output: its multichannel sources come in as two channels, the mix stays at two.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub stereo: bool,
     /// What the app keeps that the core doesn't know: handed back as it came.
     #[serde(flatten)]
     pub extra: serde_json::Map<String, serde_json::Value>,
@@ -196,7 +334,99 @@ pub struct InputMix {
 
 impl InputMix {
     pub fn new(name: &str) -> Self {
-        InputMix { id: Uuid::new_v4(), name: name.into(), sources: vec![], volume_db: 0.0, muted: false, solo: false, pan: 0.0, outputs: vec![], into_mixes: vec![], into_routes: BTreeMap::new(), extra: Default::default() }
+        InputMix { id: Uuid::new_v4(), name: name.into(), sources: vec![], volume_db: 0.0, muted: false, solo: false, pan: 0.0, outputs: vec![], into_mixes: vec![], into_routes: BTreeMap::new(), into_channels: BTreeMap::new(), chains_per_channel: false, stereo: false, extra: Default::default() }
+    }
+
+    /// Its channels: as many as its widest source has, or the highest one a strip plays on
+    /// (at least two; two when stereo).
+    pub fn channels(&self) -> usize {
+        if self.stereo {
+            return 2;
+        }
+        self.sources
+            .iter()
+            .map(|s| {
+                let n = s.strips();
+                if n > 1 { n.max((0..n).map(|k| s.strip_target(k) + 1).max().unwrap_or(0)) } else { 2 }
+            })
+            .max()
+            .unwrap_or(2)
+            .max(2)
+    }
+
+    /// The engine runs it as stereo lanes: one per pair of its channels, or per channel.
+    pub fn lanes(&self) -> usize {
+        let c = self.channels();
+        if self.chains_per_channel { c } else { c.div_ceil(2) }
+    }
+
+    /// Where one of its channels is in its lanes: (lane, side).
+    pub fn place(channel: usize, per_channel: bool) -> (usize, usize) {
+        (if per_channel { channel } else { channel / 2 }, channel % 2)
+    }
+
+    /// A channel's name in a mix of so many: the speakers of 5.1 and 7.1, L/R for stereo,
+    /// numbers otherwise.
+    pub fn channel_name(channel: usize, channels: usize) -> String {
+        let names: &[&str] = match channels {
+            2 => &["L", "R"],
+            6 => &["L", "R", "C", "LFE", "Ls", "Rs"],
+            8 => &["L", "R", "C", "LFE", "Ls", "Rs", "Lrs", "Rrs"],
+            _ => &[],
+        };
+        names.get(channel).map_or_else(|| (channel + 1).to_string(), |n| n.to_string())
+    }
+
+    /// The channels of another mix (of `count`) one of its channels plays on.
+    pub fn targets(&self, channel: usize, target: Uuid, count: usize) -> Vec<usize> {
+        if !self.into_mixes.contains(&target) {
+            return vec![];
+        }
+        let bits = routes_into(self, target);
+        let mut list: Vec<usize> = if channel < 2 {
+            PAIR_POINTS.iter().filter(|p| bits & p.0 != 0 && p.1 == channel).map(|p| p.2 as usize).collect()
+        } else {
+            vec![]
+        };
+        if let Some(more) = self.into_channels.get(&key_of(target)).and_then(|m| m.get(&channel.to_string())) {
+            list.extend(more);
+        }
+        list.retain(|t| *t < count);
+        list
+    }
+
+    /// Lets one of its channels play on a channel of another mix (of `count`), or not.
+    pub fn set_target(&mut self, to: usize, channel: usize, target: Uuid, count: usize, on: bool) {
+        if channel < 2 && to < 2 {
+            let point = PAIR_POINTS.iter().find(|p| p.1 == channel && p.2 as usize == to).map_or(0, |p| p.0);
+            let bits = routes_into(self, target);
+            return set_routes_into(self, target, if on { bits | point } else { bits & !point });
+        }
+        let key = key_of(target);
+        if !self.into_mixes.contains(&target) {
+            self.into_mixes.push(target);
+            self.into_routes.insert(key.clone(), 0);
+        }
+        let mut list: Vec<usize> = self.targets(channel, target, count).into_iter().filter(|t| (channel >= 2 || *t >= 2) && *t != to).collect();
+        if on {
+            list.push(to);
+            list.sort_unstable();
+        }
+        self.into_channels.entry(key).or_default().insert(channel.to_string(), list);
+        if routes_into(self, target) == 0 {
+            set_routes_into(self, target, 0);
+        }
+    }
+
+    /// Into another mix (of `count` channels) with linked channels: its channels from 3 on onto
+    /// the same ones there.
+    pub fn link_channels(&mut self, target: Uuid, count: usize) {
+        if !self.into_mixes.contains(&target) {
+            return;
+        }
+        for channel in 2..self.channels().min(count).max(2) {
+            self.into_channels.entry(key_of(target)).or_default().insert(channel.to_string(), vec![channel]);
+        }
     }
 
     /// The key of its own chain (after its sources are summed).
@@ -396,6 +626,9 @@ pub struct EngineSource {
     pub kind: SourceKind,
     #[serde(rename = "chainKey")]
     pub chain_key: String,
+    /// The channel of a strip (none: the whole source).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel: Option<usize>,
 }
 
 /// The sources of all mixes with their chains, each chain once, in order of first use: the engine
@@ -406,8 +639,15 @@ pub fn engine_sources(mixes: &[InputMix]) -> Vec<EngineSource> {
         .iter()
         .flat_map(|m| &m.sources)
         .filter(|s| seen.insert(s.chain_key()))
-        .map(|s| EngineSource { kind: s.kind.clone(), chain_key: s.chain_key() })
-        .take(MAX_SOURCES)
+        .flat_map(|s| {
+            let n = s.strips();
+            if n == 1 {
+                vec![EngineSource { kind: s.kind.clone(), chain_key: s.chain_key(), channel: None }]
+            } else {
+                (0..n).map(|k| EngineSource { kind: s.kind.clone(), chain_key: s.strip_key(k), channel: Some(k) }).collect()
+            }
+        })
+        .take(MAX_ENGINE_SOURCES)
         .collect()
 }
 
@@ -445,16 +685,22 @@ pub fn routes_into(mix: &InputMix, target: Uuid) -> i64 {
     if !mix.into_mixes.contains(&target) {
         return 0;
     }
-    mix.into_routes.get(&target.to_string().to_uppercase()).or_else(|| mix.into_routes.get(&target.to_string())).copied().filter(|b| *b != 0).unwrap_or(route_bit::STRAIGHT)
+    mix.into_routes.get(&target.to_string().to_uppercase()).or_else(|| mix.into_routes.get(&target.to_string())).copied().unwrap_or(route_bit::STRAIGHT)
 }
 
 /// Sets where a mix's sides go in another mix (0: not into it).
 pub fn set_routes_into(mix: &mut InputMix, target: Uuid, bits: i64) {
     let key = target.to_string().to_uppercase();
     mix.into_routes.remove(&target.to_string());
+    if bits == 0 && mix.into_channels.get(&key).is_some_and(|m| m.values().any(|l| !l.is_empty())) {
+        // Channels beyond the first two still play there.
+        mix.into_routes.insert(key, 0);
+        return;
+    }
     if bits == 0 {
         mix.into_mixes.retain(|m| *m != target);
         mix.into_routes.remove(&key);
+        mix.into_channels.remove(&key);
         return;
     }
     if !mix.into_mixes.contains(&target) {
@@ -696,5 +942,55 @@ mod tests {
         assert_eq!(mix.sources[1].kind.key(), "others");
         assert!(mix.sources[0].kind.is_stereo() && !SourceKind::Input { channel: 0 }.is_stereo());
         assert_eq!(limited(vec![mix.clone(); 20]).len(), MAX_MIXES);
+    }
+
+    #[test]
+    fn multichannel_sources_have_strips_and_lanes() {
+        let mut surround = app("org.videolan.vlc");
+        surround.channels = 6;
+        assert_eq!(surround.strips(), 6);
+        assert_eq!(surround.strip_key(2), "app:org.videolan.vlc/3");
+        let mut mix = mix("Movie", vec![surround.clone(), app("a")]);
+        assert_eq!((mix.channels(), mix.lanes()), (6, 3));
+        mix.chains_per_channel = true;
+        assert_eq!(mix.lanes(), 6);
+        mix.stereo = true;
+        assert_eq!((mix.channels(), mix.lanes()), (2, 2));
+        // Strips as engine sources, each with its channel.
+        let sources = engine_sources(&[mix.clone()]);
+        assert_eq!(sources.len(), 7);
+        assert_eq!(sources[3].channel, Some(3));
+        assert_eq!(InputMix::channel_name(3, 6), "LFE");
+        assert_eq!(MixSource::downmix_gains(3, 6), (0.0, 0.0));
+        // Linked faders and mutes.
+        surround.links_strip_faders = true;
+        surround.set_strip_gain_db(1, -6.0);
+        assert_eq!(surround.strip_gains, vec![-6.0; 6]);
+        surround.links_strip_mutes = true;
+        surround.set_strip_muted(0, true);
+        assert_eq!(surround.muted_strips.len(), 6);
+        assert_eq!(surround.strip_gain(4), 0.0);
+        // Saved as Swift writes it.
+        let json = serde_json::to_value(&surround).unwrap();
+        assert_eq!(json["linksStripFaders"], true);
+        assert_eq!(json["channels"], 6);
+    }
+
+    #[test]
+    fn channels_beyond_two_play_into_another_mix() {
+        let target = mix("Bus", vec![]);
+        let mut wide = app("x");
+        wide.channels = 6;
+        let mut from = mix("Wide", vec![wide]);
+        from.set_target(4, 4, target.id, 6, true);
+        assert!(from.into_mixes.contains(&target.id));
+        assert_eq!(routes_into(&from, target.id), 0);
+        assert_eq!(from.targets(4, target.id, 6), vec![4]);
+        assert!(from.targets(0, target.id, 6).is_empty());
+        from.set_target(0, 0, target.id, 6, true);
+        assert_eq!(from.targets(0, target.id, 6), vec![0]);
+        from.set_target(4, 4, target.id, 6, false);
+        from.set_target(0, 0, target.id, 6, false);
+        assert!(!from.into_mixes.contains(&target.id));
     }
 }

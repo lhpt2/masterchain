@@ -839,15 +839,13 @@ fn source_of(track: &Chunk) -> Option<MixSource> {
     let (gain_db, pan) = volpan(track);
     let (muted, solo) = mute_solo(track);
     Some(MixSource {
-        id: Uuid::new_v4(),
-        kind,
         gain_db,
         pan,
         muted,
         solo,
         chain: ext_value(track, "chain"),
         linked_gain: ext_value(track, "linked").is_some_and(|v| v == "1"),
-        extra: Default::default(),
+        ..MixSource::new(kind)
     })
 }
 
@@ -1206,9 +1204,9 @@ mod tests {
     }
 
     fn mixer() -> Mixer {
-        let music = MixSource { id: Uuid::new_v4(), kind: SourceKind::App { bundle_id: "com.apple.Music".into(), name: "Music".into() }, gain_db: -3.0, pan: -0.25, muted: false, solo: false, chain: None, linked_gain: true, extra: Default::default() };
-        let mic = MixSource { id: Uuid::new_v4(), kind: SourceKind::Input { channel: 0 }, gain_db: 2.0, pan: 0.0, muted: true, solo: false, chain: None, linked_gain: false, extra: Default::default() };
-        let guitar = MixSource { id: Uuid::new_v4(), kind: SourceKind::InputPair { first_channel: 2 }, gain_db: 0.0, pan: 0.0, muted: false, solo: true, chain: None, linked_gain: false, extra: Default::default() };
+        let music = MixSource { gain_db: -3.0, pan: -0.25, muted: false, solo: false, linked_gain: true, ..MixSource::new(SourceKind::App { bundle_id: "com.apple.Music".into(), name: "Music".into() }) };
+        let mic = MixSource { gain_db: 2.0, pan: 0.0, muted: true, solo: false, linked_gain: false, ..MixSource::new(SourceKind::Input { channel: 0 }) };
+        let guitar = MixSource { gain_db: 0.0, pan: 0.0, muted: false, solo: true, linked_gain: false, ..MixSource::new(SourceKind::InputPair { first_channel: 2 }) };
         let mut mix = InputMix { sources: vec![music, mic.clone(), guitar], volume_db: -6.0, pan: 0.1, ..InputMix::new("Stream") };
         mix.set_playing(0, true);
         mix.set_routes(6, 2);

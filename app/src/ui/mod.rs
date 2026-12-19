@@ -852,7 +852,7 @@ impl App {
         }
         let Some(mut remember) = self.close_asked else { return };
         let mut choice = None;
-        egui::Modal::new(egui::Id::new("close-main-window")).show(ctx, |ui| {
+        egui::Modal::new(egui::Id::unique("close-main-window")).show(ctx, |ui| {
             ui.set_max_width(360.0);
             ui.heading("Quit MasterChain?");
             ui.label("MasterChain can keep running in the background: the sound plays on, and the window opens again from the application menu or with `masterchain`.");

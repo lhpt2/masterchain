@@ -6,6 +6,7 @@ built from the same workspace as the macOS version and shares its version number
 
 ## Unreleased
 
+- Multichannel mixes: a stream with more than two channels (e.g. 5.1 from a video player) gets a sink of as many channels and comes into its mixes channel by channel, each channel a strip with its own chain, level and mute; a mix has as many channels as its widest source (or the highest channel a strip plays on), runs as stereo lanes (per pair, or per channel), and can play its channels beyond the first two into other mixes. A stereo mix mixes such sources down (or takes only their first two channels). Saved with the same fields as on the Mac.
 - Closing the main window asks, as on the Mac, whether MasterChain quits or keeps running in the background ("Don't ask again" remembers the choice; Settings → General).
 - Engine and core as on multichannel: mixes route per channel (each channel onto any output channels, saved as `outputs`) and into other mixes per side; captured applications deliver each channel on its own. The Linux app uses it with stereo mixes for now.
 - install-linux.sh installs to /usr/bin with the menu entry (.desktop) and icon under /usr/share by default; --user for ~/.local instead.

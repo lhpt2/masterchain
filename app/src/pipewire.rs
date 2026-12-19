@@ -108,6 +108,8 @@ pub struct Stream {
     pub id: u32,
     /// The sink (index) it plays to.
     pub sink: u32,
+    /// Its channels (as it plays them).
+    pub channels: usize,
     pub properties: std::collections::BTreeMap<String, String>,
 }
 
@@ -131,7 +133,9 @@ fn parse_streams(text: &str) -> Vec<Stream> {
             continue;
         }
         let Some(stream) = streams.last_mut() else { continue };
-        if let Some(sink) = line.strip_prefix("Sink: ") {
+        if let Some(spec) = line.strip_prefix("Sample Specification: ") {
+            stream.channels = spec.split_whitespace().find_map(|w| w.strip_suffix("ch")?.parse().ok()).unwrap_or(0);
+        } else if let Some(sink) = line.strip_prefix("Sink: ") {
             stream.sink = sink.trim().parse().unwrap_or(u32::MAX);
         } else if let Some((key, value)) = line.split_once(" = ") {
             stream.properties.insert(key.to_string(), value.trim_matches('"').to_string());
@@ -156,6 +160,22 @@ pub fn move_stream(id: u32, sink: &str) {
     let _ = pactl(&["move-sink-input", &id.to_string(), sink]);
 }
 
+/// A channel map of so many channels and its monitor ports' suffixes, in the order MasterChain
+/// counts channels (as macOS does: L R C LFE Ls Rs Lrs Rrs); numbered (AUX) otherwise.
+pub fn channel_map(channels: usize) -> (String, Vec<String>) {
+    let named: &[(&str, &str)] = match channels {
+        2 => &[("front-left", "FL"), ("front-right", "FR")],
+        6 => &[("front-left", "FL"), ("front-right", "FR"), ("front-center", "FC"), ("lfe", "LFE"), ("rear-left", "RL"), ("rear-right", "RR")],
+        8 => &[("front-left", "FL"), ("front-right", "FR"), ("front-center", "FC"), ("lfe", "LFE"), ("side-left", "SL"), ("side-right", "SR"), ("rear-left", "RL"), ("rear-right", "RR")],
+        _ => &[],
+    };
+    if !named.is_empty() {
+        return (named.iter().map(|n| n.0).collect::<Vec<_>>().join(","), named.iter().map(|n| format!("monitor_{}", n.1)).collect());
+    }
+    let n = channels.max(1);
+    ((0..n).map(|c| format!("aux{c}")).collect::<Vec<_>>().join(","), (0..n).map(|c| format!("monitor_AUX{c}")).collect())
+}
+
 /// A sink of MasterChain's own for one output (applications routed to just that output by a
 /// rule play into it). Removed again when dropped.
 pub struct PairSink {
@@ -166,12 +186,18 @@ pub struct PairSink {
 
 impl PairSink {
     pub fn create(name: &str, description: &str) -> Result<Self, String> {
+        Self::create_with(name, description, 2)
+    }
+
+    /// A sink of so many channels (an application's, for a multichannel mix source).
+    pub fn create_with(name: &str, description: &str, channels: usize) -> Result<Self, String> {
+        let (map, _) = channel_map(channels);
         let module = pactl(&[
             "load-module",
             "module-null-sink",
             &format!("sink_name={name}"),
-            "channels=2",
-            "channel_map=front-left,front-right",
+            &format!("channels={}", channels.max(1)),
+            &format!("channel_map={map}"),
             &format!("sink_properties='device.description=\"{description}\"'"),
         ])?;
         Ok(Self { name: name.to_string(), description: description.to_string(), module: Some(module) })

@@ -106,8 +106,9 @@ needs a compositing desktop, which may also blur behind the windows, e.g. KDE).
 
 From a checkout of the `linux` branch (Rust from https://rustup.rs needed):
 
-    ./install-linux.sh --deps            # system libraries, release build, menu entry and icon
+    ./install-linux.sh --deps            # system libraries, release build to /usr/bin, menu entry and icon
     ./install-linux.sh --deps --service  # … and the background service with the session
+    ./install-linux.sh --user            # for this user only (~/.local/bin, no sudo)
 
 Without a checkout:
 

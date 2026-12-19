@@ -6,6 +6,7 @@ built from the same workspace as the macOS version and shares its version number
 
 ## Unreleased
 
+- install-linux.sh installs to /usr/bin with the menu entry (.desktop) and icon under /usr/share by default; --user for ~/.local instead.
 - install-linux.sh: installs the system libraries (apt, dnf, pacman; --deps), fetches ysfx, builds a release with cargo install, adds the menu entry, the icon and the masterchain:// handler, optionally the systemd user service (--service); --uninstall; works without a checkout too.
 - JSFX graphics: presses and releases within one window frame each reach the effect (double clicks, e.g. setting points in ReEQ, got lost when frames were slow); debug builds optimize the app too (opt-level 1), so graphics no longer lag there.
 - No macOS code on this branch any more: the Swift app (Sources, Tests apart from the shared fixtures, Package.swift, Resources), its build (Makefile, config.mk, install and build scripts), the C interface `ffi` and the macOS command-line tool are gone; CI runs the Rust tests of the core, the engine and the Linux app.

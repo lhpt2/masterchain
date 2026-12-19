@@ -5,6 +5,8 @@
 #   curl -fsSL https://raw.githubusercontent.com/lhpt2/masterchain/linux/install-linux.sh | bash
 #
 # Options:
+#   (default: the program in /usr/bin, menu entry and icon under /usr/share; asks for sudo)
+#   --user        for this user only instead: ~/.local/bin and ~/.local/share, no sudo
 #   --deps        install the system libraries first (apt, dnf or pacman; asks for sudo)
 #   --service     start the background service with the session (systemd user unit)
 #   --uninstall   remove what this script installed
@@ -13,21 +15,31 @@ set -euo pipefail
 
 REPO_URL="https://github.com/lhpt2/masterchain.git"
 BRANCH="linux"
-BIN="$HOME/.cargo/bin/masterchain"
-APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-ICONS="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
 UNITS="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 
-deps=0 service=0 uninstall=0
+user=0 deps=0 service=0 uninstall=0
 for arg in "$@"; do
     case "$arg" in
+        --user) user=1 ;;
         --deps) deps=1 ;;
         --service) service=1 ;;
         --uninstall) uninstall=1 ;;
-        -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Unknown option: $arg (see --help)" >&2; exit 1 ;;
     esac
 done
+
+if [ "$user" = 1 ]; then
+    BIN="$HOME/.local/bin/masterchain"
+    SHARE="${XDG_DATA_HOME:-$HOME/.local/share}"
+    as_root() { "$@"; }
+else
+    BIN="/usr/bin/masterchain"
+    SHARE="/usr/share"
+    as_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi; }
+fi
+APPS="$SHARE/applications"
+ICONS="$SHARE/icons/hicolor/scalable/apps"
 
 step() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 fail() { printf '\033[31mError:\033[0m %s\n' "$*" >&2; exit 1; }
@@ -36,8 +48,8 @@ if [ "$uninstall" = 1 ]; then
     step "Removing MasterChain"
     systemctl --user disable --now masterchain 2>/dev/null || true
     "$BIN" quit 2>/dev/null || true
-    rm -f "$UNITS/masterchain.service" "$APPS/masterchain.desktop" "$ICONS/masterchain.svg"
-    cargo uninstall masterchain 2>/dev/null || rm -f "$BIN"
+    rm -f "$UNITS/masterchain.service"
+    as_root rm -f "$BIN" "$APPS/masterchain.desktop" "$ICONS/masterchain.svg"
     echo "Done. Settings stay in ~/.config/masterchain (delete them by hand if you like)."
     exit 0
 fi
@@ -78,25 +90,32 @@ step "Fetching the JSFX host (ysfx)"
 git -C "$src" submodule update --init ThirdParty/ysfx
 git -C "$src"/ThirdParty/ysfx submodule update --init thirdparty/dr_libs
 
-step "Building and installing (release build, takes a few minutes)"
-"$BIN" quit 2>/dev/null || true
-cargo install --locked --path "$src/app"
+step "Building (release build, takes a few minutes)"
+(cd "$src" && cargo build --locked --release -p masterchain)
+built="$(cd "$src" && cargo metadata --format-version 1 --no-deps | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')/release/masterchain"
 
-step "Menu entry and icon"
-mkdir -p "$APPS" "$ICONS"
-sed "s|^Exec=masterchain|Exec=$BIN|" "$src/resources/masterchain.desktop" > "$APPS/masterchain.desktop"
-cp "$src/resources/masterchain.svg" "$ICONS/masterchain.svg"
-command -v update-desktop-database >/dev/null && update-desktop-database "$APPS" 2>/dev/null || true
+step "Installing to $BIN"
+"$BIN" quit 2>/dev/null || true
+as_root install -Dm755 "$built" "$BIN"
+
+step "Menu entry (.desktop) and icon"
+desktop="$(mktemp)"
+sed "s|^Exec=masterchain|Exec=$BIN|" "$src/resources/masterchain.desktop" > "$desktop"
+as_root install -Dm644 "$desktop" "$APPS/masterchain.desktop"
+rm -f "$desktop"
+as_root install -Dm644 "$src/resources/masterchain.svg" "$ICONS/masterchain.svg"
+command -v update-desktop-database >/dev/null && as_root update-desktop-database "$APPS" 2>/dev/null || true
+command -v gtk-update-icon-cache >/dev/null && as_root gtk-update-icon-cache -q "$SHARE/icons/hicolor" 2>/dev/null || true
 command -v xdg-mime >/dev/null && xdg-mime default masterchain.desktop x-scheme-handler/masterchain 2>/dev/null || true
 
 if [ "$service" = 1 ]; then
     step "Background service with the session"
     mkdir -p "$UNITS"
-    cp "$src/masterchain.service" "$UNITS/"
+    sed "s|%h/.cargo/bin/masterchain|$BIN|g" "$src/masterchain.service" > "$UNITS/masterchain.service"
     systemctl --user daemon-reload
     systemctl --user enable --now masterchain
 fi
 
 step "Done"
 echo "Start it from the menu or with: masterchain"
-case ":$PATH:" in *":$HOME/.cargo/bin:"*) ;; *) echo "Add ~/.cargo/bin to your PATH to call it by name." ;; esac
+case ":$PATH:" in *":$(dirname "$BIN"):"*) ;; *) echo "Add $(dirname "$BIN") to your PATH to call it by name." ;; esac

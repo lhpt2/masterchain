@@ -24,7 +24,7 @@ volume stays untouched. If MasterChain is off, or no pair follows the keys, the 
 usual.
 
 **About** (bottom of the menu) shows the version (with the commit and branch it was built from),
-the variant (Full, Graphics, Basic or Minimal), the license and the licenses of the bundled third-party code.
+the edition (Full, Basic or Minimal), the license and the licenses of the bundled third-party code.
 
 ## Output features
 

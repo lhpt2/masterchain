@@ -9,8 +9,8 @@ VERSION   = 4.0
 BUNDLE_ID = de.masterchain.app
 
 # --- edition -------------------------------------------------------------------------------
-# What is built (see Sources/MasterChain/Features.swift): full (JSFX with graphics, Audio Units),
-# graphics (JSFX with graphics), basic (JSFX without graphics) or minimal (only the menu bar:
+# What is built (see Sources/MasterChain/Features.swift): full (everything), basic (JSFX with
+# graphics and Audio Units; no CLAP, own streams or multichannel) or minimal (only the menu bar:
 # everything that plays onto the outputs, the built-in EQ). One branch for all of them.
 EDITION ?= full
 # Single parts on top of it (1/0), to leave out what isn't needed (a smaller app): JSFX (the ysfx
@@ -18,10 +18,10 @@ EDITION ?= full
 # interface on its own clock via separate taps), MULTICHANNEL (mixes and sources with more
 # than two channels; without, every mix plays as stereo). `make JSFX=0 MULTICHANNEL=0`, say.
 JSFX         ?= 1
-AUDIO_UNITS  ?= $(if $(filter full,$(EDITION)),1,0)
+AUDIO_UNITS  ?= $(if $(filter minimal,$(EDITION)),0,1)
 CLAP         ?= $(if $(filter full,$(EDITION)),1,0)
-OWN_STREAMS  ?= $(if $(filter minimal,$(EDITION)),0,1)
-MULTICHANNEL ?= $(if $(filter minimal,$(EDITION)),0,1)
+OWN_STREAMS  ?= $(if $(filter full,$(EDITION)),1,0)
+MULTICHANNEL ?= $(if $(filter full,$(EDITION)),1,0)
 
 # --- paths ---------------------------------------------------------------------------------
 # Where `make install` puts the app (PREFIX=~/Applications: for this user only, no password),

@@ -35,12 +35,11 @@ It is available in English and German.
 
 ## Editions
 
-| Edition | Effects |
+| Edition | What it has |
 |---|---|
-| **Full** | built-in EQ, JSFX with their graphics, Audio Units, CLAP |
-| **Graphics** | built-in EQ, JSFX with their graphics |
-| **Basic** | built-in EQ, JSFX with generated controls |
-| **Minimal** | built-in EQ only – no plugins, rack or mixer |
+| **Full** | everything: EQ, JSFX, Audio Units, CLAP, multichannel mixes, separate clock interface |
+| **Basic** | EQ, JSFX and Audio Units, mixer and rack – no CLAP, multichannel or separate clock interface |
+| **Minimal** | menu bar and built-in EQ only – no plugins, rack or mixer |
 
 Chains and scenes load in every edition; effects an edition lacks pass audio through. Details
 in [docs/BUILDING.md](docs/BUILDING.md).
@@ -60,7 +59,7 @@ There is no prebuilt release yet. This builds MasterChain from source and instal
 curl -fsSL https://raw.githubusercontent.com/lhpt2/masterchain/main/install.sh | bash
 ```
 
-Another edition: append `-s -- --variant graphics` (or `minimal`). In a checkout, run
+Another edition: append `-s -- --variant basic` (or `minimal`). In a checkout, run
 `make install`. All build options are in [docs/BUILDING.md](docs/BUILDING.md).
 
 On first launch, allow **System Audio Recording** (otherwise MasterChain receives silence). The

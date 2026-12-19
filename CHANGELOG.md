@@ -1,16 +1,17 @@
 # Changelog
 
-MasterChain for macOS comes in four editions built from the same code (see
-`Sources/MasterChain/Features.swift`): **Minimal** (`minimal`, only the 10-band EQ), **Basic**
-(`main`, JSFX without graphics), **Graphics** (`jsfx-graphics`, JSFX with graphics) and **Full**
-(`au_support`, Graphics plus Audio Units). Entries marked with an edition apply to that edition
-(and the larger ones) only.
+MasterChain for macOS comes in three editions built from the same code (see
+`Sources/MasterChain/Features.swift`): **Minimal** (menu bar and the 10-band EQ only), **Basic**
+(EQ, JSFX and Audio Units; no CLAP, multichannel or separate clock interface) and **Full**
+(everything). Earlier versions had four editions on separate branches (Minimal, Basic, Graphics,
+Full); entries marked with an edition refer to those.
 
 From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine that the Linux
 version uses too.
 
 ## Unreleased
 
+- Three editions: Minimal (as before), Basic (everything except CLAP, multichannel and the separate clock interface) and Full (everything); Graphics is gone. Build defaults, About window, install.sh (`--variant full|basic|minimal`, from `multichannel`), README and docs updated.
 - README shows the app icon as logo.
 - README restructured as a standard open-source project README; detailed and code-describing text moved to docs/USER_GUIDE.md, docs/HOW_IT_WORKS.md and docs/BUILDING.md.
 - Versions 4.1 … 8.3 set from the history of the branch multichannel, strictly in order (sections here and in `Tools/tag-releases.sh`); a version this branch has no entries of is left out.

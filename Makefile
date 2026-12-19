@@ -11,7 +11,7 @@
 #   make debug install / make debug run   the same with the debug build
 #   make timing       which Swift functions and expressions take longest to compile
 #   make UNIVERSAL=1  Apple silicon and Intel in one app
-#   make EDITION=minimal|basic|graphics|full   which edition (full by default; see Features.swift)
+#   make EDITION=minimal|basic|full   which edition (full by default; see Features.swift)
 #   make JSFX=0 AUDIO_UNITS=0 CLAP=0 OWN_STREAMS=0 MULTICHANNEL=0   single parts left out (config.mk)
 #   make rust         only the Rust foundation (build/rust/libmasterchain.a)
 #   make test         Rust and Swift tests

@@ -6,6 +6,7 @@ built from the same workspace as the macOS version and shares its version number
 
 ## Unreleased
 
+- .github/FUNDING.yml (Ko-fi) as in cson_edit.
 - README banner with a dark-mode version (docs/masterchain_banner_dark.svg).
 - README as on multichannel (banner, standard project layout), with docs/USER_GUIDE.md, docs/HOW_IT_WORKS.md and docs/BUILDING.md; links README.linux.md.
 - Combined interfaces (MasterChain Combined, inside MasterChain – no PipeWire node): interfaces in a chosen order, the device's channels each on an interface's channel or a placeholder, with names of your own; an interface that isn't there keeps its channels (silent or on the fallback), so the numbers after it stay. Offered as an output device; delay compensation follows the interface a channel is on. Settings → Audio.

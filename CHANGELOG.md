@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- README restructured as a standard open-source project README; detailed and code-describing text moved to docs/USER_GUIDE.md, docs/HOW_IT_WORKS.md and docs/BUILDING.md.
 - Versions 4.1 … 8.3 set from the history of the branch multichannel, strictly in order (sections here and in `Tools/tag-releases.sh`); a version this branch has no entries of is left out.
 
 ## 8.3 – 2026-12-17

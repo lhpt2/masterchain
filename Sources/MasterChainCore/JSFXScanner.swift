@@ -22,11 +22,6 @@ public struct JSFXPluginEntry: Identifiable, Hashable, Sendable {
         path
     }
 
-    /// Can only be operated through its own graphics.
-    public var needsGraphics: Bool {
-        hasGraphics && visibleSliderCount == 0
-    }
-
     /// Processes the incoming audio – the kind of plugin that makes sense in MasterChain.
     public var isAudioEffect: Bool {
         !isMIDIOnly && !isInstrument

@@ -273,7 +273,6 @@ extension RouterModel {
         case .effects:
             effectState.showGainStaging = false
             effectState.hideNonAudioJSFX = true
-            effectState.hideGraphicsOnlyJSFX = true
             defaults.removeObject(forKey: Keys.hideAppleAudioUnits)
             defaults.removeObject(forKey: Keys.effectsWindowCurveHeight)
             showPlacementInPluginWindows = true

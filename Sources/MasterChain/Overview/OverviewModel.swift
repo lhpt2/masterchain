@@ -227,7 +227,7 @@ extension RouterModel {
                 return CGSize(width: 400, height: 300)
             }
         #endif
-        #if JSFX_GRAPHICS
+        #if JSFX && !MINIMAL
             if case .jsfx = slot.kind, jsfxInfo(slot.id)?.hasGraphics == true, let renderer = graphicsRenderer(slot.id),
                renderer.size.width > 0, renderer.size.height > 0
             {

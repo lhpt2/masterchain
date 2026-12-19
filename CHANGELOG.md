@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- JSFX always come with their graphics: the JSFX_GRAPHICS switch, Features.jsfxGraphics and the "hide graphics-only JSFX" option are gone.
 - ChainLibraryTests follow the chain list as it is (same names with other contents shown with their folder) (CI).
 - Build fixes (CI): Features.jsfxGraphics back (still used), `(any EffectWindow)?`, the mixer fader's body split up so it type-checks in time (and its 0 dB mark typed).
 - EngineTests: meter variables no longer clash with the output masks (CI).

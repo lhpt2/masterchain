@@ -32,7 +32,7 @@ struct EffectGraphics: View {
                 }
             }
         case .jsfx:
-            #if JSFX_GRAPHICS
+            #if JSFX && !MINIMAL
                 if let embeddedJSFXHeight {
                     if let renderer = model.embeddedGraphicsRenderer(slot.id) {
                         JSFXGraphicsEmbed(renderer: renderer, drivesCanvasSize: true)

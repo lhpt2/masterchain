@@ -160,7 +160,7 @@ extension RouterModel {
                 forgetOpenWindow(slotID)
             }
         }
-        var made: any EffectWindow?
+        var made: (any EffectWindow)?
         #if JSFX_GRAPHICS
             if let renderer = graphicsRenderer(slotID) {
                 made = JSFXGraphicsWindowController(

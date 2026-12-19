@@ -27,4 +27,10 @@ enum Features {
     #else
         static let clap = false
     #endif
+
+    #if JSFX_GRAPHICS && JSFX
+        static let jsfxGraphics = true
+    #else
+        static let jsfxGraphics = false
+    #endif
 }

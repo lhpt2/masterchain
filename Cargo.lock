@@ -1753,19 +1753,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "masterchain-ffi"
-version = "4.0.0"
-dependencies = [
- "base64 0.22.1",
- "masterchain-clap",
- "masterchain-core",
- "masterchain-engine",
- "masterchain-ysfx",
- "serde",
- "uuid",
-]
-
-[[package]]
 name = "masterchain-lv2"
 version = "4.0.0"
 dependencies = [

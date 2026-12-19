@@ -6,6 +6,7 @@ built from the same workspace as the macOS version and shares its version number
 
 ## Unreleased
 
+- No macOS code on this branch any more: the Swift app (Sources, Tests apart from the shared fixtures, Package.swift, Resources), its build (Makefile, config.mk, install and build scripts), the C interface `ffi` and the macOS command-line tool are gone; CI runs the Rust tests of the core, the engine and the Linux app.
 - Brought up to date with no-migrations: the shared Rust code (core, ffi, ysfx: presets for AU/CLAP, RPL, compile-time features), the macOS app and its docs; the Linux app and its parts kept.
 - .github/FUNDING.yml (Ko-fi) as in cson_edit.
 - README banner with a dark-mode version (docs/masterchain_banner_dark.svg).

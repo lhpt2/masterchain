@@ -550,6 +550,8 @@ extension AudioState {
         .at("outputDelays", "audio.delay_compensation"),
         .at("outputDelaysAligned", "audio.delay_compensation_aligned"),
         .at(Keys.delayPerOutput, "audio.delay_per_output"),
+        .at(Keys.systemOutputOnMasterChain, "audio.system_output_on_masterchain"),
+        .at(Keys.masterChainBaseDevice, "audio.masterchain_devices_interface"),
         .at(Keys.capture, "audio.capture", in: .current),
         .at(GraphicsLoad.realtimeKey, "audio.realtime_mode"),
         .at(Keys.realtimeBufferFrames, "audio.buffer_frames"),
@@ -614,6 +616,7 @@ extension EffectState {
 extension MixerState {
     static let settingFields: [SettingField] = [
         .at(Keys.inputMixes, "mixer.mixes", in: .current),
+        .at(Keys.minimalMix, "mixer.minimal_mix", in: .current),
         .at(Keys.sourceInputGains, "mixer.input_gains_db", in: .current),
         .at(Keys.invertedSources, "mixer.inverted_sources", in: .current),
         .at(Keys.newAppMixIDs, "mixer.new_applications_to", in: .current),
@@ -623,6 +626,7 @@ extension MixerState {
         .at(Keys.mixerShowsIdleSources, "mixer.show_idle_sources"),
         .at(Keys.mixerGroups, "mixer.groups", .json, in: .current),
         .at(Keys.mixerShowsLoudness, "mixer.show_loudness"),
+        .at(Keys.mixerShowsGroupBar, "mixer.show_group_bar"),
         .at(Keys.sourceMeterDetail, "mixer.source_meter_detail"),
         .at(Keys.mixerShowsOutputs, "mixer.show_outputs"),
         .at(Keys.mixerStripWidths, "mixer.strip_widths", in: .state),

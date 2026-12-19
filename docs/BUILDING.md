@@ -63,7 +63,7 @@ Tools/masterchain    command-line tool (masterchain:// commands)
 Resources/AppIcon.svg  app icon (optional; or AppIcon.png, 1024×1024), turned into AppIcon.icns by make
 ```
 
-Code of a part is marked with its define: `#if JSFX`, `#if JSFX_GRAPHICS`, `#if AUDIO_UNITS`,
+Code of a part is marked with its define: `#if JSFX` (plugin graphics included), `#if AUDIO_UNITS`,
 `#if CLAP`, `#if OWN_STREAMS`, `#if MULTICHANNEL`, `#if MINIMAL`. Files of a part that is off are
 left out of the build (`exclude:` in `Package.swift`), and the Rust library is built with the
 matching Cargo features (`jsfx`, `clap`, `own-streams`).

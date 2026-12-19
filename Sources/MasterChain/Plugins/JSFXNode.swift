@@ -47,7 +47,7 @@ final class JSFXNode: EffectNode {
                         inputs: Int(ysfx_get_num_inputs(fx)),
                         outputs: Int(ysfx_get_num_outputs(fx)),
                         sliders: Self.readSliders(fx),
-                        hasGraphics: Features.jsfxGraphics && ysfx_has_section(fx, ysfx_section_gfx.rawValue),
+                        hasGraphics: ysfx_has_section(fx, ysfx_section_gfx.rawValue),
                         factoryBankPath: Self.string(ysfx_get_bank_path(fx)) ?? "")
         super.init()
     }
@@ -115,7 +115,7 @@ final class JSFXNode: EffectNode {
         }
     }
 
-    #if JSFX_GRAPHICS
+    #if JSFX && !MINIMAL
 
         // MARK: Graphics (main thread only)
 

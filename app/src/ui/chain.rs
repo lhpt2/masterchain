@@ -61,52 +61,44 @@ impl App {
         selected
     }
 
-    /// Whose chain it is, and the outputs to switch to.
+    /// Whose chain it is, and the chains to switch to (as on the Mac): the output pairs'
+    /// chains, and a menu of the mixes', the sources' and the post-fader chains.
     fn chain_heading(&mut self, ui: &mut egui::Ui, pair: usize) {
-        if let Some(k) = self.lent_mix {
-            let name = self.chain_title(k);
-            let what = match self.chain_owner(&self.chain_keys[k]) {
-                Some(mixer::Owner::Mix(_)) => "Effect chain of a mix · after its sources are summed",
-                Some(mixer::Owner::MixPost(_)) => "Post-fader chain of a mix · after its volume, on what it plays out",
-                Some(mixer::Owner::PairPost(_)) => "Post-fader chain of an output pair · after its volume, on what goes out",
-                _ => "Effect chain of a source · before its mixes (shared by them)",
-            };
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 12.0;
-                ui.label(egui::RichText::new(look::icon::FADERS).size(26.0).color(widgets::secondary(ui)));
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 1.0;
-                    ui.label(egui::RichText::new(what).small().color(widgets::secondary(ui)));
-                    ui.label(egui::RichText::new(&name).size(18.0).strong());
-                });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button(format!("{}  Mixer", look::icon::FADERS)).clicked() {
-                        self.open(View::Mixer);
-                    }
-                    let ms = self.chain_latency_ms(&self.model.chains[pair]);
-                    latency_badge(ui, ms);
-                });
-            });
-            let _ = pair;
-            return;
-        }
+        let owner = self.lent_mix.and_then(|k| self.chain_owner(&self.chain_keys[k]));
+        let (icon, what, name) = match owner {
+            Some(mixer::Owner::Mix(m)) => (look::icon::STACK.to_string(), "Effect chain of a mix (on the sum of its sources, before its pan and fader)".to_string(), self.model.mix_name(m)),
+            Some(mixer::Owner::MixPost(m)) => (look::icon::STACK.to_string(), "Post-fader chain of a mix (after its volume, on what it plays out)".to_string(), format!("{} post-fader", self.model.mix_name(m))),
+            Some(mixer::Owner::PairPost(p)) => (look::icon::SPEAKER_HIFI.to_string(), format!("Post-fader chain of an output pair · Outputs {}", self.model.pair_label(p)), format!("{} post-fader", self.model.pair_label(p))),
+            Some(mixer::Owner::Source(m, s)) => {
+                let source = &self.model.mixes[m].sources[s];
+                let (name, icon, _) = mixer::source_label(&source.kind, &[]);
+                let key = source.chain_key();
+                if matches!(source.kind, masterchain_core::mixer::SourceKind::Others {}) {
+                    (icon.to_string(), "Effect chain of everything else (what plays in no mix of its own)".to_string(), name)
+                } else {
+                    let mixes: Vec<String> = self.model.mixes.iter().enumerate().filter(|(_, x)| x.sources.iter().any(|y| y.chain_key() == key)).map(|(i, _)| self.model.mix_name(i)).collect();
+                    (icon.to_string(), format!("Effect chain of a mixer source · in {}", mixes.join(", ")), name)
+                }
+            }
+            None => (look::icon::SPEAKER_HIFI.to_string(), format!("Effect chain of an output pair · Outputs {}", self.model.pair_label(pair)), format!("Outputs {}", self.model.pair_label(pair))),
+        };
+        let shown_pair = if self.lent_mix.is_none() { Some(pair) } else { None };
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 12.0;
-            ui.label(egui::RichText::new(look::icon::SPEAKER_HIFI).size(26.0).color(widgets::secondary(ui)));
+            ui.label(egui::RichText::new(icon).size(26.0).color(widgets::secondary(ui)));
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 1.0;
-                ui.label(egui::RichText::new(format!("Effect chain of an output pair · Outputs {}", self.model.pair_label(pair))).small().color(widgets::secondary(ui)));
-                ui.label(egui::RichText::new(format!("Outputs {}", self.model.pair_label(pair))).size(18.0).strong());
+                ui.label(egui::RichText::new(what).small().color(widgets::secondary(ui)));
+                ui.add(egui::Label::new(egui::RichText::new(&name).size(18.0).strong()).truncate());
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let ms = self.chain_latency_ms(&self.model.chains[pair]);
-                latency_badge(ui, ms);
+                self.chains_menu(ui);
                 egui::Frame::new().fill(ui.visuals().extreme_bg_color.gamma_multiply(0.5)).corner_radius(7.0).inner_margin(2.0).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 2.0;
                         for p in (0..self.model.pair_count()).rev() {
-                            let button = egui::Button::selectable(p == pair, self.model.pair_label(p)).min_size(egui::vec2(52.0, 22.0));
-                            if ui.add(button).on_hover_text(format!("Outputs {}", self.model.pair_label(p))).clicked() && p != pair {
+                            let button = egui::Button::selectable(shown_pair == Some(p), self.model.pair_label(p)).min_size(egui::vec2(52.0, 22.0));
+                            if ui.add(button).on_hover_text(format!("Outputs {}", self.model.pair_label(p))).clicked() && shown_pair != Some(p) {
                                 self.open(View::Chain(p));
                             }
                         }
@@ -115,8 +107,88 @@ impl App {
                 .response
                 .on_hover_text("The output pairs' chains");
                 ui.label(egui::RichText::new("Outputs").color(widgets::secondary(ui)));
+                let ms = self.chain_latency_ms(&self.model.chains[pair]);
+                latency_badge(ui, ms);
             });
         });
+    }
+
+    /// "Mixes, sources & post-fader": every other chain to show in this window.
+    fn chains_menu(&mut self, ui: &mut egui::Ui) {
+        let current = self.lent_mix.map(|k| self.chain_keys[k].clone());
+        let mixes: Vec<(String, String)> = self.model.mixes.iter().enumerate().map(|(m, x)| (x.chain_key(), self.model.mix_name(m))).collect();
+        let mut sources: Vec<(String, String)> = Vec::new();
+        let mut others = None;
+        for mix in &self.model.mixes {
+            for source in &mix.sources {
+                let key = source.chain_key();
+                if matches!(source.kind, masterchain_core::mixer::SourceKind::Others {}) {
+                    others = Some(key);
+                } else if !sources.iter().any(|(k, _)| *k == key) {
+                    sources.push((key, mixer::source_label(&source.kind, &[]).0));
+                }
+            }
+        }
+        let posts: Vec<(String, String)> = (0..self.model.pair_count())
+            .map(|p| (format!("post:{p}"), format!("{} post-fader", self.model.pair_label(p))))
+            .chain(self.model.mixes.iter().enumerate().map(|(m, x)| (x.post_chain_key(), format!("{} post-fader", self.model.mix_name(m)))))
+            .collect();
+        let mut chosen = None;
+        ui.menu_button(egui::RichText::new(look::icon::STACK).size(16.0), |ui| {
+            for (title, list) in [("Mixes (on the sum of their sources)", &mixes), ("Mixer sources", &sources), ("Post-fader (after the volume)", &posts)] {
+                if list.is_empty() {
+                    continue;
+                }
+                ui.label(egui::RichText::new(title).small().strong());
+                for (key, name) in list {
+                    if ui.selectable_label(current.as_deref() == Some(key.as_str()), name).clicked() {
+                        chosen = Some(key.clone());
+                        ui.close();
+                    }
+                }
+                ui.separator();
+            }
+            if let Some(key) = &others {
+                if ui.selectable_label(current.as_deref() == Some(key.as_str()), "Everything else").on_hover_text("What plays in no mix of its own").clicked() {
+                    chosen = Some(key.clone());
+                    ui.close();
+                }
+            }
+        })
+        .response
+        .on_hover_text("Show a mix's effect chain, a mixer source's or an output's post-fader chain");
+        if let Some(key) = chosen {
+            self.open_key_chain(&key);
+        }
+    }
+
+    /// Pre | Post: the chain before the fader and the one after it, of the same output or mix.
+    fn pre_post_toggle(&mut self, ui: &mut egui::Ui, pair: usize) {
+        let owner = self.lent_mix.and_then(|k| self.chain_owner(&self.chain_keys[k]));
+        let (pre, post, is_post): (View, String, bool) = match owner {
+            None => (View::Chain(pair), format!("post:{pair}"), false),
+            Some(mixer::Owner::PairPost(p)) => (View::Chain(p), String::new(), true),
+            Some(mixer::Owner::Mix(m)) => (View::Effects, self.model.mixes[m].post_chain_key(), false),
+            Some(mixer::Owner::MixPost(m)) => (View::Effects, self.model.mixes[m].chain_key(), true),
+            Some(mixer::Owner::Source(..)) => return,
+        };
+        let mut go_pre = false;
+        let mut go_post = false;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            go_post = ui.add(egui::Button::selectable(is_post, egui::RichText::new("Post").small())).clicked() && !is_post;
+            go_pre = ui.add(egui::Button::selectable(!is_post, egui::RichText::new("Pre").small())).clicked() && is_post;
+        })
+        .response
+        .on_hover_text("The chain before the fader (Pre) or after it (Post: a meter, say)");
+        if go_post {
+            self.open_key_chain(&post);
+        } else if go_pre {
+            match pre {
+                View::Chain(p) => self.open(View::Chain(p)),
+                _ => self.open_key_chain(&post),
+            }
+        }
     }
 
     /// The output's own fader in dB with its meters (as on the Mac: beside its chain), mute,
@@ -204,6 +276,7 @@ impl App {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 self.chain_menu(ui, pair);
+                self.pre_post_toggle(ui, pair);
                 ui.toggle_value(&mut self.gain_staging, look::icon::FADERS).on_hover_text("Show input/output gain and dry/wet for each effect");
                 if ui.small_button(look::icon::COLUMNS).on_hover_text("Rack: all effects side by side").clicked() {
                     self.open(View::Rack(pair));

@@ -64,6 +64,9 @@ pub enum View {
     Mixer,
     /// The FX window of a mix's or a source's chain (index into `App::chain_keys`).
     MixChain(usize),
+    /// The one effects window (as on the Mac): it shows `App::effects`, an output pair's chain
+    /// (`Chain`) or another one (`MixChain`), switched inside the window.
+    Effects,
     /// Settings, by category.
     Settings,
 }
@@ -142,6 +145,8 @@ pub struct App {
     safety_muted: u64,
     /// The chain (index into `chain_keys`) lent out while its FX window is drawn.
     lent_mix: Option<usize>,
+    /// The chain the effects window shows (`View::Chain` or `View::MixChain`).
+    effects: View,
     /// Chain keys of mixes and sources that FX windows were opened for.
     chain_keys: Vec<String>,
     /// The mixer window: its tab, folded mixes, outputs shown, the strip last touched (chain key
@@ -298,6 +303,7 @@ impl App {
             focus: None,
             browser: Browser::default(),
             lent_mix: None,
+            effects: if matches!(root, View::Chain(_) | View::MixChain(_)) { root } else { View::Chain(0) },
             safety_muted: 0,
             chain_keys: Vec::new(),
             mixer: Default::default(),
@@ -482,6 +488,15 @@ impl App {
     }
 
     fn open(&mut self, view: View) {
+        // A chain: shown in the one effects window (switched there, not a window more).
+        if matches!(view, View::Chain(_) | View::MixChain(_)) {
+            self.effects = view;
+            if matches!(self.root, View::Chain(_) | View::MixChain(_) | View::Effects) {
+                self.root = View::Effects;
+                return;
+            }
+            return self.open(View::Effects);
+        }
         if self.root != view && !self.windows.contains(&view) {
             self.windows.push(view);
         }
@@ -508,6 +523,7 @@ impl App {
             View::Mixer => "Mixer – MasterChain".into(),
             View::Settings => "Settings – MasterChain".into(),
             View::MixChain(k) => format!("FX {} – MasterChain", self.chain_title(k)),
+            View::Effects => "Effects – MasterChain".into(),
         }
     }
 
@@ -518,6 +534,8 @@ impl App {
             View::Rack(pair) | View::Chain(pair) => pair < self.model.chains.len(),
             View::Browser | View::Rules | View::Mixer | View::Settings => true,
             View::MixChain(k) => self.chain_keys.get(k).is_some_and(|key| self.chain_owner(key).is_some()),
+            // Its chain gone: the first output's instead.
+            View::Effects => true,
         }
     }
 
@@ -533,20 +551,33 @@ impl App {
             View::Rules => self.rules_view(ui),
             View::Mixer => self.mixer_view(ui),
             View::Settings => self.settings_view(ui),
-            View::MixChain(k) => {
-                let key = self.chain_keys[k].clone();
-                let index = self.model.lend_mix_chain(&key);
-                self.lent_mix = Some(k);
-                self.chain_view(ui, index);
-                self.lent_mix = None;
-                self.model.return_mix_chain();
+            View::Effects => {
+                if !self.exists(self.effects) || matches!(self.effects, View::Effects) {
+                    self.effects = View::Chain(0);
+                }
+                match self.effects {
+                    View::MixChain(k) => self.mix_chain_view(ui, k),
+                    View::Chain(pair) => self.chain_view(ui, pair),
+                    _ => {}
+                }
             }
+            View::MixChain(k) => self.mix_chain_view(ui, k),
         }
+    }
+
+    /// A mix's or a source's chain, lent out as the chain after the pairs' while drawn.
+    fn mix_chain_view(&mut self, ui: &mut egui::Ui, k: usize) {
+        let key = self.chain_keys[k].clone();
+        let index = self.model.lend_mix_chain(&key);
+        self.lent_mix = Some(k);
+        self.chain_view(ui, index);
+        self.lent_mix = None;
+        self.model.return_mix_chain();
     }
 
     /// Views that lay out their own panels (the others go into a central panel).
     fn has_panels(view: View) -> bool {
-        matches!(view, View::Main | View::Chain(_) | View::MixChain(_) | View::Browser)
+        matches!(view, View::Main | View::Chain(_) | View::MixChain(_) | View::Effects | View::Browser)
     }
 }
 
@@ -784,7 +815,7 @@ impl eframe::App for App {
                 View::Browser => [860.0, 520.0],
                 View::Rules => [820.0, 560.0],
                 View::Mixer => [1000.0, 720.0],
-                View::MixChain(_) => [960.0, 640.0],
+                View::MixChain(_) | View::Effects => [960.0, 680.0],
                 View::Settings => [780.0, 560.0],
             });
             if self.focus == Some(view) {

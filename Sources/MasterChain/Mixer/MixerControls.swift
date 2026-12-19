@@ -158,7 +158,7 @@ struct VerticalFader: View {
                     Rectangle()
                         .fill(Color.secondary.opacity(0.6))
                         .frame(width: 16, height: 1)
-                        .offset(y: -(thumbHeight / 2 + travel * Self.position(0, range: range)))
+                        .offset(y: -(thumbHeight / 2 + travel * CGFloat(Self.position(0, range: range))))
                     thumb
                         .offset(y: -travel * position)
                     // While dragged: the value right above the knob, and how much it changed.

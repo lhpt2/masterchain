@@ -30,6 +30,12 @@ enum MasterChainDevices {
     /// At most this many devices (the standard ones and the added ones).
     static let maxCount = 16
 
+    /// The system output while MasterChain runs (Settings → Audio). It never goes away like an
+    /// interface, its channels never change – the tap never has to follow anything. Always made with the others, not removable, not a source of its own (the
+    /// stereo mix is what plays to it).
+    static let systemUID = uidPrefix + "system"
+    static let systemName = "MasterChain System"
+
     static func uid(_ number: Int) -> String {
         uidPrefix + "tab\(number)"
     }
@@ -67,6 +73,7 @@ enum MasterChainDevices {
     /// interface with this UID. Returns an error text if it couldn't be made.
     @discardableResult
     static func add(on interfaceUID: String) -> String? {
+        defer { forgetUsable() }
         guard let number = (standardCount + 1 ... maxCount).first(where: { !added.contains($0) }) else {
             return String(localized: "There are \(maxCount) MasterChain devices already.")
         }
@@ -77,6 +84,7 @@ enum MasterChainDevices {
     /// Removes an added device (the standard ones stay). Applications playing to it go back
     /// to their default output.
     static func removeAdded(_ uid: String) {
+        defer { forgetUsable() }
         guard let number = Self.number(ofUID: uid), number > standardCount else { return }
         added.remove(number)
         if let id = CA.deviceID(forUID: uid) {
@@ -136,9 +144,48 @@ enum MasterChainDevices {
     }
 
     /// The MasterChain devices other applications can play to (with output channels).
+    /// Read in the background at most every two seconds (the mixer asks every two seconds,
+    /// twice; Core Audio on the main thread made it stutter). The first time right here.
     static func usable() -> [(uid: String, name: String)] {
+        usableCache.lock.lock()
+        defer { usableCache.lock.unlock() }
+        let now = Date()
+        if usableCache.time == .distantPast {
+            usableCache.devices = readUsable()
+            usableCache.time = now
+        } else if now.timeIntervalSince(usableCache.time) > 2, !usableCache.reading {
+            usableCache.reading = true
+            DispatchQueue.global(qos: .utility).async {
+                let devices = readUsable()
+                usableCache.lock.lock()
+                usableCache.devices = devices
+                usableCache.time = Date()
+                usableCache.reading = false
+                usableCache.lock.unlock()
+            }
+        }
+        return usableCache.devices
+    }
+
+    /// After creating or removing devices: read anew next time, right away.
+    static func forgetUsable() {
+        usableCache.lock.lock()
+        usableCache.time = .distantPast
+        usableCache.lock.unlock()
+    }
+
+    private final class UsableCache: @unchecked Sendable {
+        let lock = NSLock()
+        var devices: [(uid: String, name: String)] = []
+        var time = Date.distantPast
+        var reading = false
+    }
+
+    private static let usableCache = UsableCache()
+
+    private static func readUsable() -> [(uid: String, name: String)] {
         existing().filter { device in
-            CA.deviceID(forUID: device.uid).map { CA.channelCount($0, scope: kAudioObjectPropertyScopeOutput) > 0 } ?? false
+            device.uid != systemUID && CA.deviceID(forUID: device.uid).map { CA.channelCount($0, scope: kAudioObjectPropertyScopeOutput) > 0 } ?? false
         }
     }
 
@@ -147,6 +194,7 @@ enum MasterChainDevices {
     /// is made anew. Returns an error text if one couldn't be made.
     @discardableResult
     static func create(on chosenUID: String) -> String? {
+        defer { forgetUsable() }
         // An aggregate device (e.g. interface + BlackHole) can't be part of another one: use
         // its main device, the interface.
         let outputUID = CA.aggregateSubDevices(ofUID: chosenUID)?.main ?? chosenUID
@@ -171,10 +219,10 @@ enum MasterChainDevices {
             setSubDevice(interfaceUID, on: id)
         }
         let there = Set(existing().map(\.uid))
-        for number in numbers where !there.contains(uid(number)) {
+        for (uid, name) in numbers.map({ (uid($0), name($0)) }) + [(systemUID, systemName)] where !there.contains(uid) {
             let description: [String: Any] = [
-                kAudioAggregateDeviceNameKey: name(number),
-                kAudioAggregateDeviceUIDKey: uid(number),
+                kAudioAggregateDeviceNameKey: name,
+                kAudioAggregateDeviceUIDKey: uid,
                 kAudioAggregateDeviceMainSubDeviceKey: interfaceUID,
                 // Visible to other applications (they play to it).
                 kAudioAggregateDeviceIsPrivateKey: false,
@@ -183,9 +231,9 @@ enum MasterChainDevices {
             ]
             var id = AudioObjectID(kAudioObjectUnknown)
             let status = AudioHardwareCreateAggregateDevice(description as CFDictionary, &id)
-            Log.audio.note("creating %@ on %@: %d (device %u)", name(number), interfaceUID, status, id)
+            Log.audio.note("creating %@ on %@: %d (device %u)", name, interfaceUID, status, id)
             if status != noErr {
-                return String(localized: "\(name(number)) could not be created (\(describeOSStatus(status))).")
+                return String(localized: "\(name) could not be created (\(describeOSStatus(status))).")
             }
             // Some systems leave a new aggregate without its sub-device (no channels): set it
             // once more on the device itself.
@@ -211,22 +259,31 @@ enum MasterChainDevices {
                        CA.channelCount(device, scope: kAudioObjectPropertyScopeOutput))
     }
 
-    /// The device MasterChain's devices are made on: one that isn't the interface – the Mac's
-    /// own output, else BlackHole, else any other; the interface only if there is nothing else.
-    /// MasterChain mutes what plays to its devices anyway; without it running, that's where a
-    /// tab plays (BlackHole would pass it on to whatever records from it).
+    /// The device MasterChain's devices are made on – they have its output channels, so an
+    /// application plays as many to them as it has (surround only on one with enough): the one
+    /// chosen in the settings (`Keys.masterChainBaseDevice`), else one that isn't the
+    /// interface – the Mac's own output, else BlackHole, else any other; the interface only if
+    /// there is nothing else. MasterChain mutes what plays to its devices anyway; without it
+    /// running, that's where a tab plays (BlackHole would pass it on to whatever records from it).
     static func baseDevice(avoiding interfaceUID: String) -> String {
-        let candidates = CA.allDeviceIDs().compactMap { id -> (uid: String, name: String, builtIn: Bool)? in
-            guard let uid = CA.string(id, kAudioDevicePropertyDeviceUID), uid != interfaceUID,
-                  !uid.hasPrefix(uidPrefix), !uid.hasPrefix(StereoRouter.aggregateUIDPrefix),
-                  CA.aggregateSubDevices(ofUID: uid) == nil,
-                  CA.channelCount(id, scope: kAudioObjectPropertyScopeOutput) >= 2 else { return nil }
-            let name = CA.string(id, kAudioObjectPropertyName) ?? uid
-            return (uid, name, CA.uint32(id, kAudioDevicePropertyTransportType) == kAudioDeviceTransportTypeBuiltIn)
-        }
-        return (candidates.first { $0.builtIn }
+        let candidates = baseCandidates(avoiding: interfaceUID)
+        return (candidates.first { $0.uid == Stored.defaults.string(forKey: Keys.masterChainBaseDevice) }
+            ?? candidates.first { $0.builtIn }
             ?? candidates.first { $0.name.localizedCaseInsensitiveContains("BlackHole") }
             ?? candidates.first)?.uid ?? interfaceUID
+    }
+
+    /// The devices they can be made on (not the interface, nothing of MasterChain's, no
+    /// aggregate), with their output channels.
+    static func baseCandidates(avoiding interfaceUID: String?) -> [(uid: String, name: String, channels: Int, builtIn: Bool)] {
+        CA.allDeviceIDs().compactMap { id in
+            let channels = CA.channelCount(id, scope: kAudioObjectPropertyScopeOutput)
+            guard let uid = CA.string(id, kAudioDevicePropertyDeviceUID), uid != interfaceUID,
+                  !uid.hasPrefix(uidPrefix), !uid.hasPrefix(StereoRouter.aggregateUIDPrefix),
+                  CA.aggregateSubDevices(ofUID: uid) == nil, channels >= 2 else { return nil }
+            return (uid, CA.string(id, kAudioObjectPropertyName) ?? uid, channels,
+                    CA.uint32(id, kAudioDevicePropertyTransportType) == kAudioDeviceTransportTypeBuiltIn)
+        }
     }
 
     /// MasterChain quits: what plays to its devices goes on to the device the stereo mix took it
@@ -258,6 +315,7 @@ enum MasterChainDevices {
 
     /// Removes all MasterChain devices.
     static func remove() {
+        defer { forgetUsable() }
         for device in existing() {
             if let id = CA.deviceID(forUID: device.uid) {
                 AudioHardwareDestroyAggregateDevice(id)

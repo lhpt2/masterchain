@@ -25,6 +25,8 @@ public struct ChainPreset: Codable, Equatable, Sendable {
         /// The effect's own window, if it was open and windows were saved with the chain.
         /// (Files without it – older ones, or saved without windows – load fine.)
         public var window: WindowState?
+        /// A JSFX's own saved data (`@serialize`): plugins like ReEQ keep their settings there.
+        public var jsfxData: Data?
 
         public init(effect: Effect, bypassed: Bool = false, inputGain: Double = 0, outputGain: Double = 0,
                     window: WindowState? = nil)
@@ -125,6 +127,7 @@ public struct ChainPreset: Codable, Equatable, Sendable {
             var saved = Slot(effect: effect, bypassed: slot.bypassed, inputGain: slot.inputGain, outputGain: slot.outputGain,
                              window: window(slot.id))
             saved.wet = slot.wet < 1 ? slot.wet : nil
+            saved.jsfxData = slot.jsfxData.flatMap { $0.isEmpty ? nil : $0 }
             return saved
         }, rack: rack)
     }
@@ -150,9 +153,11 @@ public struct ChainPreset: Codable, Equatable, Sendable {
             case let .clap(id, name, params, state):
                 kind = .clap(id: id, name: name, params: params, state: state)
             }
-            return EffectSlot(id: id, kind: kind, bypassed: saved.bypassed,
-                              inputGain: saved.inputGain, outputGain: saved.outputGain,
-                              wet: min(max(saved.wet ?? 1, 0), 1))
+            var slot = EffectSlot(id: id, kind: kind, bypassed: saved.bypassed,
+                                  inputGain: saved.inputGain, outputGain: saved.outputGain,
+                                  wet: min(max(saved.wet ?? 1, 0), 1))
+            slot.jsfxData = saved.jsfxData
+            return slot
         }
         return (slots, newProfiles)
     }

@@ -173,7 +173,7 @@ struct AudioGraphView: View {
                 add(source, in: mix.id)
             }
         }
-        var sources = order.compactMap { byKey[$0] }
+        var sources = order.compactMap { byKey[$0] }.filter { !model.isGoneMasterChainDevice($0.kind) }
         // Applications that play in no mix of their own (in "Everything else"):
         // there to drag into a mix.
         for source in model.appsInNoMix() where byKey[source.kind.key] == nil {

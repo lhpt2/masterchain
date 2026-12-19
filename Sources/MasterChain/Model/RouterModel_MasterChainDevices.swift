@@ -36,11 +36,43 @@ extension RouterModel {
     /// `atLaunch`: none made when there are none – made once and all removed since (in Audio
     /// MIDI Setup, or by hand), they stay away until you make them (mixer, Settings → Audio).
     func masterChainDevicesSettingChanged(atLaunch: Bool = false) {
-        guard MasterChainDevices.count > 0 else { return }
+        // "MasterChain System" is always there (the system output while MasterChain runs).
+        guard MasterChainDevices.count > 0 || CA.deviceID(forUID: MasterChainDevices.systemUID) == nil else { return }
         let existing = MasterChainDevices.existing()
         if atLaunch, existing.isEmpty, defaults.bool(forKey: Keys.masterChainDevicesMade) { return }
-        guard MasterChainDevices.usable().count < MasterChainDevices.count else { return }
+        guard MasterChainDevices.usable().count < MasterChainDevices.count || CA.deviceID(forUID: MasterChainDevices.systemUID) == nil else { return }
         createMasterChainDevices(quietly: true)
+    }
+
+    /// Whether "MasterChain System" is to be the system output now (Settings → Audio, default on).
+    var systemOutputOnMasterChain: Bool {
+        Stored.bool(Keys.systemOutputOnMasterChain, true)
+    }
+
+    /// The system output on "MasterChain System": an interface unplugged then never changes the
+    /// system output, so the tap never has to follow it (audio set up anew, or with own streams
+    /// the taps changed live – each change a dropout). The one before is remembered.
+    func moveSystemOutputToMasterChain() {
+        guard systemOutputOnMasterChain else { return restoreSystemOutput() }
+        if CA.deviceID(forUID: MasterChainDevices.systemUID) == nil {
+            createMasterChainDevices(quietly: true)
+        }
+        guard let current = CA.defaultOutputDeviceUID(), current != MasterChainDevices.systemUID,
+              CA.deviceID(forUID: MasterChainDevices.systemUID) != nil else { return }
+        defaults.set(current, forKey: Keys.systemOutputBefore)
+        if !CA.setDefaultOutputDevice(uid: MasterChainDevices.systemUID) {
+            audioState.errorMessage = String(localized: "The system output could not be set to “\(MasterChainDevices.systemName)”. Choose it in System Settings → Sound.")
+        }
+    }
+
+    /// The system output back to the one before "MasterChain System" (quitting, or the setting
+    /// off), if it is still on it and the other one is there.
+    func restoreSystemOutput() {
+        guard let before = defaults.string(forKey: Keys.systemOutputBefore) else { return }
+        defaults.removeObject(forKey: Keys.systemOutputBefore)
+        if CA.defaultOutputDeviceUID() == MasterChainDevices.systemUID, CA.deviceID(forUID: before) != nil {
+            _ = CA.setDefaultOutputDevice(uid: before)
+        }
     }
 
     /// Removes the MasterChain audioState.devices and makes them anew on the selected interface (same
@@ -65,10 +97,25 @@ extension RouterModel {
         refreshDevices()
     }
 
-    /// Removes an added MasterChain device. Mixes keep its source (silent until a device with
-    /// that UID is there again).
+    /// Whether a source is a MasterChain device that isn't there (any more): removed, or deleted
+    /// in Audio MIDI Setup. Not shown (mixer, matrix, graph); its place in the mixes stays, in
+    /// case a device with that UID is made again ("Make all MasterChain devices anew").
+    func isGoneMasterChainDevice(_ kind: MixSource.Kind) -> Bool {
+        guard case let .device(uid, _) = kind, uid.hasPrefix(MasterChainDevices.uidPrefix) else { return false }
+        return !MasterChainDevices.usable().contains { $0.uid == uid }
+    }
+
+    /// Removes an added MasterChain device, and its source from the mixes.
     func removeMasterChainDevice(_ uid: String) {
         MasterChainDevices.removeAdded(uid)
+        let key = MixSource.Kind.device(uid: uid, name: "").key
+        if inputMixes.contains(where: { $0.sources.contains { $0.kind.key == key } }) {
+            inputMixes = inputMixes.map { mix in
+                var mix = mix
+                mix.sources.removeAll { $0.kind.key == key }
+                return mix
+            }
+        }
         refreshDevices()
         if audioState.isRunning, InputMixStorage.captures(engineMixes).contains("device:\(uid)") {
             scheduleRestart(reason: "MasterChain device removed")

@@ -228,6 +228,7 @@ struct InputMixerView: View {
     @Environment(RouterModel.self) private var model
     @AppStorage(Keys.mixerShowsIdleDevices) private var showsIdleDevices = false
     @AppStorage(Keys.mixerShowsIdleSources) private var showsIdleSources = true
+    @AppStorage(Keys.mixerShowsGroupBar) private var showsGroupBar = true
     @State private var showsProcesses = false
     /// The strips' width (all of them, scrolled or not), and the room they are shown in.
     @State private var stripsSize = CGSize.zero
@@ -325,9 +326,14 @@ struct InputMixerView: View {
                     Toggle("Show idle sources", isOn: $showsIdleSources)
                         .help("Applications in a mix that play nothing now: shown, or their strips hidden until they play")
                     Toggle("Show idle MasterChain devices", isOn: $showsIdleDevices)
+                    Toggle("Show the groups bar", isOn: $showsGroupBar)
+                        .help("A bar on the right: the mute groups' buttons and the fader links with their strips (new ones made there too)")
                     Divider()
                     Button("Hide all sources (mixes folded)") { model.setAllMixesCollapsed(true) }
                     Button("Show all sources") { model.setAllMixesCollapsed(false) }
+                    Divider()
+                    Button("Show all plugin views") { model.setAllMixerViews(true) }
+                    Button("Hide all plugin views") { model.setAllMixerViews(false) }
                     Divider()
                     Button("Graph…") { model.showGraph() }
                     Button("Rules/Defaults…") { model.showRules() }
@@ -388,6 +394,11 @@ struct InputMixerView: View {
                         }
                         .reportsScrollFit(content: CGSize(width: stripsSize.width, height: .nan))
                     }
+                    if showsGroupBar {
+                        MixerGroupBar()
+                            .frame(width: 160)
+                            .padding(.bottom, 8)
+                    }
                 }
                 // The faders (with pan, mute/solo and the value) a share of the panel's height (60 %
                 // unless changed with the handle above them), the effects above them the rest.
@@ -414,7 +425,7 @@ private extension InputMixerView {
     func remove(_ device: (uid: String, name: String)) {
         let alert = NSAlert()
         alert.messageText = String(localized: "Remove “\(device.name)”?")
-        alert.informativeText = String(localized: "Applications and browser tabs playing to it go back to their default output. Mixes keep its strip.")
+        alert.informativeText = String(localized: "Applications and browser tabs playing to it go back to their default output. Its strips leave the mixes.")
         alert.addButton(withTitle: String(localized: "Remove"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         guard alert.runModal() == .alertFirstButtonReturn else { return }

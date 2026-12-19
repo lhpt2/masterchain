@@ -21,7 +21,7 @@ extension RouterModel {
     /// A mix's source's level after its chain (left, right; linear), for the meters. Sources
     /// sharing a chain share it: read by one meter per mix (`mix`), each falling on its own.
     func sourceMeters(_ source: MixSource, in mix: UUID) -> (left: Float, right: Float) {
-        guard let index = mixSources.firstIndex(where: { $0.chainKey == source.chainKey }) else { return (0, 0) }
+        guard let index = sourceIndex(source.chainKey) else { return (0, 0) }
         // The engine's peaks reset when read: meters of other mixes in the same frame reuse them.
         let key = source.chainKey
         let now = Date()
@@ -37,8 +37,25 @@ extension RouterModel {
 
     /// An output pair's meter levels (left, right; linear, after its volume), for the meters.
     /// An output pair's RMS level (left, right; linear).
+    /// A source's place in the engine by its chain key (cached until the mixes change).
+    func sourceIndex(_ chainKey: String) -> Int? {
+        if sourceIndexCache == nil {
+            var map: [String: Int] = [:]
+            for (index, source) in mixSources.enumerated() where map[source.chainKey] == nil {
+                map[source.chainKey] = index
+            }
+            sourceIndexCache = map
+        }
+        return sourceIndexCache?[chainKey]
+    }
+
     func outputRMS(_ pair: Int) -> (left: Float, right: Float) {
-        let rms = router.channelRMS()
+        // Once per frame for all strips (each asked for every channel).
+        let now = Date()
+        if now.timeIntervalSince(channelRMSRead.time) > 0.015 {
+            channelRMSRead = (router.channelRMS(), now)
+        }
+        let rms = channelRMSRead.rms
         let left = 2 * pair < rms.count ? rms[2 * pair] : 0
         let right = 2 * pair + 1 < rms.count ? rms[2 * pair + 1] : left
         return (left, right)

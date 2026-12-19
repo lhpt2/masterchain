@@ -9,9 +9,19 @@ VERSION   = 4.0
 BUNDLE_ID = de.masterchain.app
 
 # --- edition -------------------------------------------------------------------------------
-# What is built (see Sources/MasterChain/Features.swift): full (JSFX with graphics, Audio Units),
-# graphics (JSFX with graphics) or basic (JSFX without graphics). One branch for all of them.
+# What is built (see Sources/MasterChain/Features.swift): full (everything), basic (JSFX with
+# graphics and Audio Units; no CLAP, own streams or multichannel) or minimal (only the menu bar:
+# everything that plays onto the outputs, the built-in EQ). One branch for all of them.
 EDITION ?= full
+# Single parts on top of it (1/0), to leave out what isn't needed (a smaller app): JSFX (the ysfx
+# host; the built-in EQ is its own and stays), AUDIO_UNITS, CLAP, OWN_STREAMS (each combined
+# interface on its own clock via separate taps), MULTICHANNEL (mixes and sources with more
+# than two channels; without, every mix plays as stereo). `make JSFX=0 MULTICHANNEL=0`, say.
+JSFX         ?= 1
+AUDIO_UNITS  ?= $(if $(filter minimal,$(EDITION)),0,1)
+CLAP         ?= $(if $(filter full,$(EDITION)),1,0)
+OWN_STREAMS  ?= $(if $(filter full,$(EDITION)),1,0)
+MULTICHANNEL ?= $(if $(filter full,$(EDITION)),1,0)
 
 # --- paths ---------------------------------------------------------------------------------
 # Where `make install` puts the app (PREFIX=~/Applications: for this user only, no password),
@@ -36,10 +46,10 @@ CARGO ?= cargo
 # SwiftPM's build system (empty: its default). The Rust library is a C module, which all of them
 # build; only passed to SwiftPM versions that have the option.
 SWIFT_BUILD_SYSTEM ?=
-# 1 (default): a release compiles the app as a whole, optimized across files. 0: each file on
-# its own (parallel, incremental) – only with SwiftPM's native build system
-# (SWIFT_BUILD_SYSTEM=native): the newer one (swiftbuild) expects the whole-module build's files
-# and fails. Quick builds while working: `make DEBUG=1`.
+# 1 (default): `make` builds the release, the app optimized as a whole (on one core, about
+# 1:40 from clean). 0: each file optimized on its own – on every core, after a change only what
+# changed (54 s from clean); needs SwiftPM's native build system, chosen for it then (deprecated
+# by SwiftPM, still working). Quick builds while working: `make debug` (incremental, unoptimized).
 SWIFT_WMO ?= 1
 # Extra flags, e.g. SWIFTFLAGS = -Xswiftc -warnings-as-errors
 SWIFTFLAGS ?=
@@ -52,7 +62,7 @@ RUST_CRATE  = masterchain-ffi
 RUST_LIB    = masterchain
 RUST_TESTS  = masterchain-core masterchain-engine masterchain-ffi
 # Sources the library is built from: a change here rebuilds it.
-RUST_DIRS   = core engine ysfx ffi
+RUST_DIRS   = core engine ysfx clap ffi
 
 # --- signing -------------------------------------------------------------------------------
 # "-": ad-hoc (enough for running it on this Mac; macOS ties the audio permission to it).

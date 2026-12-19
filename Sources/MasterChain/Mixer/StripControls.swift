@@ -37,7 +37,7 @@ struct OutputFader: View {
                 model.updateVolume(for: pair) { $0.level = new }
             }
             .midiLearnable(.output(pair), .volume)
-            TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
+            Ticking(.meter) {
                 let levels = model.outputMeters(pair)
                 let rms = model.outputRMS(pair)
                 VStack(spacing: 2) {
@@ -79,6 +79,7 @@ struct OutputControls: View {
             .tint(.orange)
             .help("Hear these outputs in mono ((L + R) / 2 on both), to check the mix – the routing stays as it is")
             LimiterMenu(pair: pair)
+            GroupBadges(member: RouterModel.outputStripID(pair))
         }
     }
 }
@@ -156,15 +157,7 @@ struct MixButtons: View {
             SoloButton(solo: mix.solo, help: Text("Solo: only the soloed mixes play")) {
                 model.updateMix(mix.id) { $0.solo.toggle() }
             }
-            ForEach(model.muteGroups(of: mix.id)) { group in
-                MuteGroupButton(group: group)
-            }
-            if !model.linkedMixes(of: mix.id).isEmpty {
-                Image(systemName: "link")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .help("Its fader is linked: it moves with the others of its link")
-            }
+            GroupBadges(member: mix.id)
         }
     }
 }
@@ -211,6 +204,26 @@ struct SourceButtons: View {
                 .help(source.linkedGain ? Text("Fader linked: it moves with this source's linked faders in the other mixes (click: unlink)")
                     : Text("Link the fader with this source's linked faders in the other mixes"))
             }
+            GroupBadges(member: source.id)
+        }
+    }
+}
+
+/// A fader strip's mute groups' buttons and whether its fader is linked – the same for mixes,
+/// sources and outputs.
+struct GroupBadges: View {
+    @Environment(RouterModel.self) private var model
+    let member: UUID
+
+    var body: some View {
+        ForEach(model.muteGroups(of: member)) { group in
+            MuteGroupButton(group: group)
+        }
+        if !model.linkedMixes(of: member).isEmpty {
+            Image(systemName: "link")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .help("Its fader is linked: it moves with the others of its link")
         }
     }
 }

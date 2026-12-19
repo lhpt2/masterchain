@@ -4,13 +4,15 @@
 # Name, version, paths, architectures and signing live in config.mk - edit that file, not
 # this one.
 #
-#   make              release build -> build/MasterChain.app
-#   make DEBUG=1      debug build of the app: Swift unoptimized (quick: only what a change
-#                     affects is compiled again), the Rust audio engine optimized (no dropouts);
-#                     RUST_DEBUG=1 as well: the engine unoptimized too, for debugging it
+#   make              release build -> build/MasterChain.app (optimized as a whole module)
+#   make debug        debug build of the app (also DEBUG=1): Swift unoptimized and incremental
+#                     (quick: only what a change affects is compiled again), the Rust audio
+#                     engine optimized (no dropouts); RUST_DEBUG=1 as well: the engine too
+#   make debug install / make debug run   the same with the debug build
 #   make timing       which Swift functions and expressions take longest to compile
 #   make UNIVERSAL=1  Apple silicon and Intel in one app
-#   make EDITION=basic|graphics|full   which edition (full by default; see Features.swift)
+#   make EDITION=minimal|basic|full   which edition (full by default; see Features.swift)
+#   make JSFX=0 AUDIO_UNITS=0 CLAP=0 OWN_STREAMS=0 MULTICHANNEL=0   single parts left out (config.mk)
 #   make rust         only the Rust foundation (build/rust/libmasterchain.a)
 #   make test         Rust and Swift tests
 #   make run          build and open the app
@@ -59,6 +61,10 @@ endif
 # DEBUG: Swift unoptimized and incremental; the Rust engine stays optimized (unoptimized DSP
 # drops out), unless RUST_DEBUG is set too. MODE is the Rust library's: switching DEBUG on and
 # off doesn't build it again.
+# `make debug …`: the debug build (with other goals: for them, e.g. `make debug install`).
+ifneq ($(filter debug,$(MAKECMDGOALS)),)
+  DEBUG := 1
+endif
 ifdef DEBUG
   SWIFT_CONFIG  := debug
 else
@@ -79,6 +85,10 @@ endif
 # (Only with the native build system: swiftbuild expects the whole-module build's files.)
 ifeq ($(SWIFT_WMO)-$(SWIFT_CONFIG),0-release)
   SWIFT_WMO_FLAGS := -Xswiftc -no-whole-module-optimization
+endif
+# ... which needs the native build system: chosen for it unless another one is asked for.
+ifeq ($(SWIFT_WMO)-$(SWIFT_CONFIG)-$(SWIFT_BUILD_SYSTEM),0-release-)
+  SWIFT_BUILD_SYSTEM := native
 endif
 
 HOST_ARCH := $(shell uname -m)
@@ -106,7 +116,18 @@ endif
 # The edition for Package.swift; each one builds in a place of its own (SwiftPM keeps what it
 # read from Package.swift there).
 export MASTERCHAIN_EDITION := $(EDITION)
-SWIFT_SCRATCH = --scratch-path .build/$(EDITION)
+export MASTERCHAIN_JSFX := $(JSFX)
+export MASTERCHAIN_AUDIO_UNITS := $(AUDIO_UNITS)
+export MASTERCHAIN_CLAP := $(CLAP)
+export MASTERCHAIN_OWN_STREAMS := $(OWN_STREAMS)
+export MASTERCHAIN_MULTICHANNEL := $(MULTICHANNEL)
+PARTS_TAG := $(JSFX)$(AUDIO_UNITS)$(CLAP)$(OWN_STREAMS)$(MULTICHANNEL)
+# The Rust library's parts: its cargo features.
+RUST_FEATURES := $(if $(filter 1,$(JSFX)),jsfx) $(if $(filter 1,$(CLAP)),clap) $(if $(filter 1,$(OWN_STREAMS)),own-streams)
+RUST_FEATURE_FLAGS := --no-default-features $(if $(strip $(RUST_FEATURES)),--features "$(strip $(RUST_FEATURES))")
+# The per-file release (SWIFT_WMO=0) in a place of its own: its build system is another one
+# (switching in one place would mix their files).
+SWIFT_SCRATCH = --scratch-path .build/$(EDITION)-$(PARTS_TAG)$(if $(filter 0-release,$(SWIFT_WMO)-$(SWIFT_CONFIG)),-files)
 SWIFT_BUILD = $(SWIFT) build -c $(SWIFT_CONFIG) $(SWIFT_ARCHS) $(SWIFT_SYSTEM) $(SWIFT_SCRATCH) $(SWIFT_WMO_FLAGS) $(SWIFTFLAGS)
 
 APP         := $(BUILD)/$(NAME).app
@@ -114,7 +135,7 @@ RUST_LIBRARY := $(BUILD)/rust/libmasterchain.a
 RUST_OUT    := $(BUILD)/rust
 # Which mode and architectures the library was last built for: another combination
 # rebuilds it, the same one only when a Rust source changed.
-RUST_STAMP  := $(RUST_OUT)/.built-$(MODE)-$(ARCH_NAME)
+RUST_STAMP  := $(RUST_OUT)/.built-$(MODE)-$(ARCH_NAME)-$(JSFX)$(CLAP)$(OWN_STREAMS)
 RUST_SRC    := $(shell find $(RUST_DIRS) \( -name '*.rs' -o -name Cargo.toml -o -name '*.h' \) 2>/dev/null) \
                Cargo.toml Cargo.lock
 RUST_LIBS   := $(foreach t,$(RUST_TARGETS),target/$(t)/$(CARGO_OUT)/lib$(RUST_LIB).a)
@@ -123,22 +144,26 @@ RUST_LIBS   := $(foreach t,$(RUST_TARGETS),target/$(t)/$(CARGO_OUT)/lib$(RUST_LI
 # Targets
 # ---------------------------------------------------------------------------
 
-.PHONY: all app rust swift submodules test timing run install uninstall clean wipe help options
+.PHONY: all app debug rust swift submodules test timing run install uninstall clean wipe help options
 
 all: app ## Build the app (default target)
+
+# Alone: the debug app; with other goals only the switch for them (`make debug install`).
+debug: $(if $(filter-out debug,$(MAKECMDGOALS)),,app) ## Debug build (incremental); `make debug install|run` too
+	@:
 
 # --- Rust foundation -----------------------------------------------------------------------
 
 rust: $(RUST_STAMP) ## Build only the Rust foundation (build/rust/libmasterchain.a)
 
 # The ysfx sources (a submodule) must be there: the library contains ysfx.
-$(RUST_STAMP): $(RUST_SRC) | submodules
+$(RUST_STAMP): $(RUST_SRC) | $(if $(filter 1,$(JSFX)),submodules)
 	@command -v $(CARGO) >/dev/null 2>&1 || { \
 		printf "$(RED)==>$(RESET) Rust is missing: install it from https://rustup.rs, then run make again\n"; exit 1; }
 	@printf "$(BLUE)==>$(RESET) building the Rust foundation ($(MODE), $(RUST_TARGETS))\n"
 	@for target in $(RUST_TARGETS); do \
 		rustup target add $$target >/dev/null 2>&1 || true; \
-		$(CARGO) build -p $(RUST_CRATE) $(CARGO_PROFILE) --target $$target $(CARGOFLAGS) || exit 1; \
+		$(CARGO) build -p $(RUST_CRATE) $(CARGO_PROFILE) --target $$target $(RUST_FEATURE_FLAGS) $(CARGOFLAGS) || exit 1; \
 	done
 	@rm -rf $(RUST_OUT) $(BUILD)/MasterChainRust.xcframework
 	@mkdir -p $(RUST_OUT)
@@ -233,7 +258,8 @@ test: rust submodules ## Run the Rust and the Swift tests
 # The app's code compiled anew (debug) with the compiler's timings: the slowest function
 # bodies and the expressions over 100 ms to type-check, in build/swift-timing.txt.
 TIMING_FLAGS = -Xswiftc -Xfrontend -Xswiftc -debug-time-function-bodies \
-               -Xswiftc -Xfrontend -Xswiftc -warn-long-expression-type-checking=100
+               -Xswiftc -Xfrontend -Xswiftc -warn-long-expression-type-checking=100 \
+               -Xswiftc -diagnostic-style=llvm
 timing: rust submodules ## Which Swift code takes longest to compile (build/swift-timing.txt)
 	@printf "$(BLUE)==>$(RESET) compiling the app anew with the compiler's timings\n"
 	@mkdir -p $(BUILD)
@@ -243,7 +269,8 @@ timing: rust submodules ## Which Swift code takes longest to compile (build/swif
 		{ echo "Slowest function bodies (ms, file:line, what):"; \
 		  grep -E '^[0-9]+\.[0-9]+ms' $(BUILD)/swift-timing.log | sort -rn | awk '!seen[$$0]++' | head -40; \
 		  echo; echo "Expressions over 100 ms to type-check:"; \
-		  grep -E 'type-check' $(BUILD)/swift-timing.log | sort -u | head -40; } > $(BUILD)/swift-timing.txt; \
+		  perl -pe 's/\e\[[0-9;]*m//g' $(BUILD)/swift-timing.log \
+		    | perl -ne 'print "$$2 ms\t$$1\n" if m{^(/\S+): warning: expression took (\d+)ms}' | sort -rn | uniq | head -40; } > $(BUILD)/swift-timing.txt; \
 		cat $(BUILD)/swift-timing.txt; \
 		[ $$status -eq 0 ] || { printf "$(RED)==>$(RESET) the build failed, see $(BUILD)/swift-timing.log\n"; exit $$status; }
 	@printf "$(GREEN)==>$(RESET) timings in $(BOLD)%s$(RESET)\n" $(BUILD)/swift-timing.txt
@@ -308,7 +335,7 @@ help: ## Show this help
 	@printf "\n$(BOLD)variables$(RESET) (combine freely; defaults in config.mk):\n"
 	@printf "  %-14s %s\n" "DEBUG=1"      "debug build: Swift unoptimized, the Rust engine optimized"
 	@printf "  %-14s %s\n" "RUST_DEBUG=1" "the Rust engine unoptimized too"
-	@printf "  %-14s %s\n" "SWIFT_WMO=0"  "release without whole-module optimization (incremental)"
+	@printf "  %-14s %s\n" "SWIFT_WMO=0"  "release optimized per file (parallel, incremental; native build system)"
 	@printf "  %-14s %s\n" "UNIVERSAL=1"  "Apple silicon and Intel"
 	@printf "  %-14s %s\n" "PREFIX=dir"   "where install puts the app"
 	@printf "  %-14s %s\n" "OPEN=0"       "don't open the app after install"
@@ -317,6 +344,7 @@ help: ## Show this help
 options: ## Print the resolved build configuration
 	@printf "$(BOLD)$(NAME) $(VERSION)$(RESET) (Swift: %s, Rust: %s, architectures: %s)\n\n" "$(SWIFT_CONFIG)" "$(MODE)" "$(ARCH_NAME)"
 	@printf "  %-16s %s\n" "EDITION"       "$(EDITION)"
+	@printf "  %-16s %s\n" "PARTS"         "JSFX=$(JSFX) AUDIO_UNITS=$(AUDIO_UNITS) CLAP=$(CLAP) OWN_STREAMS=$(OWN_STREAMS) MULTICHANNEL=$(MULTICHANNEL)"
 	@printf "  %-16s %s\n" "SWIFT_BUILD"   "$(SWIFT_BUILD)"
 	@printf "  %-16s %s\n" "CARGO"         "$(CARGO) build -p $(RUST_CRATE) $(CARGO_PROFILE) $(CARGOFLAGS)"
 	@printf "  %-16s %s\n" "RUST_TARGETS"  "$(RUST_TARGETS)"

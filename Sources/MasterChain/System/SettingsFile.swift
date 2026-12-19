@@ -78,7 +78,7 @@ enum SettingsFile {
         Keys.channelNamesToDevice, Keys.startupStates, Keys.startupChains, Keys.sampleRateRestarts, Keys.device, Keys.fallbackDevice, Keys.devicesByPort, Keys.delayPerOutput,
         // which interface each of MasterChain's outputs plays on, and the interfaces' channel names:
         // this Mac's (a scene notes where its outputs played, `outputs`, and has its channel names)
-        "interfaceCombination", "channelNames", "outputDelays",
+        "interfaceCombination", "channelNames", "outputDelays", "outputDelaysAligned",
     ]
 
     /// The settings for a scene (`ScenePart.settings`): all but what other parts hold, grouped
@@ -133,7 +133,7 @@ enum SettingsFile {
     }
 
     /// The part of the state saved scenes hold (with their windows): the mixer's layout.
-    private static let layoutKeys: Set<String> = [Keys.mixerStripWidths, Keys.mixerHiddenViews, Keys.mixerCollapsedMixes, Keys.mixerTab]
+    private static let layoutKeys: Set<String> = [Keys.mixerStripWidths, Keys.mixerShownViews, Keys.mixerCollapsedMixes, Keys.mixerTab]
 
     private static let versionKey = "version"
     private static let otherKey = "other"

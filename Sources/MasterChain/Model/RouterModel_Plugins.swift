@@ -102,7 +102,7 @@ extension RouterModel {
         }
     }
 
-    #if JSFX_GRAPHICS
+    #if JSFX && !MINIMAL
         func graphicsRenderer(_ slotID: UUID) -> JSFXGraphicsRenderer? {
             if let renderer = jsfxRenderers[slotID] {
                 return renderer
@@ -114,7 +114,7 @@ extension RouterModel {
             return renderer
         }
     #endif
-    #if JSFX_GRAPHICS
+    #if JSFX && !MINIMAL
 
         /// The renderer of a JSFX slot's embedded view (mixer slots): the plugin draws at the
         /// slot's size with `gfx_ext_flags & 1` set, like in REAPER's track and mixer panels.
@@ -160,8 +160,8 @@ extension RouterModel {
                 forgetOpenWindow(slotID)
             }
         }
-        var made: any EffectWindow?
-        #if JSFX_GRAPHICS
+        var made: (any EffectWindow)?
+        #if JSFX && !MINIMAL
             if let renderer = graphicsRenderer(slotID) {
                 made = JSFXGraphicsWindowController(
                     title: pluginWindowTitle(slotID), renderer: renderer, slotID: slotID, model: self,

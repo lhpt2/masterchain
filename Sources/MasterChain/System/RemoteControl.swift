@@ -416,7 +416,7 @@ final class RemoteControl {
                                         pan: source.pan, muted: source.muted, solo: source.solo,
                                         fx: effects(model.sourceChain(of: source)))
                 // a source's level after its chain (shared by the mixes it is in)
-                let peaks = model.mixSources.firstIndex(where: { $0.chainKey == source.chainKey })
+                let peaks = model.sourceIndex(source.chainKey)
                     .map { model.router.takeSourceMeters($0, reader: .remote) } ?? (0, 0)
                 return withMeters(strip, falling(peaks, key: "source-" + source.chainKey))
             }

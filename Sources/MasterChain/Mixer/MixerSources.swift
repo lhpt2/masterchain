@@ -61,9 +61,12 @@ struct SourceStrip: View {
         // In the stereo mix (on the right) its left edge resizes it.
         .modifier(StripBackground(tint: model.mixChain(of: mix.id).flatMap { model.pairColor($0) },
                                   key: "source-\(source.id.uuidString)"))
+        // Clicked anywhere: marked (⌘/⇧ with others).
+        .modifier(SelectableStrip(ref: .source(mix: mix.id, source: source.id)))
         // Touched: the effects tab shows its chain.
         .simultaneousGesture(TapGesture().onEnded { model.touchSource(source) })
         .contextMenu {
+            SelectionMenu(ref: .source(mix: mix.id, source: source.id))
             if case let .device(uid, name) = source.kind, MasterChainDevices.number(ofUID: uid) != nil {
                 Button(String(localized: "Rename “\(name)”…")) { askToRenameMasterChainDevice(uid, name: name, model: model) }
                 Divider()
@@ -73,6 +76,7 @@ struct SourceStrip: View {
                 Button("Single view…") { model.showSourceRack(source, in: mix.id) }
             #endif
             ChainChoiceMenu(mix: mix, source: source)
+            MixGroupsMenu(mix: source.id)
             // A strip of its own in another mix as well (the same chain).
             if source.kind != .others {
                 let others = model.mixerOrder.filter { !model.mixes(containing: source.kind.key).contains($0) }
@@ -211,6 +215,16 @@ struct StripFXList<Link: View>: View {
                     #if !MINIMAL
                         Button("Single view…", action: onRack)
                     #endif
+                    let withViews = effects.filter { model.hasMixerView($0) }
+                    if !withViews.isEmpty {
+                        let anyShown = withViews.contains { model.showsMixerView($0.id, in: stripID) }
+                        Divider()
+                        Button(anyShown ? "Hide plugin views" : "Show plugin views") {
+                            for effect in withViews {
+                                model.setShowsMixerView(!anyShown, effect.id, in: stripID)
+                            }
+                        }
+                    }
                     if let chainIndex, model.chainLatencyMS(chainIndex) >= 0.5 {
                         Divider()
                         Text(String(format: String(localized: "Latency: %.1f ms"), model.chainLatencyMS(chainIndex)))
@@ -419,7 +433,7 @@ struct AddSourceStrip: View {
     /// The menu right where the mouse is (a SwiftUI menu would open at the strip's edge).
     private func showMenu() {
         let menu = NSMenu()
-        model.refreshFeedbackInputs()
+        model.refreshFeedbackInputs(force: true)
         func add(_ kind: MixSource.Kind, _ title: String) {
             // An input that would feed MasterChain back into itself: offered, but not to choose.
             let feedback = RouterModel.source(kind, uses: model.feedbackInputs)

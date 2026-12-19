@@ -46,6 +46,17 @@ enum DelayCompensation {
         all = current
     }
 
+    /// What the align button set per interface last time (ms). What you changed by hand since –
+    /// the field minus this – is your correction (e.g. a Bluetooth speaker's latency that it
+    /// doesn't report); the next alignment adds it again.
+    @Default("outputDelaysAligned", [:]) static var aligned: [String: Double]
+
+    /// Your correction of an interface's aligned delay, in ms (0 if it was never aligned).
+    static func correction(_ uid: String) -> Double {
+        guard let set = aligned[uid] else { return 0 }
+        return interface(uid) - set
+    }
+
     private static let excludedKey = "outputDelaysNotAligned"
 
     /// Interfaces ("uid") and outputs ("uid|out3") left out when aligning to the slowest.

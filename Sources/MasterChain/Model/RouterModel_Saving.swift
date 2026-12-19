@@ -15,19 +15,22 @@ import UniformTypeIdentifiers
 /// safety mute, loading the mixes.
 extension RouterModel {
     func mixesChanged() {
+        sourceIndexCache = nil
         refreshFeedbackInputs()
         guard !changingMixes else { return }
         // Everything else plays in a mix, whatever changed (a mix removed).
         ensureEverythingElse()
-        if router.setCapturedApps(InputMixStorage.captures(engineMixes)) {
+        // Worked out once here (each step of a fader drag comes through).
+        let mixes = engineMixes
+        if router.setCapturedApps(InputMixStorage.captures(mixes)) {
             scheduleRestart(reason: "applications of the input mixes")
         }
-        router.setMixes(engineMixes)
+        router.setMixes(mixes)
         // Left out: said once (until it is fixed).
         // Sources that would feed back stay silent (`engineMixes`); the input matrix marks them.
         // Only a change of the sources (whose chains run) rebuilds the chains, not every
         // volume step.
-        let sources = mixSources
+        let sources = InputMixStorage.sources(mixes)
         // The mixes' chains are addressed by the mixes' order.
         let mixIDs = inputMixes.map(\.id)
         if sources != pushedSources || mixIDs != pushedMixIDs {
@@ -57,7 +60,13 @@ extension RouterModel {
 
     /// (A method: assigned in `init` itself, `didSet` wouldn't run.)
     func loadMixes() {
-        let setup = InputMixStorage.decode(defaults.data(forKey: Keys.inputMixes))
+        #if MINIMAL
+            // Its own: the other editions' mixes stay as they are (the same settings).
+            let saved = defaults.data(forKey: Keys.minimalMix) ?? defaults.data(forKey: Keys.inputMixes)
+            let setup = InputMixStorage.decode(saved)
+        #else
+            let setup = InputMixStorage.decode(defaults.data(forKey: Keys.inputMixes))
+        #endif
         sourceChains = setup.chains
         loadSourceInputGains()
         // Names saved with spaces at their ends (before they were trimmed) without them.
@@ -73,8 +82,31 @@ extension RouterModel {
     func writeMixes() {
         let setup = InputMixSetup(mixes: inputMixes, chains: sourceChains)
         if let data = InputMixStorage.encode(setup) {
-            defaults.set(data, forKey: Keys.inputMixes)
+            #if MINIMAL
+                defaults.set(data, forKey: Keys.minimalMix)
+            #else
+                defaults.set(data, forKey: Keys.inputMixes)
+            #endif
         }
+    }
+
+    /// The minimal edition's mixes: one, everything that plays as it is (the stereo sum) – the
+    /// one of `mixes` that plays everything else keeps its place on the outputs.
+    static func minimalMixes(_ mixes: [InputMix]) -> [InputMix] {
+        var mix = mixes.first { $0.sources.contains { $0.kind == .others } } ?? mixes.first ?? InputMix(name: "")
+        // Only what its menu bar shows counts: levels, pan and mutes of the full version
+        // (no fader for them here) are left at their defaults, not loaded quieter.
+        mix.sources = [MixSource(kind: .others)]
+        mix.volumeDB = 0
+        mix.pan = 0
+        mix.muted = false
+        mix.solo = false
+        mix.intoMixes = []
+        mix.intoRoutes = [:]
+        if mix.outputPairs.isEmpty {
+            mix.setRoutes(InputMix.RouteBit.straight, onPair: 0)
+        }
+        return [mix]
     }
 
     func writeEffects() {

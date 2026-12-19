@@ -30,10 +30,12 @@ struct GeneralSettings: View {
             Toggle("Volume keys also change outputs nothing plays to", isOn: Bindable(model.audioState).volumeKeysChangeIdleOutputs)
                 .disabled(!model.volumeKeysEnabled)
                 .help("Off: outputs nothing is routed to (no channel, no mix) keep their volume when the volume keys are pressed")
+            LinkedFadersNote()
             Picker("Quit in the Dock", selection: dockQuitChoice) {
                 ForEach(DockQuitBehavior.allCases) { Text($0.title).tag($0) }
             }
             .help("What \"Quit\" in the Dock (or ⌘Q in a window) does; the Quit button in the menu always quits")
+            #if !MINIMAL
             HStack {
                 Toggle("Shortcut for the overview over everything", isOn: Bindable(model).overviewHotKeyEnabled)
                 Spacer()
@@ -41,12 +43,14 @@ struct GeneralSettings: View {
                     .disabled(!model.overviewHotKeyEnabled)
             }
             .help("The overview as an overlay above every window (like Spotlight), in any application; the shortcut or Esc hides it again, as does clicking another application. Click the shortcut to record another one.")
+            #endif
             Picker("Effects in the menu", selection: Bindable(model.viewState).menuEffectsMode) {
                 ForEach(MenuEffectsMode.allCases) { mode in
                     Label(mode.label, systemImage: mode.symbol).tag(mode)
                 }
             }
         }
+        #if !MINIMAL
         Section {
             Picker("This interface starts with", selection: Binding(
                 get: { model.startupScene ?? "" },
@@ -60,6 +64,7 @@ struct GeneralSettings: View {
         } header: {
             InterfaceHeader(title: Text("At launch"))
         }
+        #endif
         Section("Language") {
             Picker("Language", selection: Binding(get: { language }, set: { language = $0; $0.choose() })) {
                 ForEach(AppLanguage.allCases) { choice in

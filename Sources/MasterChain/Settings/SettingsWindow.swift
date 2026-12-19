@@ -30,6 +30,15 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         rawValue
     }
 
+    /// The categories this edition has (Minimal: only what its menu bar needs).
+    static var available: [SettingsCategory] {
+        #if MINIMAL
+            [.general, .audio, .advanced]
+        #else
+            allCases
+        #endif
+    }
+
     var title: LocalizedStringKey {
         switch self {
         case .general: "General"
@@ -92,13 +101,13 @@ struct SettingsView: View {
     /// The single settings the search finds (by their names, in the language shown).
     private var found: [SettingsEntry] {
         guard !query.isEmpty else { return [] }
-        return SettingsEntry.all.filter { $0.title.lowercased().contains(query) }
+        return SettingsEntry.all.filter { SettingsCategory.available.contains($0.category) && $0.title.lowercased().contains(query) }
     }
 
     private var shown: [SettingsCategory] {
-        guard !query.isEmpty else { return SettingsCategory.allCases }
+        guard !query.isEmpty else { return SettingsCategory.available }
         let withSettings = Set(found.map(\.category))
-        return SettingsCategory.allCases.filter { category in
+        return SettingsCategory.available.filter { category in
             withSettings.contains(category) || category.rawValue.contains(query) || category.keywords.contains { $0.contains(query) }
         }
     }
@@ -264,7 +273,7 @@ extension RouterModel {
         case .effects:
             effectState.showGainStaging = false
             effectState.hideNonAudioJSFX = true
-            effectState.hideGraphicsOnlyJSFX = true
+            effectState.hideGraphicsOnlyJSFX = false
             defaults.removeObject(forKey: Keys.hideAppleAudioUnits)
             defaults.removeObject(forKey: Keys.effectsWindowCurveHeight)
             showPlacementInPluginWindows = true
@@ -272,8 +281,8 @@ extension RouterModel {
             effectState.saveWindowsWithChains = true
             effectState.restoreWindowsWithChains = true
             effectState.rackWindowsWithChains = true
-            effectState.chainsInReaper = false
-            effectState.presetsInReaper = true
+            effectState.chainFolderOrder = FolderOrder.defaultEntries
+            effectState.presetFolderOrder = FolderOrder.defaultEntries
         case .racks:
             viewState.glassWindows = false
             minimalTitleBars = false

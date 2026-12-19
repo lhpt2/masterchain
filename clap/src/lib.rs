@@ -135,17 +135,28 @@ fn effects() -> Vec<Description> {
     if let Some(found) = REGISTRY.with(|r| r.borrow().found.clone()) {
         return found;
     }
+    // in the order of the search folders (each folder's files sorted)
     let mut files = Vec::new();
     for dir in search_paths() {
-        clap_files(&dir, 0, &mut files);
+        let mut here = Vec::new();
+        clap_files(&dir, 0, &mut here);
+        here.sort();
+        for file in here {
+            if !files.contains(&file) {
+                files.push(file);
+            }
+        }
     }
-    files.sort();
-    files.dedup();
-    let mut found = Vec::new();
+    let mut found: Vec<Description> = Vec::new();
     for file in files {
         let Ok(entry) = entry(&file) else { continue };
         let Some(factory) = entry.get_plugin_factory() else { continue };
         for d in factory.plugin_descriptors() {
+            // A plugin is its ID: installed twice, the one in the earlier search folder counts
+            // (it is the one loaded), listed once.
+            if found.iter().any(|f| f.id == text(d.id())) {
+                continue;
+            }
             let features = d.features().map(|f| f.to_string_lossy().into_owned()).collect();
             found.push(Description { id: text(d.id()), name: text(d.name()), vendor: text(d.vendor()), path: file.clone(), features });
         }
@@ -814,6 +825,10 @@ mod mac {
             let gui = handle.get_extension::<PluginGui>().ok_or("The plugin has no window.")?;
             gui.create(&handle, GuiConfiguration { api_type: GuiApiType::COCOA, is_floating: false })
                 .map_err(|_| "The plugin's window couldn't be made.".to_string())?;
+            // On macOS sizes are in points and the system scales for Retina; some plugins (DPF,
+            // e.g. Dragonfly) still multiply by the screen's factor unless told the scale is 1 –
+            // then they draw twice as large as the size they report.
+            let _ = gui.set_scale(&handle, 1.0);
             let size = gui.get_size(&handle).unwrap_or(GuiSize { width: 400, height: 300 });
             // SAFETY: the view stays until the window is closed (`close_gui`), as the app ensures.
             if unsafe { gui.set_parent(&handle, Window::from_cocoa_nsview(parent)) }.is_err() {

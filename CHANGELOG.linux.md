@@ -6,6 +6,7 @@ built from the same workspace as the macOS version and shares its version number
 
 ## Unreleased
 
+- Brought up to date with no-migrations: the shared Rust code (core, ffi, ysfx: presets for AU/CLAP, RPL, compile-time features), the macOS app and its docs; the Linux app and its parts kept.
 - .github/FUNDING.yml (Ko-fi) as in cson_edit.
 - README banner with a dark-mode version (docs/masterchain_banner_dark.svg).
 - README as on multichannel (banner, standard project layout), with docs/USER_GUIDE.md, docs/HOW_IT_WORKS.md and docs/BUILDING.md; links README.linux.md.

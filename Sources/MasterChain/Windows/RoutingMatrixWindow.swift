@@ -90,14 +90,14 @@ struct RoutingMatrixView: View {
                         }
                         Divider()
                         Text("Mute groups").font(.headline)
-                        Text("Mixes in a mute group get its mute button in their strips: it mutes them all.")
+                        Text("Strips (mixes, sources, outputs) in a mute group get its mute button in their strips: it mutes them all.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         GroupMatrix(kind: .mute)
                             .fixedSize()
                             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { matrixWidths["mute"] = $0 }
                         Divider()
                         Text("Fader links").font(.headline)
-                        Text("Linked mixes' faders move together, all at the same value.")
+                        Text("Linked strips' faders move together, all at the same value.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         GroupMatrix(kind: .link)
                             .fixedSize()
@@ -137,7 +137,7 @@ struct InputMatrix: View {
         var seen = Set<String>()
         var apps: [MixSource.Kind] = [], pairs: [MixSource.Kind] = [], devices: [MixSource.Kind] = [], rest: [MixSource.Kind] = []
         for kind in inMixes + model.appsInNoMix().map(\.kind) + MasterChainDevices.usable().map({ .device(uid: $0.uid, name: $0.name) }) {
-            guard seen.insert(kind.key).inserted else { continue }
+            guard seen.insert(kind.key).inserted, !model.isGoneMasterChainDevice(kind) else { continue }
             switch kind {
             case .app: apps.append(kind)
             case .inputPair: pairs.append(kind)
@@ -193,6 +193,7 @@ struct InputMatrix: View {
                         Text(model.sourceName(kind))
                             .font(.callout)
                             .lineLimit(1)
+                            .helpWhenTruncated(model.sourceName(kind))
                             .truncationMode(.middle)
                     }
                     .frame(width: labelWidth, alignment: .leading)
@@ -286,10 +287,12 @@ struct InputMatrix: View {
     }
 }
 
-/// The mute groups or fader links down, the mixes across; a click puts a mix in or takes it out.
+/// The mute groups or fader links down, every fader strip across (mixes, sources, outputs); a click puts a mix in or takes it out.
 struct GroupMatrix: View {
     @Environment(RouterModel.self) private var model
     let kind: MixerGroup.Kind
+    /// The mix whose sources' popover is open.
+    @State private var sourcesOf: UUID?
 
     private let cell: CGFloat = 24
     private let labelWidth: CGFloat = 170
@@ -297,12 +300,43 @@ struct GroupMatrix: View {
 
     var body: some View {
         let groups = model.mixerGroups.filter { $0.kind == kind }
+        let all = model.groupableStrips
+        // Sources stay out of the columns (there can be many): each mix has them in a popover.
+        let strips = all.filter { $0.inMix == nil }
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
                 Color.clear.frame(width: labelWidth, height: 1)
-                ForEach(model.inputMixes.indices, id: \.self) { index in
-                    MatrixColumnTitle(title: model.mixName(index), color: model.pairColor(RouterModel.mixChainBase + index))
+                ForEach(strips) { strip in
+                    MatrixColumnTitle(title: strip.shortTitle ?? strip.title, color: strip.color)
                         .frame(width: columnWidth)
+                        // Outputs show only their numbers: the name on hover.
+                        .help(strip.shortTitle == nil ? Text(verbatim: "") : Text(verbatim: strip.title))
+                }
+            }
+            // A mix's sources: shown or folded, with how many of them are in a group.
+            HStack(spacing: 0) {
+                Color.clear.frame(width: labelWidth, height: 1)
+                ForEach(strips) { strip in
+                    Group {
+                        if strip.sources > 0 {
+                            let sources = all.filter { $0.inMix == strip.id }
+                            let inGroups = sources.filter { source in groups.contains { $0.members.contains(source.id) } }.count
+                            Button {
+                                sourcesOf = strip.id
+                            } label: {
+                                Label(inGroups > 0 ? "\(strip.sources) (\(inGroups))" : "\(strip.sources)", systemImage: "chevron.down")
+                                    .font(.caption2)
+                            }
+                            .buttonStyle(.borderless)
+                            .help(Text("The mix's sources in these groups (in brackets: how many are in one)"))
+                            .popover(isPresented: Binding(get: { sourcesOf == strip.id }, set: { if !$0 { sourcesOf = nil } })) {
+                                SourceGroupList(sources: sources, groups: groups)
+                            }
+                        } else {
+                            Color.clear
+                        }
+                    }
+                    .frame(width: columnWidth, height: 16)
                 }
             }
             .padding(.bottom, 4)
@@ -323,13 +357,12 @@ struct GroupMatrix: View {
                     }
                     .padding(.trailing, 6)
                     .frame(width: labelWidth, alignment: .leading)
-                    ForEach(model.inputMixes.indices, id: \.self) { index in
-                        let mix = model.inputMixes[index]
-                        let on = group.members.contains(mix.id)
-                        MatrixCell(on: on, color: model.pairColor(RouterModel.mixChainBase + index), width: columnWidth, height: cell) {
-                            model.toggleMember(mix.id, of: group.id)
+                    ForEach(strips) { strip in
+                        let on = group.members.contains(strip.id)
+                        MatrixCell(on: on, color: strip.color, width: columnWidth, height: cell) {
+                            model.toggleMember(strip.id, of: group.id)
                         }
-                        .help(on ? Text("\(model.mixName(index)) is in \(group.name) – click: out") : Text("\(model.mixName(index)) into \(group.name)"))
+                        .help(on ? Text("\(strip.title) is in \(group.name) – click: out") : Text("\(strip.title) into \(group.name)"))
                     }
                 }
             }
@@ -341,6 +374,39 @@ struct GroupMatrix: View {
             .buttonStyle(.borderless)
             .padding(.top, 4)
         }
+    }
+}
+
+/// A mix's sources down, the groups across (in a popover: the matrix stays narrow).
+private struct SourceGroupList: View {
+    @Environment(RouterModel.self) private var model
+    let sources: [RouterModel.GroupableStrip]
+    let groups: [MixerGroup]
+
+    var body: some View {
+        Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 4) {
+            GridRow {
+                Color.clear.frame(width: 1, height: 1)
+                ForEach(groups) { group in
+                    Text(group.name).font(.caption.weight(.semibold))
+                }
+            }
+            ForEach(sources) { source in
+                GridRow {
+                    Text(source.title.split(separator: ": ", maxSplits: 1).last.map(String.init) ?? source.title)
+                        .lineLimit(1)
+                        .helpWhenTruncated(source.title)
+                    ForEach(groups) { group in
+                        // The current state from the model (the popover's copy would be stale).
+                        let on = model.mixerGroups.first { $0.id == group.id }?.members.contains(source.id) ?? false
+                        MatrixCell(on: on, color: source.color, width: 24, height: 20) {
+                            model.toggleMember(source.id, of: group.id)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(10)
     }
 }
 
@@ -399,6 +465,7 @@ struct OutputMatrix: View {
                             }
                             FirstContactBadge(mix: entities[i].id)
                             Text(entities[i].title).font(.caption2.weight(.semibold)).lineLimit(1).truncationMode(.tail)
+                            .helpWhenTruncated(entities[i].title)
                         }
                         .frame(width: 2 * cell)
                         .help(Text(entities[i].title))
@@ -475,6 +542,7 @@ struct OutputMatrix: View {
                             Circle().fill(color).frame(width: 7, height: 7)
                         }
                         Text(model.mixName(target)).font(.caption2.weight(.semibold)).lineLimit(1).truncationMode(.tail)
+                        .helpWhenTruncated(model.mixName(target))
                     }
                     .frame(width: 2 * cell)
                     .help(Text("Into \(model.mixName(target)) (nested, after the fader)"))
@@ -510,6 +578,22 @@ struct OutputMatrix: View {
                     FirstContactBadge(mix: model.inputMixes[index].id)
                 }
                 Text(title).font(cell < 22 ? .caption : .callout).lineLimit(1).truncationMode(.middle)
+                .helpWhenTruncated(title)
+                // On the left side's row: the mix on all outputs at once (again: on none).
+                if !right, index < model.inputMixes.count, model.pairCount > 1 {
+                    let mix = model.inputMixes[index]
+                    let all = (0 ..< model.pairCount).allSatisfy { mix.outputPairs.contains($0) }
+                    Spacer(minLength: 0)
+                    Button {
+                        model.setMixOnAllOutputs(mix.id)
+                    } label: {
+                        Image(systemName: all ? "arrow.right.square.fill" : "arrow.right.square")
+                    }
+                    .buttonStyle(.borderless)
+                    .font(.caption)
+                    .help(all ? Text("\(model.mixName(index)) plays on all outputs – click: on none") : Text("Play \(model.mixName(index)) on all outputs"))
+                    .accessibilityLabel(Text("All outputs"))
+                }
             }
             .frame(width: labelWidth, alignment: .leading)
             ForEach(Array(channels), id: \.self) { channel in
@@ -658,6 +742,7 @@ struct MatrixColumnTitle: View {
                 FirstContactBadge(mix: mix)
             }
             Text(title).font(.caption2.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+            .helpWhenTruncated(title)
         }
     }
 }
@@ -674,5 +759,29 @@ struct FirstContactBadge: View {
                 .foregroundStyle(.secondary)
                 .help("Applications that start playing without a rule arrive here")
         }
+    }
+}
+
+/// A tooltip with the whole text when a one-line text is cut (names in the matrices).
+struct HelpWhenTruncated: ViewModifier {
+    let text: String
+    @State private var full: CGFloat = 0
+    @State private var shown: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { shown = $0 }
+            // Its width uncut, measured unseen.
+            .background(alignment: .leading) {
+                content.fixedSize().hidden()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { full = $0 }
+            }
+            .help(full > shown + 0.5 ? Text(verbatim: text) : Text(verbatim: ""))
+    }
+}
+
+extension View {
+    func helpWhenTruncated(_ text: String) -> some View {
+        modifier(HelpWhenTruncated(text: text))
     }
 }

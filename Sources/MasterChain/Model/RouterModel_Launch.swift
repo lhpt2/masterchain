@@ -86,9 +86,11 @@ extension RouterModel {
         jsfxStateTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.captureJSFXStates() }
         }
-        reopenObserver = NotificationCenter.default.addObserver(forName: AppDelegate.reopened, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.showOverview() }
-        }
+        #if !MINIMAL
+            reopenObserver = NotificationCenter.default.addObserver(forName: AppDelegate.reopened, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.showOverview() }
+            }
+        #endif
         terminationObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main,
         ) { [weak self] _ in
@@ -99,6 +101,8 @@ extension RouterModel {
                 self?.captureJSFXStates()
                 // What plays to the MasterChain audioState.devices goes on where the stereo mix took it from.
                 if let self {
+                    // The system output back to the one before "MasterChain System".
+                    self.restoreSystemOutput()
                     let captured = self.capturesAllDevices ? CA.defaultOutputDeviceUID() : (self.captureDevice?.uid ?? CA.defaultOutputDeviceUID())
                     if let captured {
                         MasterChainDevices.handOver(to: captured)

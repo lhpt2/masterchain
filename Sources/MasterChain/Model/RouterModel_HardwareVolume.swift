@@ -36,7 +36,9 @@ extension RouterModel {
     /// The pairs' volumes onto the outputs: the interface's level where it can be set (the signal
     /// then passes at full gain), MasterChain's gain elsewhere.
     func applyOutputGains() {
-        var gains = Volume.channelGains(audioState.pairVolumes, channelCount: channelCount)
+        // Mute groups mute outputs too.
+        let volumes = volumesApplyingGroups(audioState.pairVolumes)
+        var gains = Volume.channelGains(volumes, channelCount: channelCount)
         // The post-fader chains hear what the interface plays: at its level where it sets it.
         var postGains = [Float](repeating: 1, count: gains.count)
         let places = outputPlaces()
@@ -52,7 +54,7 @@ extension RouterModel {
         for output in gains.indices {
             guard let hardware = hardwareVolumeChannel(output, places: places) else { continue }
             let pair = output / 2
-            let volume = pair < audioState.pairVolumes.count ? audioState.pairVolumes[pair] : nil
+            let volume = pair < volumes.count ? volumes[pair] : nil
             HardwareVolume.set(hardware.id, channel: hardware.channel, level: volume?.level ?? 1, muted: volume?.muted ?? false)
             defaults.set(true, forKey: Self.hardwareLevelsTouchedKey)
             postGains[output] = gains[output]
@@ -60,5 +62,78 @@ extension RouterModel {
         }
         router.setChannelGains(gains)
         router.setPostGains(postGains)
+        watchHardwareVolumes(places: places)
+    }
+
+    /// The outputs whose volume is an interface level: by that level (device ID, element).
+    private func hardwareVolumeOutputs(places: [(uid: String, index: Int)?]) -> [String: (id: AudioObjectID, element: Int, outputs: [Int])] {
+        var result: [String: (id: AudioObjectID, element: Int, outputs: [Int])] = [:]
+        for output in 0 ..< channelCount {
+            guard let hardware = hardwareVolumeChannel(output, places: places),
+                  let element = HardwareVolume.element(hardware.id, channel: hardware.channel) else { continue }
+            let key = "\(hardware.id):\(element)"
+            result[key, default: (hardware.id, element, [])].outputs.append(output)
+        }
+        return result
+    }
+
+    /// Watches the interface levels the faders set: turned on the hardware (or with the system's
+    /// volume), the outputs' faders follow. Only when what is watched changes.
+    private func watchHardwareVolumes(places: [(uid: String, index: Int)?]) {
+        let wanted = hardwareVolumeOutputs(places: places)
+        guard Set(wanted.keys) != Set(hardwareVolumeWatches.keys) else { return }
+        for (key, stop) in hardwareVolumeWatches where wanted[key] == nil {
+            stop()
+            hardwareVolumeWatches[key] = nil
+        }
+        for (key, level) in wanted where hardwareVolumeWatches[key] == nil {
+            let (id, element) = (level.id, level.element)
+            hardwareVolumeWatches[key] = HardwareVolume.watch(id, element: element) { [weak self] in
+                Task { @MainActor in self?.hardwareVolumeChanged(id: id, element: element) }
+            }
+        }
+    }
+
+    /// An interface level changed: the faders of the outputs on it take it (a level we set
+    /// ourselves is already theirs, so nothing changes).
+    private func hardwareVolumeChanged(id: AudioObjectID, element: Int) {
+        guard !virtualOutputVolume, let now = HardwareVolume.read(id, element: element) else { return }
+        let outputs = hardwareVolumeOutputs(places: outputPlaces())["\(id):\(element)"]?.outputs ?? []
+        let own = Set(outputs.map { $0 / 2 })
+        // The device's buttons also change the outputs and mixes following the volume keys, or
+        // chosen mixes: by the same step (not to the same level).
+        let target = audioState.deviceButtonsTarget
+        if target != .own, let first = own.min() {
+            let before = volume(for: first)
+            let delta = now.level - before.level
+            let muteChanged = now.muted != before.muted
+            guard abs(delta) > 0.002 || muteChanged else { return }
+            let mixes = target == .keys ? mixIDs(audioState.volumeKeyMixes) : mixIDs(audioState.deviceButtonMixes)
+            shiftMixes(mixes, levelDelta: delta, muted: muteChanged ? now.muted : nil)
+            let others = target == .keys && volumeKeysEnabled
+            let chosen = target == .mixes ? Set(audioState.deviceButtonPairs) : []
+            setPairVolumesFollowingLinks(pairVolumes.indices.map { pair in
+                var volume = pairVolumes[pair]
+                if own.contains(pair) {
+                    volume.level = now.level
+                    volume.muted = now.muted
+                } else if chosen.contains(pair)
+                    || (others && volume.followsVolumeKeys && (audioState.volumeKeysChangeIdleOutputs || pairReceivesAudio(pair)))
+                {
+                    volume.level = min(max(volume.level + delta, 0), 1)
+                    if muteChanged { volume.muted = now.muted }
+                }
+                return volume
+            })
+            return
+        }
+        for pair in own.sorted() {
+            let volume = volume(for: pair)
+            guard abs(volume.level - now.level) > 0.002 || volume.muted != now.muted else { continue }
+            updateVolume(for: pair) { volume in
+                volume.level = now.level
+                volume.muted = now.muted
+            }
+        }
     }
 }

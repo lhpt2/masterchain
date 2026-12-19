@@ -55,9 +55,45 @@ enum WindowGlass {
     }
 }
 
+/// The window background color of the current appearance (light or dark), half opaque.
+private final class AppearanceBacking: NSView {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("not used")
+    }
+
+    override var wantsUpdateLayer: Bool {
+        true
+    }
+
+    override func updateLayer() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = NSColor.windowBackgroundColor.withAlphaComponent(0.55).cgColor
+        }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+
+    override func hitTest(_: NSPoint) -> NSView? {
+        nil
+    }
+}
+
 /// The glass itself, with an optional tint (the pair color) on top.
 private final class GlassBackgroundView: NSView {
     private let tintLayerView = NSView()
+    /// The window's own background, half opaque, under the glass's tint: Liquid Glass adapts to
+    /// what lies behind the window (light over a white page), while the text keeps the app's
+    /// appearance (white in dark mode) – it was then unreadable. This keeps the contrast.
+    private let backing = AppearanceBacking()
     private var glassTint: ((NSColor?) -> Void)?
 
     var tint: NSColor? {
@@ -88,6 +124,9 @@ private final class GlassBackgroundView: NSView {
         effect.frame = bounds
         effect.autoresizingMask = [.width, .height]
         addSubview(effect)
+        backing.frame = bounds
+        backing.autoresizingMask = [.width, .height]
+        addSubview(backing)
         tintLayerView.wantsLayer = true
         tintLayerView.frame = bounds
         tintLayerView.autoresizingMask = [.width, .height]

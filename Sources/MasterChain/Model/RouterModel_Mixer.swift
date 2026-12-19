@@ -142,8 +142,14 @@ extension RouterModel {
 
     /// Every chain there is: the pairs', the mix sources', the mixes', the post-fader ones.
     var allChainIndices: [Int] {
-        Array(0 ..< pairCount) + mixSources.indices.map { sourceChain($0) } + mixChainIndices + postChainIndices
-            + mixPostChainIndices
+        #if MINIMAL
+            // Only the outputs' chains (the effects window shows them); the sources' and mixes'
+            // chains of the full version – effects and gains not shown here – are ignored.
+            Array(0 ..< pairCount) + postChainIndices
+        #else
+            Array(0 ..< pairCount) + mixSources.indices.map { sourceChain($0) } + mixChainIndices + postChainIndices
+                + mixPostChainIndices
+        #endif
     }
 
     /// The key a chain is kept under in `sourceChains`: a mix source's, a mix's, or a pair's
@@ -203,15 +209,13 @@ extension RouterModel {
         var mix = inputMixes[index]
         change(&mix)
         mix.sources = Array(mix.sources.prefix(InputMix.maxSources))
-        let volumeChanged = mix.volumeDB != inputMixes[index].volumeDB
+        let before = inputMixes[index]
+        let volumeChanged = mix.volumeDB != before.volumeDB
         inputMixes[index] = mix
-        // Linked faders follow (all at the same value).
+        spreadMixChange(before: before, after: mix)
+        // Linked faders follow (all at the same value) – mixes and outputs.
         if volumeChanged {
-            for other in linkedMixes(of: id) {
-                if let i = inputMixes.firstIndex(where: { $0.id == other }), inputMixes[i].volumeDB != mix.volumeDB {
-                    inputMixes[i].volumeDB = mix.volumeDB
-                }
-            }
+            followLinks(of: id, db: mix.volumeDB)
         }
     }
 
@@ -249,7 +253,7 @@ extension RouterModel {
 
     func addSource(_ kind: MixSource.Kind, to mix: UUID) {
         // A loopback device's input MasterChain also plays on: it would feed back into itself.
-        refreshFeedbackInputs()
+        refreshFeedbackInputs(force: true)
         // (The matrix and the add menu don't offer it; this keeps URL commands and the like out.)
         if Self.source(kind, uses: feedbackInputs) {
             Log.model.note("not adding %@: it would feed back", kind.key)
@@ -304,12 +308,19 @@ extension RouterModel {
         }
         // A source's change touches the source, not its mix.
         if let changed { touchSource(changed) }
+        if let changed, let before {
+            spreadSourceChange(mix: mix, before: before, after: changed)
+        }
         // A linked fader moves the same source's linked faders in the other mixes.
         if let changed, let before, changed.linkedGain, changed.gainDB != before.gainDB {
             let followed = inputMixes.followingLinkedGain(of: changed, in: mix)
             if followed != inputMixes {
                 inputMixes = followed
             }
+        }
+        // And the strips of its fader links (mixes, outputs, other sources).
+        if let changed, let before, changed.gainDB != before.gainDB {
+            followLinks(of: changed.id, db: changed.gainDB)
         }
     }
 
@@ -319,8 +330,9 @@ extension RouterModel {
         // Playing to the output that is captured (not only to a MasterChain device, as a browser
         // whose tabs all play there). (Capturing every interface: wherever they play.)
         let captured: String? = capturesAllDevices ? nil : (captureDevice?.uid ?? CA.defaultOutputDeviceUID())
-        let playing = CA.audioProcessInfos().filter { process in
-            process.playing && (process.outputDevices.isEmpty || captured.map { process.outputDevices.contains($0) } ?? true)
+        refreshPlayingProcesses()
+        let playing = processesRead.processes.filter { process in
+            (process.outputDevices.isEmpty || captured.map { process.outputDevices.contains($0) } ?? true)
         }.map(\.bundleID)
         let inMixes = Set(InputMixStorage.capturedApps(inputMixes))
         return runningApps().filter { app in
@@ -334,9 +346,7 @@ extension RouterModel {
     func isIdleDevice(_ kind: MixSource.Kind) -> Bool {
         guard case let .device(uid, _) = kind else { return false }
         let now = Date()
-        if now.timeIntervalSince(processesRead.time) > 1 {
-            processesRead = (now, CA.audioProcessInfos().filter(\.playing))
-        }
+        refreshPlayingProcesses(now)
         let own = getpid()
         if processesRead.processes.contains(where: { $0.pid != own && $0.outputDevices.contains(uid) }) {
             return false
@@ -351,12 +361,30 @@ extension RouterModel {
     }
 
     /// Whether an application source plays nothing now (no process of it outputs audio).
+    /// The playing processes read anew in the background when older than a second (the first
+    /// time right here: there is nothing to show yet).
+    func refreshPlayingProcesses(_ now: Date = Date()) {
+        guard now.timeIntervalSince(processesRead.time) > 1, !processesReading else { return }
+        if processesRead.time == .distantPast {
+            processesRead = (now, CA.audioProcessInfos().filter(\.playing))
+            return
+        }
+        processesReading = true
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let processes = CA.audioProcessInfos().filter(\.playing)
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated {
+                    self?.processesRead = (Date(), processes)
+                    self?.processesReading = false
+                }
+            }
+        }
+    }
+
     func isIdleApp(_ kind: MixSource.Kind) -> Bool {
         guard case let .app(bundleID, _) = kind else { return false }
         let now = Date()
-        if now.timeIntervalSince(processesRead.time) > 1 {
-            processesRead = (now, CA.audioProcessInfos().filter(\.playing))
-        }
+        refreshPlayingProcesses(now)
         // Playing now (its helpers too); hidden only after 5 s of silence (no flicker in pauses).
         if processesRead.processes.contains(where: { $0.bundleID == bundleID || $0.bundleID.hasPrefix(bundleID + ".") }) {
             deviceLastHeard["app:" + bundleID] = now

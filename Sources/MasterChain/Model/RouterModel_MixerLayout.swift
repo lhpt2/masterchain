@@ -66,9 +66,53 @@ extension RouterModel {
         mixerState.mixerStripWidths = [:]
     }
 
-    /// Every plugin view in the mixer shown again.
+    /// Every plugin view in the mixer closed again (the default).
     func resetMixerViews() {
-        mixerState.mixerHiddenViews = []
+        mixerState.mixerShownViews = []
+    }
+
+    /// A stable strip ID for an output pair's plugin views.
+    nonisolated static func outputStripID(_ pair: Int) -> UUID {
+        UUID(uuidString: String(format: "0000FFFF-0000-0000-0000-%012d", pair)) ?? UUID()
+    }
+
+    /// The output pair a strip ID stands for (an output in a mute group or fader link), nil for
+    /// a mix.
+    static func outputPair(ofStrip id: UUID) -> Int? {
+        let text = id.uuidString
+        let prefix = "0000FFFF-0000-0000-0000-"
+        guard text.hasPrefix(prefix) else { return nil }
+        return Int(text.dropFirst(prefix.count))
+    }
+
+    /// Every mixer strip with its effects: the outputs', the mixes' own and their sources'.
+    func mixerStripEffects() -> [(UUID, [EffectSlot])] {
+        var strips = chainPairs.map { (Self.outputStripID($0), chain(for: $0)) }
+        for mix in inputMixes {
+            strips.append((mix.id, sourceChainEntry(Self.mixChainKey(mix.id)).effects))
+            for source in mix.sources {
+                strips.append((source.id, sourceChainEntry(source.chainKey).effects))
+            }
+        }
+        return strips
+    }
+
+    /// Every plugin view in every mixer strip opened or closed.
+    func setAllMixerViews(_ shown: Bool) {
+        guard shown else {
+            mixerState.mixerShownViews = []
+            return
+        }
+        var keys = Set<String>()
+        func add(_ strip: UUID, _ effects: [EffectSlot]) {
+            for slot in effects where hasMixerView(slot) {
+                keys.insert("\(strip.uuidString)/\(slot.id.uuidString)")
+            }
+        }
+        for (strip, effects) in mixerStripEffects() {
+            add(strip, effects)
+        }
+        mixerState.mixerShownViews = keys
     }
 
     /// Whether a mix is folded in the mixer (only its own strip shows).
@@ -89,17 +133,17 @@ extension RouterModel {
         mixerState.mixerCollapsedMixes = collapsed ? Set(inputMixes.map(\.id.uuidString)) : []
     }
 
-    /// Whether an effect's small view is shown in a mixer strip (it is unless hidden there).
+    /// Whether an effect's small view is shown in a mixer strip (only once opened there).
     func showsMixerView(_ slotID: UUID, in strip: UUID) -> Bool {
-        !mixerState.mixerHiddenViews.contains("\(strip.uuidString)/\(slotID.uuidString)")
+        mixerState.mixerShownViews.contains("\(strip.uuidString)/\(slotID.uuidString)")
     }
 
     func setShowsMixerView(_ shown: Bool, _ slotID: UUID, in strip: UUID) {
         let key = "\(strip.uuidString)/\(slotID.uuidString)"
         if shown {
-            mixerState.mixerHiddenViews.remove(key)
+            mixerState.mixerShownViews.insert(key)
         } else {
-            mixerState.mixerHiddenViews.insert(key)
+            mixerState.mixerShownViews.remove(key)
         }
     }
 
@@ -109,7 +153,7 @@ extension RouterModel {
         switch slot.kind {
         case let .eq(profileID): eqProfile(profileID) != nil
         case .jsfx:
-            #if JSFX_GRAPHICS
+            #if JSFX && !MINIMAL
                 jsfxInfo(slot.id)?.hasGraphics == true
             #else
                 false

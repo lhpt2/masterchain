@@ -48,7 +48,7 @@ struct OutputStrip: View {
 
     /// A stable ID for the strip's plugin views.
     private var stripID: UUID {
-        UUID(uuidString: String(format: "0000FFFF-0000-0000-0000-%012d", pair)) ?? UUID()
+        RouterModel.outputStripID(pair)
     }
 
     var body: some View {
@@ -119,13 +119,16 @@ struct OutputStrip: View {
             .frame(maxWidth: .infinity, minHeight: stripFooterHeight, maxHeight: stripFooterHeight, alignment: .topLeading)
         }
         .modifier(StripBackground(highlighted: true, tint: model.pairColor(pair), key: "out-\(pair)"))
+        .modifier(SelectableStrip(ref: .output(pair)))
         .contextMenu {
+            SelectionMenu(ref: .output(pair))
             Button("Effects…") { model.showEffectsEditor(pair: pair) }
             #if !MINIMAL
                 Button("Single view…") { model.showRack(pair: pair) }
             #endif
             Button("Post-fader effects…") { model.showEffectsEditor(pair: model.postChain(pair)) }
             Divider()
+            MixGroupsMenu(mix: stripID)
             RecallSafeToggle(key: RouterModel.recallSafeKey(pair: pair))
         }
     }
@@ -202,14 +205,7 @@ struct PairSourcesMenu: View {
             ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, mix in
                 let on = mix.outputPairs.contains(pair)
                 Button {
-                    model.updateMix(mix.id) { mix in
-                        if on {
-                            mix.outputPairs.removeAll { $0 == pair }
-                            mix.pairRoutes[String(pair)] = nil
-                        } else {
-                            mix.outputPairs = (mix.outputPairs + [pair]).sorted()
-                        }
-                    }
+                    model.toggleMix(mix.id, onPair: pair)
                 } label: {
                     if on {
                         Label(model.mixName(index), systemImage: "checkmark")

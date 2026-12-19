@@ -28,6 +28,7 @@ extension RouterModel {
     }
 
     func start() {
+        refreshFeedbackInputs(force: true)
         audioState.errorMessage = nil
         // Nothing plays past MasterChain while it sets up (released in `started`).
         if selectedDevice != nil {
@@ -54,11 +55,16 @@ extension RouterModel {
         pendingStart = nil
         guard let device = selectedDevice else { return }
         audioState.combinationPresentAtStart = InterfaceCombination.current?.presentUIDs ?? []
+        // Before the taps are made: they tap the system output.
+        moveSystemOutputToMasterChain()
         audioState.phase = audioState.phase.settingUp
         let uid = device.uid
         // Set up off the main thread (Core Audio can take its time): the menu bar stays
         // responsive meanwhile and shows that audio is starting.
-        router.start(outputDeviceUID: uid, captureUID: captureDevice?.uid, captureAll: capturesAllDevices, before: {
+        // On "MasterChain System": that one tapped, even if Core Audio reports the new system
+        // output a moment later (the tap would sit on the one before – nothing to hear).
+        let systemOutput = systemOutputOnMasterChain && CA.deviceID(forUID: MasterChainDevices.systemUID) != nil ? MasterChainDevices.systemUID : nil
+        router.start(outputDeviceUID: uid, captureUID: captureDevice?.uid ?? systemOutput, captureAll: capturesAllDevices, before: {
             // The MasterChain devices back where they wait while MasterChain runs (handed to the
             // stereo mix's device when it quit).
             MasterChainDevices.takeBack(playingOn: StereoRouter.subDevices(of: uid)?.main ?? uid)

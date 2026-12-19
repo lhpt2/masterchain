@@ -214,11 +214,27 @@ fn read_text(path: &Path) -> Option<String> {
     Some(String::from_utf8_lossy(&data).into_owned())
 }
 
+/// A search folder's name next to a plugin another folder has too: "REAPER" for REAPER's
+/// Effects folder, else the folder's own name.
+fn folder_title(root: &Path) -> String {
+    let name = root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let parent = root.parent().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    if name == "Effects" && parent == "REAPER" {
+        "REAPER".into()
+    } else {
+        name
+    }
+}
+
 /// Scans the folders recursively (hidden files and folders skipped; at most `max_files` files
-/// looked at). Missing folders are skipped; each file is listed once. Sorted by folder, then
-/// name (ignoring case).
+/// looked at). Missing folders are skipped; each file is listed once. The same plugin (same
+/// path under its search folder) in several folders: once if the files are the same (the first
+/// folder's), else each, with its search folder's name after the name from the second on.
+/// Sorted by folder, then name (ignoring case).
 pub fn scan(folders: &[PathBuf], max_files: usize) -> Vec<Entry> {
     let mut seen = HashSet::new();
+    // relative path → the contents listed under it
+    let mut relative: std::collections::HashMap<String, Vec<Vec<u8>>> = std::collections::HashMap::new();
     let mut result = Vec::new();
     let mut visited = 0;
     for folder in folders {
@@ -246,13 +262,23 @@ pub fn scan(folders: &[PathBuf], max_files: usize) -> Vec<Entry> {
                 if !meta.is_file() || meta.len() > MAX_FILE_SIZE || IGNORED_EXTENSIONS.contains(&extension.as_str()) {
                     continue;
                 }
-                let resolved = std::fs::canonicalize(&path).unwrap_or(path);
+                let resolved = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
                 let text_path = resolved.to_string_lossy().into_owned();
                 if seen.contains(&text_path) {
                     continue;
                 }
-                let Some(info) = read_text(&resolved).as_deref().and_then(analyze) else { continue };
+                let Some(text) = read_text(&resolved) else { continue };
+                let Some(mut info) = analyze(&text) else { continue };
                 seen.insert(text_path.clone());
+                let key = path.strip_prefix(&root).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| text_path.clone());
+                let listed = relative.entry(key).or_default();
+                if listed.iter().any(|c| c == text.as_bytes()) {
+                    continue;
+                }
+                if !listed.is_empty() {
+                    info.name = format!("{} — {}", info.name, folder_title(&root));
+                }
+                listed.push(text.into_bytes());
                 let folder = resolved
                     .parent()
                     .and_then(|p| p.strip_prefix(&root).ok())
@@ -356,6 +382,24 @@ mod tests {
         assert!(!contains_audio_read("spl0 = spl1 = osc * 0.5"));
         assert!(!contains_audio_read("spl(i) = 0"));
         assert!(!contains_audio_read("splitter = 1"));
+    }
+
+    #[test]
+    fn same_plugin_in_several_folders() {
+        let base = std::env::temp_dir().join(format!("mc-jsfx-dup-{}", std::process::id()));
+        let (a, b, c) = (base.join("REAPER/Effects"), base.join("Mine"), base.join("Other"));
+        for dir in [&a, &b, &c] {
+            std::fs::create_dir_all(dir.join("x")).unwrap();
+        }
+        let plugin = "desc:Comp\nslider1:0<0,1>A\n@sample\nspl0=spl0;\n";
+        std::fs::write(a.join("x/comp"), plugin).unwrap();
+        std::fs::write(b.join("x/comp"), plugin).unwrap(); // the same: once
+        std::fs::write(c.join("x/comp"), plugin.replace("spl0;", "spl0*2;")).unwrap(); // different
+        let entries = scan(&[a, b, c], 1000);
+        let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, ["Comp", "Comp — Other"]);
+        assert!(entries[0].path.contains("REAPER/Effects"));
+        std::fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]

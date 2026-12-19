@@ -81,6 +81,22 @@ final class MediaKeyTap {
         source = nil
     }
 
+    /// What the volume keys' events were (~/Library/Logs/MasterChain/volume-keys.log), to tell
+    /// a keyboard's from a speaker's.
+    static func log(_ line: String) {
+        let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/MasterChain", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent("volume-keys.log")
+        let text = "\(Date()) \(line)\n"
+        if let handle = try? FileHandle(forWritingTo: url) {
+            handle.seekToEndOfFile()
+            handle.write(Data(text.utf8))
+            try? handle.close()
+        } else {
+            try? Data(text.utf8).write(to: url)
+        }
+    }
+
     fileprivate func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         // macOS disables taps that are too slow or when the user interacts with secure input.
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
@@ -110,6 +126,13 @@ final class MediaKeyTap {
         default: return Unmanaged.passUnretained(event)
         }
 
+        // Where the key came from (a keyboard, a remote, an app passing keys on), logged for now
+        // – to tell a speaker's own buttons from those without leaving out remotes and apps.
+        let sourcePID = event.getIntegerValueField(.eventSourceUnixProcessID)
+        let sourceState = event.getIntegerValueField(.eventSourceStateID)
+        if isDown {
+            Self.log("key \(key) pid=\(sourcePID) state=\(sourceState) keyboardType=\(event.getIntegerValueField(.keyboardEventKeyboardType))")
+        }
         let fine = nsEvent.modifierFlags.contains([.option, .shift])
         let handled = MainActor.assumeIsolated { handler(key, isDown, fine) }
         return handled ? nil : Unmanaged.passUnretained(event)

@@ -16,10 +16,11 @@
 //! the name, more values, a NUL byte, then the plugin's own serialized data.
 
 use crate::rpl::{escape, number, tokenize};
+use base64::Engine;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-const MAX_SLIDERS: u32 = 256;
+pub(crate) const MAX_SLIDERS: u32 = 256;
 
 /// A JSFX preset: its name, slider values and the plugin's own data (`@serialize`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -180,9 +181,136 @@ pub fn js_file_name(path: &str) -> String {
     format!("js-{}.ini", relative.replace(['/', '\\', ':'], "_"))
 }
 
+// ---- Audio Units and CLAP: presets that are the plugin's state ---------------------------
+
+/// A preset of an Audio Unit or a CLAP effect: its name and the plugin's state (an Audio Unit's
+/// property list; a CLAP effect's state as its state extension gives it).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct StatePreset {
+    pub name: String,
+    #[serde(default, with = "crate::effects::base64_vec")]
+    pub state: Vec<u8>,
+}
+
+/// The kinds of plugins whose presets are their state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StateKind {
+    AudioUnit,
+    Clap,
+}
+
+impl StateKind {
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "au" => Some(Self::AudioUnit),
+            "clap" => Some(Self::Clap),
+            _ => None,
+        }
+    }
+}
+
+/// A preset's data as REAPER keeps it (preset files, `.rpl`):
+/// - Audio Unit: REAPER's header (as in a chain), the property list, then the preset's name
+///   (its length with the NUL, the name, NUL) and 5 zero bytes;
+/// - CLAP: text lines separated by NUL – `CFG 4 0 0 <name>`, `<STATE`, the state in base64
+///   lines, `>` – as in a chain.
+pub fn state_blob(kind: StateKind, preset: &StatePreset) -> Vec<u8> {
+    match kind {
+        StateKind::AudioUnit => {
+            let mut out = Vec::new();
+            for v in [1001u32, 0, 2, 1, 0, 2, 0, 2, 1, 0, 2, 0, preset.state.len() as u32] {
+                out.extend_from_slice(&v.to_le_bytes());
+            }
+            out.extend_from_slice(&preset.state);
+            let name = preset.name.replace('\0', "");
+            out.extend_from_slice(&(name.len() as u32 + 1).to_le_bytes());
+            out.extend_from_slice(name.as_bytes());
+            out.extend_from_slice(&[0; 6]);
+            out
+        }
+        StateKind::Clap => {
+            let mut lines = vec![format!("CFG 4 0 0 {}", escape(&preset.name)), "<STATE".to_string()];
+            let encoded = base64::engine::general_purpose::STANDARD.encode(&preset.state);
+            lines.extend(encoded.as_bytes().chunks(256).map(|c| String::from_utf8_lossy(c).into_owned()));
+            lines.push(">".into());
+            let mut out = lines.join("\0").into_bytes();
+            out.push(0);
+            out
+        }
+    }
+}
+
+/// The state in a preset's data (see `state_blob`); `None` if it holds none.
+pub fn state_of(kind: StateKind, blob: &[u8]) -> Option<Vec<u8>> {
+    match kind {
+        StateKind::AudioUnit => crate::reaper::au_state(blob),
+        StateKind::Clap => {
+            let parts: Vec<&[u8]> = blob.split(|b| *b == 0).collect();
+            let start = parts.iter().position(|p| p.trim_ascii() == b"<STATE")? + 1;
+            let text: String = parts[start..].iter().take_while(|p| p.trim_ascii() != b">").map(|p| String::from_utf8_lossy(p).trim().to_string()).collect();
+            crate::rpl::decode_base64(&text)
+        }
+    }
+}
+
+/// The presets of a preset file of an Audio Unit or a CLAP effect (those without a state left
+/// out).
+pub fn read_states(kind: StateKind, text: &str) -> Vec<StatePreset> {
+    parse_ini(text).into_iter().filter_map(|(name, blob)| Some(StatePreset { state: state_of(kind, &blob)?, name })).collect()
+}
+
+/// A preset file's text for presets of an Audio Unit or a CLAP effect.
+pub fn write_states(kind: StateKind, presets: &[StatePreset]) -> String {
+    serialize_ini(&presets.iter().map(|p| (p.name.clone(), state_blob(kind, p))).collect::<Vec<_>>())
+}
+
+/// How REAPER names a plugin in its preset file names: what isn't a letter or digit becomes `_`.
+fn file_part(text: &str) -> String {
+    text.chars().map(|c| if c.is_alphanumeric() { c } else { '_' }).collect()
+}
+
+/// The preset file of an Audio Unit in REAPER's `presets` folder: `au-<maker>_<name>.ini`.
+pub fn au_file_name(manufacturer: &str, name: &str) -> String {
+    format!("au-{}_{}.ini", file_part(manufacturer), file_part(name))
+}
+
+/// The preset file of a CLAP effect in REAPER's `presets` folder: `clap-<ID>.ini`
+/// (`michaelwillis.dragonfly.plate` → `clap-michaelwillis_dragonfly_plate.ini`).
+pub fn clap_file_name(id: &str) -> String {
+    format!("clap-{}.ini", file_part(id))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Saved in REAPER (macOS): a preset of the Audio Unit Luftikus, of the CLAP Dragonfly Plate.
+    const REAPER_AU: &str = include_str!("../testdata/au-lkjb_Luftikus.ini");
+    const REAPER_CLAP: &str = include_str!("../testdata/clap-michaelwillis_dragonfly_plate.ini");
+    // The same CLAP preset as REAPER saves it to a file: the plugin's state.
+    const REAPER_CLAP_STATE: &[u8] = include_bytes!("../testdata/dragonfly.CLAPPRESET");
+
+    #[test]
+    fn audio_unit_presets_as_reaper_keeps_them() {
+        let presets = read_states(StateKind::AudioUnit, REAPER_AU);
+        assert_eq!(presets.len(), 1);
+        assert_eq!(presets[0].name, "luftikus_reaper");
+        assert!(presets[0].state.starts_with(b"<?xml") && presets[0].state.ends_with(b"</plist>\n"));
+        // written back byte for byte as REAPER wrote it
+        assert_eq!(parse_ini(&write_states(StateKind::AudioUnit, &presets)), parse_ini(REAPER_AU));
+        assert_eq!(au_file_name("lkjb", "Luftikus"), "au-lkjb_Luftikus.ini");
+    }
+
+    #[test]
+    fn clap_presets_as_reaper_keeps_them() {
+        let presets = read_states(StateKind::Clap, REAPER_CLAP);
+        assert_eq!(presets.len(), 1);
+        assert_eq!(presets[0].name, "dragonfly_reaper");
+        assert_eq!(presets[0].state, REAPER_CLAP_STATE);
+        let again = read_states(StateKind::Clap, &write_states(StateKind::Clap, &presets));
+        assert_eq!(again, presets);
+        assert_eq!(clap_file_name("michaelwillis.dragonfly.plate"), "clap-michaelwillis_dragonfly_plate.ini");
+    }
     use base64::Engine;
 
     // As REAPER wrote it (from a shared preset collection): loser/3BandEQ.

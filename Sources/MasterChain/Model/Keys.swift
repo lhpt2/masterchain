@@ -41,6 +41,8 @@ enum Keys {
     static let colorCodePairs = "colorCodePairs"
     static let currentStates = "currentStatesByDevice"
     static let newAppMixIDs = "newAppMixIDs"
+    /// The minimal edition's one mix (apart from the other editions' mixes).
+    static let minimalMix = "minimalMix"
     static let dockedMixID = "dockedMixID"
     static let device = "outputDeviceUID"
     /// Identical interfaces (the same model) on different USB ports told apart (default: no – an
@@ -48,6 +50,12 @@ enum Keys {
     static let devicesByPort = "devicesByUSBPort"
     /// Delay compensation per interface output too, not only per interface (Settings → Audio).
     static let delayPerOutput = "delayPerOutput"
+    /// "MasterChain System" is the system output while MasterChain runs (Settings → Audio).
+    static let systemOutputOnMasterChain = "systemOutputOnMasterChain"
+    /// The system output before (given back when MasterChain quits or the setting is off).
+    /// The device the MasterChain devices are made on (nil: chosen automatically).
+    static let masterChainBaseDevice = "masterChainBaseDevice"
+    static let systemOutputBefore = "systemOutputBefore"
     /// The interface to play on while the chosen one is gone (empty: none) – Settings → Audio.
     static let fallbackDevice = "fallbackDeviceUID"
     /// Playing on the fallback: the interface it stands in for (switched back once it's there).
@@ -76,10 +84,11 @@ enum Keys {
     /// The outputs (pair numbers, comma-separated) whose effects the menu leaves out.
     static let menuHiddenEffectPairs = "menuHiddenEffectPairs"
     static let mixerFaderShare = "mixerFaderShare"
-    static let mixerHiddenViews = "mixerHiddenViews"
+    static let mixerShownViews = "mixerShownViews"
     static let mixerCollapsedMixes = "mixerCollapsedMixes"
     static let mixerShowsIdleDevices = "mixerShowsIdleDevices"
     static let mixerShowsIdleSources = "mixerShowsIdleSources"
+    static let mixerShowsGroupBar = "mixerShowsGroupBar"
     static let mixerShowsLoudness = "mixerShowsLoudness"
     /// The sources' faders show their RMS and loudness too (the engine measures them then).
     static let sourceMeterDetail = "sourceMeterDetail"
@@ -89,9 +98,9 @@ enum Keys {
     static let openPluginWindows = "openPluginWindows"
     static let overviewColumns = "overviewColumns"
     static let overviewHotKey = "overviewHotKey"
-    static let overviewMixerHeight = "overviewMixerHeight"
     static let overviewShortcut = "overviewShortcut"
-    static let overviewShowsMixer = "overviewShowsMixer"
+    /// The overview's layout (`OverviewLayout`, JSON).
+    static let overviewLayout = "overviewLayout"
     static let overviewViews = "overviewViews"
     static let pairColors = "pairColors"
     static let pluginFavorites = "pluginFavorites"
@@ -114,9 +123,9 @@ enum Keys {
     static let midiInput = "midiInput"
     static let midiOutput = "midiOutput"
     /// Chains saved in REAPER's FX chains folder (else MasterChain's own).
-    static let chainsInReaper = "chainsInReaper"
+    static let chainFolderOrder = "chainFolderOrder"
     /// Your presets saved in REAPER's presets folder (else MasterChain's own).
-    static let presetsInReaper = "presetsInReaper"
+    static let presetFolderOrder = "presetFolderOrder"
     static let realtimeBufferFrames = "realtimeBufferFrames"
     static let restoreWindowsWithChains = "restoreWindowsWithChains"
     static let routes = "routesByDevice"
@@ -140,12 +149,17 @@ enum Keys {
     static let startupStates = "startupStatesByDevice"
     static let volumeKeys = "volumeKeysEnabled"
     static let volumeKeysChangeIdleOutputs = "volumeKeysChangeIdleOutputs"
+    static let deviceButtonsTarget = "deviceButtonsTarget"
+    static let deviceButtonMixes = "deviceButtonMixes"
+    static let deviceButtonPairs = "deviceButtonPairs"
+    static let menuMixes = "menuMixes"
+    static let volumeKeyMixes = "volumeKeyMixes"
     static let volumes = "pairVolumesByDevice"
 
     /// Keys deliberately in no settings file or scene: markers of what MasterChain did or saw
     /// (each other key has its place in a `settingFields` list; scripts/check_setting_keys.py
     /// checks that in CI).
-    static let transient: Set<String> = [masterChainDevicesMade, currentSceneDigest, failoverFrom, audioCaptureGranted]
+    static let transient: Set<String> = [masterChainDevicesMade, currentSceneDigest, failoverFrom, audioCaptureGranted, systemOutputBefore]
 }
 
 /// A setting kept in the user defaults, typed: its saved value, else `fallback`. For property

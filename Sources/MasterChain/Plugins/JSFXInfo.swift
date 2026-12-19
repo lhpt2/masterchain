@@ -8,7 +8,7 @@ struct JSFXInfo: Equatable {
     var inputs: Int
     var outputs: Int
     var sliders: [JSFXSlider]
-    /// Has its own graphics (`@gfx`) that this version shows (never without `Features.jsfxGraphics`).
+    /// Has its own graphics (`@gfx`).
     var hasGraphics: Bool
     /// The plugin's own preset library (`.rpl` next to it), or "" if it has none.
     var factoryBankPath: String

@@ -187,7 +187,7 @@ fn guid() -> String {
     format!("{{{}}}", Uuid::new_v4().to_string().to_uppercase())
 }
 
-fn base64_lines(data: &[u8]) -> Vec<String> {
+pub(crate) fn base64_lines(data: &[u8]) -> Vec<String> {
     let text = base64::engine::general_purpose::STANDARD.encode(data);
     text.as_bytes().chunks(128).map(|c| String::from_utf8_lossy(c).into_owned()).collect()
 }
@@ -209,7 +209,7 @@ pub fn jsfx_reaper_path(path: &str) -> String {
 
 /// REAPER's header of an Audio Unit's data: 2 inputs, 2 outputs, each pin on its own channel;
 /// then the length of the property list.
-fn au_data(state: &[u8]) -> Vec<u8> {
+pub(crate) fn au_data(state: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut int = |v: u32| out.extend_from_slice(&v.to_le_bytes());
     for v in [1001, 0, 2, 1, 0, 2, 0, 2, 1, 0, 2, 0, state.len() as u32] {
@@ -223,7 +223,7 @@ fn au_data(state: &[u8]) -> Vec<u8> {
 /// The state in REAPER's data of an Audio Unit: after its header (1001, 0, the inputs' and the
 /// outputs' pin masks, each a count and 8 bytes per pin), the length and the state itself; data
 /// of another layout: the property list in it.
-fn au_state(data: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn au_state(data: &[u8]) -> Option<Vec<u8>> {
     let int = |o: usize| data.get(o..o + 4).map(|b| u32::from_le_bytes(b.try_into().unwrap()) as usize);
     if int(0) == Some(1001) {
         let outputs = 12 + int(8)? * 8;
@@ -276,17 +276,34 @@ fn effect_chunk(effect: &Effect) -> Chunk {
     }
 }
 
-/// A JSFX's state line: its slider values (1 … 64), `-` for those not set.
+/// A JSFX's state line as REAPER writes it: sliders 1 … 64, `-` for those not set; with
+/// sliders beyond (up to 256) then the preset name (none here) and sliders 65 … 256.
 fn js_values(sliders: &BTreeMap<u32, f64>) -> String {
-    (0..64u32).map(|i| sliders.get(&i).map_or("-".into(), |v| number(*v))).collect::<Vec<_>>().join(" ")
+    let value = |i: u32| sliders.get(&i).map_or("-".into(), |v| number(*v));
+    let mut fields: Vec<String> = (0..64u32).map(value).collect();
+    let last = sliders.keys().copied().filter(|&i| i < crate::reaper_presets::MAX_SLIDERS).max().unwrap_or(0);
+    if last >= 64 {
+        fields.push("\"\"".into());
+        fields.extend((64..=last).map(value));
+    }
+    fields.join(" ")
 }
 
+/// The slider values of a JSFX's state line (field 64, if there, is the preset name).
 fn js_sliders(chunk: &Chunk) -> BTreeMap<u32, f64> {
     let line = chunk.lines.iter().find_map(|l| match l {
         Line::Tokens(t) => Some(t),
         _ => None,
     });
-    line.map(|t| t.iter().enumerate().take(64).filter_map(|(i, v)| Some((i as u32, v.parse().ok()?))).collect()).unwrap_or_default()
+    let Some(tokens) = line else { return BTreeMap::new() };
+    tokens
+        .iter()
+        .enumerate()
+        .filter(|(position, _)| *position != 64)
+        .map(|(position, v)| ((if position < 64 { position } else { position - 1 }) as u32, v))
+        .filter(|(i, _)| *i < crate::reaper_presets::MAX_SLIDERS)
+        .filter_map(|(i, v)| Some((i, v.parse().ok()?)))
+        .collect()
 }
 
 /// An effect from its chunk (`None`: a kind MasterChain doesn't run, e.g. VST).
@@ -397,6 +414,14 @@ fn own_chunk(slot: &Slot) -> Option<Chunk> {
     if slot.separate_process {
         own.line(&["SEPARATE_PROCESS", "1"]);
     }
+    // A JSFX's own data (`@serialize`): its settings, for plugins that keep them there.
+    if let Some(data) = slot.jsfx_data.as_ref().filter(|d| !d.is_empty()) {
+        let mut chunk = Chunk::new("JSDATA", &[]);
+        for line in base64_lines(data) {
+            chunk.raw(line);
+        }
+        own.child(chunk);
+    }
     if let Some(window) = slot.window.as_ref().and_then(json_line) {
         own.line(&["WINDOW", &window]);
     }
@@ -448,6 +473,9 @@ fn gain_of(chunk: &Chunk) -> Option<(bool, f64)> {
 fn apply_own(slot: &mut Slot, own: &Chunk) {
     if own.get("SEPARATE_PROCESS").is_some_and(|v| v.first().is_some_and(|v| v == "1")) {
         slot.separate_process = true;
+    }
+    if let Some(data) = own.chunk("JSDATA").and_then(|c| decode_base64(&c.data())).filter(|d| !d.is_empty()) {
+        slot.jsfx_data = Some(data);
     }
     if let Some(window) = own.get("WINDOW").and_then(|v| v.first()).and_then(|w| crate::json::from_str(w).ok()) {
         slot.window = Some(window);
@@ -537,6 +565,7 @@ fn slots_of(lines: &[Line]) -> (Vec<Slot>, Option<&Chunk>, usize) {
             wet: entry.wet.filter(|w| *w < 1.0),
             window: None,
             separate_process: false,
+            jsfx_data: None,
         };
         if let Some(own) = entry.own {
             apply_own(&mut slot, own);
@@ -819,6 +848,7 @@ fn source_of(track: &Chunk) -> Option<MixSource> {
         solo,
         chain: ext_value(track, "chain"),
         linked_gain: ext_value(track, "linked").is_some_and(|v| v == "1"),
+        extra: Default::default(),
     })
 }
 
@@ -844,7 +874,7 @@ pub fn tracks_to_mixer(text: &str, name: &str) -> ImportedMixer {
         .collect();
 
     let mut result = ImportedMixer::default();
-    let mut loose = InputMix { id: Uuid::new_v4(), name: name.into(), sources: vec![], volume_db: 0.0, muted: false, solo: false, pan: 0.0, output_pairs: vec![0], pair_routes: BTreeMap::new(), into_mixes: vec![], into_routes: BTreeMap::new() };
+    let mut loose = InputMix { id: Uuid::new_v4(), name: name.into(), sources: vec![], volume_db: 0.0, muted: false, solo: false, pan: 0.0, output_pairs: vec![0], pair_routes: BTreeMap::new(), into_mixes: vec![], into_routes: BTreeMap::new(), extra: Default::default() };
     let mut depth = 0i32;
     let mut current: Option<InputMix> = None;
     let mut used_keys: std::collections::BTreeSet<String> = Default::default();
@@ -881,7 +911,7 @@ pub fn tracks_to_mixer(text: &str, name: &str) -> ImportedMixer {
                 output_pairs.push(0);
             }
             let pair_routes = ext_value(t, "routes").map(|s| parse_routes(&s)).unwrap_or_default();
-            let mix = InputMix { id, name: if track_name.is_empty() { "Mix".into() } else { track_name.clone() }, sources: vec![], volume_db, muted, solo, pan, output_pairs, pair_routes, into_mixes: vec![], into_routes: BTreeMap::new() };
+            let mix = InputMix { id, name: if track_name.is_empty() { "Mix".into() } else { track_name.clone() }, sources: vec![], volume_db, muted, solo, pan, output_pairs, pair_routes, into_mixes: vec![], into_routes: BTreeMap::new(), extra: Default::default() };
             let key = mix.chain_key();
             let mut skipped = result.skipped_effects;
             let chain = chain_of(t, &key, &mix.name, &mut skipped);
@@ -1015,7 +1045,7 @@ mod tests {
     use super::*;
 
     fn slot(effect: Effect, bypassed: bool) -> Slot {
-        Slot { effect, bypassed, input_gain: 0.0, output_gain: 0.0, wet: None, window: None, separate_process: false }
+        Slot { effect, bypassed, input_gain: 0.0, output_gain: 0.0, wet: None, window: None, separate_process: false, jsfx_data: None }
     }
 
     fn chain() -> ChainPreset {
@@ -1108,6 +1138,49 @@ mod tests {
     }
 
     #[test]
+    fn jsfx_data_through_an_rfxchain() {
+        let mut c = chain();
+        let data: Vec<u8> = (0..=255u8).cycle().take(2000).collect();
+        assert!(matches!(c.slots[1].effect, Effect::Jsfx { .. }));
+        c.slots[1].jsfx_data = Some(data.clone());
+        let back = rfx_to_chain(&chain_to_rfx(&c), "x").0;
+        assert_eq!(back.slots[1].jsfx_data.as_deref(), Some(data.as_slice()));
+        assert_eq!(back.slots[1].effect, c.slots[1].effect);
+        assert_eq!(back.slots[2].jsfx_data, None);
+    }
+
+    #[test]
+    fn more_than_64_sliders_as_reaper_writes_them() {
+        let sliders: BTreeMap<u32, f64> = [(0, 1.0), (63, 2.0), (64, 3.0), (255, 4.0)].into();
+        let line = js_values(&sliders);
+        let fields: Vec<&str> = line.split(' ').collect();
+        assert_eq!(fields.len(), 64 + 1 + 192);
+        assert_eq!((fields[63], fields[64], fields[65], fields[256]), ("2", "\"\"", "3", "4"));
+        // up to 64: the line as before
+        assert_eq!(js_values(&[(1, 0.5)].into()).split(' ').count(), 64);
+        let mut c = chain();
+        c.slots[1].effect = Effect::Jsfx { path: "loser/3BandEQ".into(), sliders: sliders.clone() };
+        let back = rfx_to_chain(&chain_to_rfx(&c), "x").0;
+        let Effect::Jsfx { sliders: read, .. } = &back.slots[1].effect else { panic!() };
+        assert_eq!(read, &sliders);
+    }
+
+    #[test]
+    fn reads_a_chain_reaper_saved() {
+        // REAPER 7 (macOS): a JSFX, the Audio Unit Luftikus, the CLAP Dragonfly Plate
+        let (chain, skipped) = rfx_to_chain(include_str!("../testdata/test_masterchain.RfxChain"), "test");
+        assert_eq!((chain.slots.len(), skipped), (3, 0));
+        let Effect::Jsfx { path, sliders } = &chain.slots[0].effect else { panic!() };
+        assert!(path.ends_with("Dis-Treasure (Tukan)"), "{path}");
+        assert_eq!((sliders[&3], sliders[&4], sliders[&7]), (8.0, 7.6, 253.0));
+        let Effect::AudioUnit { state: Some(state), .. } = &chain.slots[1].effect else { panic!() };
+        let preset = crate::reaper_presets::read_states(crate::reaper_presets::StateKind::AudioUnit, include_str!("../testdata/au-lkjb_Luftikus.ini"));
+        assert_eq!(state, &preset[0].state);
+        let Effect::Clap { state: Some(state), .. } = &chain.slots[2].effect else { panic!() };
+        assert!(state.starts_with(b"__dpf_state_begin__"));
+    }
+
+    #[test]
     fn chain_file_names() {
         assert_eq!(chain_file_name("Vocal / Live"), "Vocal - Live.RfxChain");
         assert_eq!(chain_file_name("  "), "Chain.RfxChain");
@@ -1129,13 +1202,13 @@ mod tests {
     }
 
     fn mixer() -> Mixer {
-        let music = MixSource { id: Uuid::new_v4(), kind: SourceKind::App { bundle_id: "com.apple.Music".into(), name: "Music".into() }, gain_db: -3.0, pan: -0.25, muted: false, solo: false, chain: None, linked_gain: true };
-        let mic = MixSource { id: Uuid::new_v4(), kind: SourceKind::Input { channel: 0 }, gain_db: 2.0, pan: 0.0, muted: true, solo: false, chain: None, linked_gain: false };
-        let guitar = MixSource { id: Uuid::new_v4(), kind: SourceKind::InputPair { first_channel: 2 }, gain_db: 0.0, pan: 0.0, muted: false, solo: true, chain: None, linked_gain: false };
-        let mix = InputMix { id: Uuid::new_v4(), name: "Stream".into(), sources: vec![music, mic.clone(), guitar], volume_db: -6.0, muted: false, solo: false, pan: 0.1, output_pairs: vec![0, 2], pair_routes: [("2".into(), 6)].into(), into_mixes: vec![], into_routes: BTreeMap::new() };
+        let music = MixSource { id: Uuid::new_v4(), kind: SourceKind::App { bundle_id: "com.apple.Music".into(), name: "Music".into() }, gain_db: -3.0, pan: -0.25, muted: false, solo: false, chain: None, linked_gain: true, extra: Default::default() };
+        let mic = MixSource { id: Uuid::new_v4(), kind: SourceKind::Input { channel: 0 }, gain_db: 2.0, pan: 0.0, muted: true, solo: false, chain: None, linked_gain: false, extra: Default::default() };
+        let guitar = MixSource { id: Uuid::new_v4(), kind: SourceKind::InputPair { first_channel: 2 }, gain_db: 0.0, pan: 0.0, muted: false, solo: true, chain: None, linked_gain: false, extra: Default::default() };
+        let mix = InputMix { id: Uuid::new_v4(), name: "Stream".into(), sources: vec![music, mic.clone(), guitar], volume_db: -6.0, muted: false, solo: false, pan: 0.1, output_pairs: vec![0, 2], pair_routes: [("2".into(), 6)].into(), into_mixes: vec![], into_routes: BTreeMap::new(), extra: Default::default() };
         let mut mic2 = mic.clone();
         mic2.chain = Some("input:0#B".into());
-        let rec = InputMix { id: Uuid::new_v4(), name: "Recording".into(), sources: vec![mic2], volume_db: 0.0, muted: false, solo: false, pan: 0.0, output_pairs: vec![1], pair_routes: BTreeMap::new(), into_mixes: vec![], into_routes: BTreeMap::new() };
+        let rec = InputMix { id: Uuid::new_v4(), name: "Recording".into(), sources: vec![mic2], volume_db: 0.0, muted: false, solo: false, pan: 0.0, output_pairs: vec![1], pair_routes: BTreeMap::new(), into_mixes: vec![], into_routes: BTreeMap::new(), extra: Default::default() };
         let c = chain();
         Mixer {
             chains: vec![

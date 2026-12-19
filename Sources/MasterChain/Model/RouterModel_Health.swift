@@ -20,12 +20,18 @@ extension RouterModel {
             if audioState.cpuLoad != 0 {
                 audioState.cpuLoad = 0
             }
+            if audioState.cpuLoadAverage != 0 {
+                audioState.cpuLoadAverage = 0
+            }
             return
         }
         let perf = router.performance()
         // Set only when it shows differently (every change redraws what shows it).
         if abs(perf.load - audioState.cpuLoad) >= 0.01 {
             audioState.cpuLoad = perf.load
+        }
+        if abs(perf.average - audioState.cpuLoadAverage) >= 0.01 {
+            audioState.cpuLoadAverage = perf.average
         }
         if perf.dropouts != audioState.dropouts {
             if perf.dropouts > audioState.dropouts {
@@ -75,9 +81,16 @@ extension RouterModel {
         let uids = InterfaceCombination.isCombined(selectedUID)
             ? (InterfaceCombination.current?.presentUIDs ?? [])
             : [selectedUID]
+        let engineRate = router.sampleRate
         for uid in uids {
             guard let id = CA.deviceID(forUID: uid) else { continue }
-            latencies[uid] = DeviceLatency(output: Self.latency(of: id, scope: kAudioObjectPropertyScopeOutput))
+            var frames = Double(Self.latency(of: id, scope: kAudioObjectPropertyScopeOutput))
+            // In the engine's frames (the delays are counted in them): an interface may report
+            // at another rate (a drift-compensated Bluetooth device at 44.1 kHz).
+            if let rate = CA.double(id, kAudioDevicePropertyNominalSampleRate), rate > 0, engineRate > 0 {
+                frames *= engineRate / rate
+            }
+            latencies[uid] = DeviceLatency(output: Int(frames.rounded()))
         }
         audioState.deviceLatencies = latencies
         audioState.inputLatency = Self.latency(of: router.aggregateID, scope: kAudioObjectPropertyScopeInput)
@@ -132,7 +145,14 @@ extension RouterModel {
                 kept[DelayMath.Output(place.uid, place.index)] = DelayCompensation.total(place.uid, index: place.index)
             }
         }
-        guard let change = DelayMath.aligned(latencies: ms, kept: kept) else { return }
+        guard var change = DelayMath.aligned(latencies: ms, kept: kept) else { return }
+        // Your corrections by hand since the last alignment stay on top of the new values.
+        var aligned = DelayCompensation.aligned
+        for (uid, delay) in change.interfaces {
+            change.interfaces[uid] = max(delay + DelayCompensation.correction(uid), 0)
+            aligned[uid] = delay
+        }
+        DelayCompensation.aligned = aligned
         setDelays(change)
         viewState.fileRevision += 1
     }

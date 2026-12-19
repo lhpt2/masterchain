@@ -208,7 +208,7 @@ extension RouterModel {
                         node.update(profile: profile, sampleRate: sampleRate)
                         return node
                     case let .jsfx(path, sliders):
-                        #if JSFX
+                        #if JSFX && !MINIMAL
                             return jsfxNode(for: slot, path: path, sliders: sliders, sampleRate: sampleRate)
                         #else
                             // No JSFX host in this version: the effect passes audio through.
@@ -316,7 +316,7 @@ extension RouterModel {
         for (id, window) in viewState.jsfxGraphicsWindows where !slotIDs.contains(id) {
             window.close()
         }
-        #if JSFX_GRAPHICS
+        #if JSFX && !MINIMAL
             for (id, renderer) in jsfxRenderers where !slotIDs.contains(id) || (effectState.effectNodes[id] as? JSFXNode)?.info.hasGraphics != true {
                 if let window = viewState.jsfxGraphicsWindows[id] {
                     window.close()

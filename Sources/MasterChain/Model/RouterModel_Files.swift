@@ -18,30 +18,76 @@ extension RouterModel {
     /// MasterChain's own chains folder, named as REAPER's:
     /// ~/Library/Application Support/MasterChain/FXChains
     var ownChainsFolder: URL {
-        AppFolders.folder("FXChains")
+        FolderOrder.chains.ownFolder
     }
 
     /// REAPER's FX chains folder, if REAPER is installed.
     var reaperChainsFolder: URL? {
-        Reaper.folder("FXChains")
+        FolderOrder.chains.reaperFolder
     }
 
-    /// Where chains are saved (Settings → Chains & presets): REAPER's FX chains folder, or
-    /// MasterChain's own.
+    /// Where chains are saved: the first usable folder of the order set in Settings (REAPER's
+    /// FX chains folder first unless changed).
     var chainsFolder: URL {
-        effectState.chainsInReaper ? reaperChainsFolder ?? ownChainsFolder : ownChainsFolder
+        _ = effectState.chainFolderOrder
+        return FolderOrder.chains.saveFolder
     }
 
-    /// The saved chains: where they are saved, and the other folder read too.
+    /// The saved chains: where they are saved, and the other folders read too, in order.
     var chainLibrary: ChainLibrary {
-        ChainLibrary(folder: chainsFolder, otherFolders: [ownChainsFolder, reaperChainsFolder].compactMap(\.self))
+        _ = effectState.chainFolderOrder
+        let folders = FolderOrder.chains.folders
+        return ChainLibrary(folder: folders.first ?? ownChainsFolder, otherFolders: Array(folders.dropFirst()))
+    }
+
+    // MARK: Folder order (Settings)
+
+    func folderOrder(_ presets: Bool) -> [String] {
+        presets ? effectState.presetFolderOrder : effectState.chainFolderOrder
+    }
+
+    private func setFolderOrder(_ presets: Bool, _ entries: [String]) {
+        if presets {
+            effectState.presetFolderOrder = FolderOrder.normalized(entries)
+        } else {
+            effectState.chainFolderOrder = FolderOrder.normalized(entries)
+        }
+        viewState.fileRevision += 1
+    }
+
+    /// Lets the user add folders chains or presets are read from (and saved in, when first).
+    func addFolder(presets: Bool) {
+        let title = presets ? String(localized: "Add a presets folder") : String(localized: "Add a chains folder")
+        let order = folderOrder(presets)
+        let new = Dialogs.chooseFolders(title: title).map(\.path).filter { !order.contains($0) }
+        if !new.isEmpty { setFolderOrder(presets, order + new) }
+    }
+
+    func removeFolder(_ entry: String, presets: Bool) {
+        guard !FolderOrder.defaultEntries.contains(entry) else { return }
+        setFolderOrder(presets, folderOrder(presets).filter { $0 != entry })
+    }
+
+    func moveFolder(_ entry: String, by offset: Int, presets: Bool) {
+        var list = folderOrder(presets)
+        guard let index = list.firstIndex(of: entry), list.indices.contains(index + offset) else { return }
+        list.swapAt(index, index + offset)
+        setFolderOrder(presets, list)
+    }
+
+    /// Asks for a chain file anywhere on the disk and loads it into a pair (replacing its chain
+    /// or appending to it).
+    func loadChainFromFile(into pair: Int, append: Bool) {
+        guard let url = Dialogs.openFile(title: append ? String(localized: "Append a chain from a file") : String(localized: "Load a chain from a file"),
+                                         types: [Reaper.chainExtension], folder: chainsFolder) else { return }
+        loadChain(url, into: pair, append: append)
     }
 
     /// Saved chains (REAPER FX chains) in both folders, alphabetically; a name once (the folder
     /// chains are saved in wins).
     func savedChains() -> [(name: String, url: URL)] {
         _ = viewState.fileRevision
-        return chainLibrary.chains()
+        return chainLibrary.chains { FolderOrder.chains.title(of: $0) }
     }
 
     /// A saved chain by its file name (as launch settings and rules name it), in either folder.

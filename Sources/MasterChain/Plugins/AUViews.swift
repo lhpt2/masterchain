@@ -316,12 +316,16 @@ struct AUPresetsMenu: View {
 
     var body: some View {
         let presets = model.audioUnitPresets(slotID)
+        let shared = model.reaperAudioUnitPresets(slotID)
         return Menu {
-            if presets.factory.isEmpty, presets.user.isEmpty {
+            if presets.factory.isEmpty, presets.user.isEmpty, shared.isEmpty {
                 Text("No presets yet")
             }
-            if !presets.user.isEmpty {
+            if !presets.user.isEmpty || !shared.isEmpty {
                 Section("Your presets") {
+                    ForEach(shared, id: \.name) { preset in
+                        Button(preset.name) { model.applyAudioUnitPreset(state: preset.state, named: preset.name, slot: slotID) }
+                    }
                     ForEach(presets.user, id: \.self) { url in
                         Button(url.deletingPathExtension().lastPathComponent) { model.applyAudioUnitPreset(file: url, slot: slotID) }
                     }
@@ -336,8 +340,15 @@ struct AUPresetsMenu: View {
             }
             Divider()
             Button("Save preset…") { model.saveAudioUnitPreset(slot: slotID) }
-            if !presets.user.isEmpty {
+            Button("Import preset…") { model.importAudioUnitPreset(slot: slotID) }
+            Button("Export preset…") { model.exportAudioUnitPreset(slot: slotID) }
+            Button("Export preset library…") { model.exportAudioUnitLibrary(slot: slotID) }
+                .disabled(shared.isEmpty)
+            if !presets.user.isEmpty || !shared.isEmpty {
                 Menu("Delete preset") {
+                    ForEach(shared, id: \.name) { preset in
+                        Button(preset.name) { model.deleteAudioUnitPreset(named: preset.name, slot: slotID) }
+                    }
                     ForEach(presets.user, id: \.self) { url in
                         Button(url.deletingPathExtension().lastPathComponent) { model.deleteAudioUnitPreset(file: url) }
                     }

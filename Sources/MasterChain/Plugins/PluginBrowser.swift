@@ -64,7 +64,7 @@ struct PluginBrowser: View {
         guard Features.jsfx else { return [] }
         return model.effectState.jsfxCatalog.filter { entry in
             !(model.effectState.hideNonAudioJSFX && !entry.isAudioEffect)
-                && !(!Features.jsfxGraphics && model.effectState.hideGraphicsOnlyJSFX && entry.needsGraphics)
+                && !(model.effectState.hideGraphicsOnlyJSFX && entry.needsGraphics)
         }
     }
 
@@ -104,14 +104,10 @@ struct PluginBrowser: View {
         }
         for entry in JSFXScanner.filter(jsfx, query: query) {
             var badges: [LocalizedStringKey] = []
-            if Features.jsfxGraphics {
-                if entry.hasGraphics {
-                    badges.append("Graphics")
-                }
-            } else if entry.needsGraphics {
+            if entry.needsGraphics {
                 badges.append("Graphics only")
             } else if entry.hasGraphics {
-                badges.append("Graphics not shown")
+                badges.append("Graphics")
             }
             if entry.isMIDIOnly {
                 badges.append("MIDI only")
@@ -227,11 +223,9 @@ struct PluginBrowser: View {
                         Toggle("Hide Apple's Audio Units", isOn: $hideAppleAudioUnits)
                             .help("Hides the Audio Units that come with macOS (AUDelay, AUReverb, …)")
                     #endif
-                    if Features.jsfx, !Features.jsfxGraphics {
-                        Toggle("Hide plugins that need graphics", isOn: Bindable(model.effectState).hideGraphicsOnlyJSFX)
-                            .help("Plugins with their own graphics but no sliders can't be operated in this version of MasterChain.")
-                    }
                     if Features.jsfx {
+                        Toggle("Hide graphics-only JSFX", isOn: Bindable(model.effectState).hideGraphicsOnlyJSFX)
+                            .help("Hides plugins that have their own graphics but no sliders.")
                         Toggle("Only audio effects", isOn: Bindable(model.effectState).hideNonAudioJSFX)
                             .help("Hides plugins that don't process the incoming audio: MIDI tools, synths, samplers and generators.")
                     }

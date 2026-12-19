@@ -274,6 +274,42 @@ struct ContentView: View {
                 .labelsHidden()
             }
 
+            // Notices first: seen without scrolling.
+            if model.audioState.systemOutputIsAggregate, model.captureDevice == nil {
+                Label("The system output is an aggregate device: MasterChain only gets silence from it, and the apps stay muted. Set the system output (System Settings → Sound) to your audio interface; choose the aggregate device in MasterChain only.",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .lineLimit(4)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let suggestion = model.audioState.suggestedSystemOutput {
+                    Button("Use “\(suggestion.name)” as system output") { model.useSuggestedSystemOutput() }
+                        .controlSize(.small)
+                }
+            }
+
+            SafetyMuteBanner(compact: true)
+            if let error = model.audioState.errorMessage {
+                MessageBanner(text: error, compact: true)
+            }
+            if model.viewState.outputClipped {
+                // the waveform with "!" in the menu bar: why it is there, and how it goes
+                HStack(spacing: 6) {
+                    Image(systemName: "waveform.badge.exclamationmark").foregroundStyle(.red)
+                    Text("An output reached 0 dBFS (its clip lamp in the mixer is lit).")
+                        .font(.callout)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    #if !MINIMAL
+                        Button("Show") { model.showMixer() }
+                            .controlSize(.small)
+                    #endif
+                    Button("Reset") { model.viewState.clips.removeAll() }
+                        .controlSize(.small)
+                }
+            }
+
             // How the audio keeps up (load, dropouts, buffer; the outputs' latency in its tooltip).
             HealthStatusLine()
 
@@ -286,6 +322,7 @@ struct ContentView: View {
                 Spacer(minLength: 0)
 
                 HStack(spacing: 6) {
+                    #if !MINIMAL
                     // OVERVIEW
                     Button {
                         model.showOverview()
@@ -297,8 +334,9 @@ struct ContentView: View {
                     }
                     .buttonStyle(.plain)
                     .help("Overview: columns of plugins with their graphics, the mixer below")
+                    #endif
 
-                    // EFFECTS
+                    // EFFECTS (Minimal: only the built-in EQ can be added)
                     Button {
                         model.showEffectsEditor()
                     } label: {
@@ -310,6 +348,7 @@ struct ContentView: View {
                     .buttonStyle(.plain)
                     .help("Effects window")
 
+                    #if !MINIMAL
                     // MIXER
                     Button {
                         model.showMixer()
@@ -321,6 +360,7 @@ struct ContentView: View {
                     }
                     .buttonStyle(.plain)
                     .help("Input mixer: mixes of applications and inputs, each with its own effect chain")
+                    #endif
 
                     #if !MINIMAL
                         // RACKS - opens custom popover
@@ -339,17 +379,19 @@ struct ContentView: View {
                         .help("Rack: the plugins of one chain in a window of their own – also usable as a desktop widget")
                     #endif
 
-                    // GRAPH
-                    Button {
-                        model.showGraph()
-                    } label: {
-                        glassToolbarItem(
-                            icon: "point.3.connected.trianglepath.dotted",
-                            title: "Graph",
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .help("Audio graph: sources → mixes → outputs; drag to reroute")
+                    #if !MINIMAL
+                        // GRAPH
+                        Button {
+                            model.showGraph()
+                        } label: {
+                            glassToolbarItem(
+                                icon: "point.3.connected.trianglepath.dotted",
+                                title: "Graph",
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .help("Audio graph: sources → mixes → outputs; drag to reroute")
+                    #endif
 
                     // SETTINGS - opens custom popover
                     Button {
@@ -403,42 +445,12 @@ struct ContentView: View {
 
             if let device = model.selectedDevice {
                 RoutingView(device: device)
+                #if !MINIMAL
+                    MenuMixesView()
+                #endif
                 VolumeKeysView()
                 Divider()
                 EffectsSummaryView()
-            }
-
-            if model.audioState.systemOutputIsAggregate, model.captureDevice == nil {
-                Label("The system output is an aggregate device: MasterChain only gets silence from it, and the apps stay muted. Set the system output (System Settings → Sound) to your audio interface; choose the aggregate device in MasterChain only.",
-                      systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                    .lineLimit(4)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if let suggestion = model.audioState.suggestedSystemOutput {
-                    Button("Use “\(suggestion.name)” as system output") { model.useSuggestedSystemOutput() }
-                        .controlSize(.small)
-                }
-            }
-
-            SafetyMuteBanner(compact: true)
-            if let error = model.audioState.errorMessage {
-                MessageBanner(text: error, compact: true)
-            }
-            if !model.viewState.clips.isEmpty {
-                // the waveform with "!" in the menu bar: why it is there, and how it goes
-                HStack(spacing: 6) {
-                    Image(systemName: "waveform.badge.exclamationmark").foregroundStyle(.red)
-                    Text("A meter reached 0 dBFS (its clip lamp in the mixer is lit).")
-                        .font(.callout)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer()
-                    Button("Show") { model.showMixer() }
-                        .controlSize(.small)
-                    Button("Reset") { model.viewState.clips.removeAll() }
-                        .controlSize(.small)
-                }
             }
 
             Divider()
@@ -447,7 +459,7 @@ struct ContentView: View {
             HStack {
                 Toggle("Launch at login", isOn: Bindable(model).launchAtLogin)
                     .toggleStyle(.checkbox)
-                Button("Refresh devices") { model.refreshDevices() }
+                Button("Refresh devices") { model.reloadDevices() }
                 Spacer()
                 Button("About") { AboutWindow.show() }
                 Button("Quit") {

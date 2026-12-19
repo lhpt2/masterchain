@@ -5,6 +5,7 @@ import MasterChainRust
 /// A JSFX plugin in a pair's effect chain: the shared JSFX host (Rust, as on Linux) loads the
 /// plugin and runs its audio and sliders in the engine's chain; plugin info, presets, state
 /// and graphics use the same ysfx instance through ysfx's C API (main thread).
+#if JSFX
 final class JSFXNode: EffectNode {
     static let maxSliders = 256
 
@@ -46,7 +47,7 @@ final class JSFXNode: EffectNode {
                         inputs: Int(ysfx_get_num_inputs(fx)),
                         outputs: Int(ysfx_get_num_outputs(fx)),
                         sliders: Self.readSliders(fx),
-                        hasGraphics: Features.jsfxGraphics && ysfx_has_section(fx, ysfx_section_gfx.rawValue),
+                        hasGraphics: ysfx_has_section(fx, ysfx_section_gfx.rawValue),
                         factoryBankPath: Self.string(ysfx_get_bank_path(fx)) ?? "")
         super.init()
     }
@@ -114,7 +115,7 @@ final class JSFXNode: EffectNode {
         }
     }
 
-    #if JSFX_GRAPHICS
+    #if JSFX && !MINIMAL
 
         // MARK: Graphics (main thread only)
 
@@ -213,3 +214,21 @@ final class JSFXNode: EffectNode {
         }
     }
 }
+
+#else
+/// Built without JSFX (`JSFX=0`): no plugin loads; the same interface for the code that asks.
+final class JSFXNode: EffectNode {
+    let path = ""
+    let sampleRate = 0.0
+    let info = JSFXInfo(name: "", author: "", inputs: 0, outputs: 0, sliders: [], hasGraphics: false, factoryBankPath: "")
+
+    init(path _: String, sampleRate _: Double, blockSize _: Int) throws {
+        throw JSFXLoadError(message: String(localized: "This build of MasterChain has no JSFX."))
+    }
+
+    func savedState() -> (sliders: [Int: Double], data: Data)? { nil }
+    func loadState(sliders _: [Int: Double], data _: Data) {}
+    func currentSliders() -> [Int: Double]? { nil }
+    func setSliders(_: [Int: Double], immediately _: Bool = false) {}
+}
+#endif

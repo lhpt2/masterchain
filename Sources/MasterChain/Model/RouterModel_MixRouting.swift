@@ -20,6 +20,32 @@ extension RouterModel {
         inputMixes.indices.filter { inputMixes[$0].outputPairs.contains(pair) }
     }
 
+    /// A mix on every output pair there is (its points as they are where it plays already),
+    /// or – on all of them already – on none.
+    func setMixOnAllOutputs(_ id: UUID) {
+        let pairs = Array(0 ..< pairCount)
+        updateMix(id) { mix in
+            if Set(pairs).isSubset(of: mix.outputPairs) {
+                mix.outputPairs = []
+                mix.pairRoutes = [:]
+            } else {
+                mix.outputPairs = Array(Set(mix.outputPairs).union(pairs)).sorted()
+            }
+        }
+    }
+
+    /// A mix on a pair, or off it (with its points there) – the outputs menus' toggle.
+    func toggleMix(_ id: UUID, onPair pair: Int) {
+        updateMix(id) { mix in
+            if mix.outputPairs.contains(pair) {
+                mix.outputPairs.removeAll { $0 == pair }
+                mix.pairRoutes[String(pair)] = nil
+            } else {
+                mix.outputPairs = (mix.outputPairs + [pair]).sorted()
+            }
+        }
+    }
+
     /// Lets an input mix play on a pair (through the pair's chain, with what it plays) or not.
     func setMix(_ index: Int, onPair pair: Int, _ on: Bool) {
         guard index < inputMixes.count else { return }
@@ -70,9 +96,14 @@ extension RouterModel {
     /// The mixes applications that start playing (without a rule) arrive in, in the mixer's
     /// order – one at least (the stored choice, else the first mix).
     var newAppMixes: [UUID] {
-        let chosen = Set(mixerState.newAppMixIDs)
-        let valid = inputMixes.map(\.id).filter { chosen.contains($0) }
-        return valid.isEmpty ? inputMixes.first.map { [$0.id] } ?? [] : valid
+        #if MINIMAL
+            // None: everything plays in the one sum.
+            return []
+        #else
+            let chosen = Set(mixerState.newAppMixIDs)
+            let valid = inputMixes.map(\.id).filter { chosen.contains($0) }
+            return valid.isEmpty ? inputMixes.first.map { [$0.id] } ?? [] : valid
+        #endif
     }
 
     /// A saved chain (its file name) applications without a rule get in their mixes (Rules →

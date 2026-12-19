@@ -35,6 +35,14 @@ struct PairVolumeControls: View {
                 .foregroundStyle(.secondary)
                 .frame(width: 34, alignment: .trailing)
 
+            // In a fader link: it moves the others too.
+            if !model.linkedMixes(of: RouterModel.outputStripID(pair)).isEmpty {
+                Image(systemName: "link")
+                    .font(.caption)
+                    .foregroundStyle(.blue)
+                    .help("Its fader is linked: it moves with the others of its link")
+            }
+
             if model.volumeKeysEnabled {
                 Toggle(isOn: Binding(
                     get: { volume.followsVolumeKeys },
@@ -59,6 +67,9 @@ struct VolumeKeysView: View {
         VStack(alignment: .leading, spacing: 4) {
             Toggle("Control with volume keys", isOn: Bindable(model).volumeKeysEnabled)
                 .toggleStyle(.checkbox)
+            DeviceButtonsPicker()
+            // What the keys and buttons move takes its fader links along.
+            LinkedFadersNote()
             if model.audioState.needsAccessibilityPermission {
                 Text("MasterChain needs the Accessibility permission to use the volume keys.")
                     .font(.caption)
@@ -88,13 +99,15 @@ struct RoutingView: View {
             HStack {
                 Text("Outputs").font(.subheadline).foregroundStyle(.secondary)
                 Spacer()
-                Button {
-                    model.showRoutingMatrix()
-                } label: {
-                    Label("Matrix", systemImage: "square.grid.3x3")
-                }
-                .buttonStyle(.borderless)
-                .help("The routing as a matrix: sources down, output channels across (swap left and right there too)")
+                #if !MINIMAL
+                    Button {
+                        model.showRoutingMatrix()
+                    } label: {
+                        Label("Matrix", systemImage: "square.grid.3x3")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("The routing as a matrix: sources down, output channels across (swap left and right there too)")
+                #endif
                 // The same switch as in the routing matrix.
                 StereoLinkButton(unlinked: $singleChannels)
                     .controlSize(.small)
@@ -246,6 +259,9 @@ struct RoutingView: View {
         let channels = [2 * pair, 2 * pair + 1].filter { $0 < shownChannels }
         let off = channels.allSatisfy { model.source(for: $0) == .off } && model.mixes(onPair: pair).isEmpty
         let beside = volumeBeside
+        // What it plays, with the interface's names of its channels: on its name and matrix only
+        // (on the whole card it would cover the volume controls' own tooltips).
+        let help = Text([model.outputPairName(pair), summary(pair, channels: channels)].compactMap(\.self).joined(separator: " · "))
         return HStack(spacing: 0) {
             // The pair's color (when color coding is on).
             if model.audioState.colorCodePairs {
@@ -257,9 +273,11 @@ struct RoutingView: View {
                     Text(text)
                         .font(.subheadline.weight(.semibold))
                         .monospacedDigit()
+                        .help(help)
                 }
                 HStack(alignment: .center, spacing: 8) {
                     pairMatrix(pair, channels: channels)
+                        .help(help)
                     if beside {
                         Spacer(minLength: 0)
                         PairVolumeControls(pair: pair)
@@ -275,8 +293,6 @@ struct RoutingView: View {
         .padding(.horizontal, 6)
         .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(off ? 0.04 : 0.09)))
         .opacity(off ? 0.65 : 1)
-        // What it plays, with the interface's names of its channels.
-        .help(Text([model.outputPairName(pair), summary(pair, channels: channels)].compactMap(\.self).joined(separator: " · ")))
     }
 
     /// Linked stereo pairs: one line – the pair's label and a cell per mix (on: plays on the pair,

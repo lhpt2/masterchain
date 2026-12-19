@@ -17,12 +17,14 @@ struct HealthStatusLine: View {
         if model.audioState.isRunning {
             HStack(spacing: 10) {
                 Label {
-                    Text(String(format: "%.0f %%", min(model.audioState.cpuLoad, 9.99) * 100)).monospacedDigit()
+                    Text(String(format: compact ? "%.0f/%.0f %%" : "Ø %.0f · peak %.0f %%",
+                                min(model.audioState.cpuLoadAverage, 9.99) * 100, min(model.audioState.cpuLoad, 9.99) * 100))
+                        .monospacedDigit()
                 } icon: {
                     Image(systemName: "cpu")
                 }
                 .foregroundStyle(loadColor)
-                .help("Load of the audio thread in the last second: its longest cycle, as a share of the time a cycle has. Near 100 % it drops out – take a larger buffer (Settings → Audio → Real-time) or fewer plugins.")
+                .help("Load of the audio thread in the last second, as a share of the time a cycle has: Ø the average cycle, peak the longest one. Single peaks come from plugins that compute in bursts or from macOS taking the core for a moment; only a peak near 100 % drops out – take a larger buffer (Settings → Audio → Real-time) or fewer plugins.")
 
                 Button {
                     model.resetDropouts()
@@ -139,6 +141,10 @@ struct OperatingSafetySection: View {
             Text("Off: an output's fader sets the interface's own level (in its driver) where the interface has one for that channel; elsewhere MasterChain scales the signal. On: MasterChain always scales the signal and leaves the interfaces' levels as they are.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            // A speaker's own buttons move its output's fader (the interface's level): its links too.
+            if !model.virtualOutputVolume {
+                LinkedFadersNote()
+            }
             Toggle("Tell identical interfaces apart by their USB port", isOn: $devicesByPort)
                 .onChange(of: devicesByPort) { model.deviceListChanged() }
             Text("Off: an interface is recognized on whichever USB port it is plugged into – its channels, names and place in a combination go with it. On: two interfaces of the same model are told apart by their port, so each must stay on its own. (Interfaces with a serial number are always told apart.)")

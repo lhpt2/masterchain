@@ -194,10 +194,7 @@
 "Out = In" = "Out = In";
 "no signal" = "kein Signal";
 "Level match: sets Out once so the effect is as loud as its input (measured over the last few seconds). Auto gain, in contrast, corrects the whole chain all the time." = "Pegelangleich: stellt Out einmalig so ein, dass der Effekt so laut ist wie sein Eingang (gemessen über die letzten Sekunden). Auto Gain korrigiert dagegen laufend die ganze Kette.";
-"Hide plugins that need graphics" = "Plugins ausblenden, die Grafik brauchen";
-"Plugins with their own graphics but no sliders can't be operated in this version of MasterChain." = "Plugins mit eigener Grafik, aber ohne Regler, lassen sich in dieser Version von MasterChain nicht bedienen.";
 "Graphics only" = "Nur Grafik";
-"Graphics not shown" = "Grafik nicht angezeigt";
 "Glass windows" = "Glasfenster";
 "Translucent backgrounds for the rack, effects and plugin windows" = "Durchscheinende Hintergründe für Rack-, Effekt- und Plugin-Fenster";
 "More: color coding by output pair, glass windows" = "Mehr: Farbmarkierung nach Ausgangspaar, Glasfenster";
@@ -258,9 +255,6 @@
 "Changelog" = "Änderungen";
 "No changelog found in the app." = "Kein Changelog in der App gefunden.";
 "Version %@" = "Version %@";
-"Graphics – 10-band EQ and JSFX plugins with their graphics" = "Graphics – 10-Band-EQ und JSFX-Plugins mit ihrer Grafik";
-"Basic – 10-band EQ and JSFX plugins (without their graphics)" = "Basic – 10-Band-EQ und JSFX-Plugins (ohne ihre Grafik)";
-"Minimal – 10-band EQ only" = "Minimal – nur der 10-Band-EQ";
 "Free software under the GNU General Public License v3" = "Freie Software unter der GNU General Public License v3";
 "Licenses" = "Lizenzen";
 "License" = "Lizenz";
@@ -268,7 +262,6 @@
 "Double-click the empty space to add an effect" = "Doppelklick auf die leere Fläche fügt einen Effekt hinzu";
 "Show fewer outputs" = "Weniger Ausgänge zeigen";
 "Show all outputs (%lld)" = "Alle Ausgänge zeigen (%lld)";
-"Full – 10-band EQ, JSFX plugins with their graphics and Audio Units" = "Full – 10-Band-EQ, JSFX-Plugins mit Grafik und Audio Units";
 "Audio Units are part of the Full version of MasterChain." = "Audio Units gibt es nur in der Full-Version von MasterChain.";
 "“%@” is an Audio Unit – they are part of the Full version of MasterChain; audio passes through this effect unchanged." = "„%@“ ist eine Audio Unit – die gibt es nur in der Full-Version von MasterChain; das Audio läuft unverändert durch.";
 "JSFX plugins aren't part of this version of MasterChain; audio passes through this effect unchanged." = "JSFX-Plugins gibt es in dieser Version von MasterChain nicht; das Audio läuft unverändert durch.";
@@ -944,3 +937,58 @@
 "Show sources" = "Quellen zeigen";
 "Hide sources" = "Quellen ausblenden";
 "Its CLAP effects are Linux builds: install their Mac builds here." = "Ihre CLAP-Effekte sind Linux-Builds: Installiere hier ihre Mac-Builds.";
+
+/* Chain folders, chains from a file */
+"Add a chains folder" = "Ketten-Ordner hinzufügen";
+"Add a chains folder…" = "Ketten-Ordner hinzufügen…";
+"More chain folders" = "Weitere Ketten-Ordner";
+"Chains (.RfxChain) in these folders are listed too, besides MasterChain's and REAPER's FX chains folders. New chains are saved where set above." = "Ketten (.RfxChain) in diesen Ordnern werden ebenfalls aufgeführt, zusätzlich zu den FX-Chain-Ordnern von MasterChain und REAPER. Neue Ketten werden wie oben eingestellt gespeichert.";
+"Load from file…" = "Aus Datei laden…";
+"Append from file…" = "Aus Datei anhängen…";
+"Load a chain from a file" = "Kette aus Datei laden";
+"Append a chain from a file" = "Kette aus Datei anhängen";
+
+/* Preset import and export (Audio Units, CLAP) */
+"Import preset…" = "Preset importieren…";
+"Export preset…" = "Preset exportieren…";
+"Import preset" = "Preset importieren";
+"Export preset" = "Preset exportieren";
+"Saves the current settings of “%@” as a preset file." = "Speichert die aktuellen Einstellungen von „%@“ als Preset-Datei.";
+"This preset belongs to another plugin." = "Dieses Preset gehört zu einem anderen Plugin.";
+"Saves your presets of “%@” as a REAPER preset library." = "Speichert deine Presets von „%@“ als REAPER-Preset-Bibliothek.";
+"Add a presets folder" = "Preset-Ordner hinzufügen";
+"Add a presets folder…" = "Preset-Ordner hinzufügen …";
+"Saved here" = "Wird hier gespeichert";
+"REAPER isn't installed" = "REAPER ist nicht installiert";
+"Preset folders" = "Preset-Ordner";
+"Chain folders" = "Ketten-Ordner";
+"Presets (REAPER's preset files) are saved in the first folder and read from all of them. The same name with the same content shows once, else with the folder's name after it." = "Presets (REAPERs Preset-Dateien) werden im ersten Ordner gespeichert und aus allen gelesen. Gleichnamige mit gleichem Inhalt erscheinen einmal, sonst mit dem Ordnernamen dahinter.";
+"Chains (.RfxChain) are saved in the first folder and read from all of them. The same name with the same content shows once, else with the folder's name after it." = "Ketten (.RfxChain) werden im ersten Ordner gespeichert und aus allen gelesen. Gleichnamige mit gleichem Inhalt erscheinen einmal, sonst mit dem Ordnernamen dahinter.";
+"Post" = "Post";
+"Pre" = "Pre";
+"Show post-fader effects" = "Post-Fader-Effekte einblenden";
+"Hide post-fader effects" = "Post-Fader-Effekte ausblenden";
+"Show pre-fader effects" = "Pre-Fader-Effekte einblenden";
+"Hide pre-fader effects" = "Pre-Fader-Effekte ausblenden";
+"Pre-fader" = "Pre-Fader";
+"Post-fader" = "Post-Fader";
+"Reload interfaces" = "Interfaces neu laden";
+"Reads the list of audio interfaces again (when one you connected, e.g. Bluetooth, doesn't show)" = "Liest die Liste der Audio-Interfaces neu ein (wenn ein verbundenes, z. B. Bluetooth, fehlt)";
+"Speakers' volume buttons too" = "Auch Lautstärketasten der Lautsprecher";
+"A speaker's or headphones' own volume buttons change the outputs chosen for the volume keys (needs the interfaces' own volume: Settings → Audio)" = "Die Lautstärketasten eines Lautsprechers oder Kopfhörers ändern die für die Lautstärketasten gewählten Ausgänge (braucht die Lautstärke der Interfaces: Einstellungen → Audio)";
+"Speaker buttons" = "Lautsprechertasten";
+"Only that speaker" = "Nur dieser Lautsprecher";
+"Like the volume keys" = "Wie die Lautstärketasten";
+"Chosen mixes" = "Gewählte Mixe";
+"What a speaker's or headphones' own volume buttons change besides the outputs on it (needs the interfaces' own volume: Settings → Audio)" = "Was die Lautstärketasten eines Lautsprechers oder Kopfhörers außer seinen eigenen Ausgängen ändern (braucht die Lautstärke der Interfaces: Einstellungen → Audio)";
+"No mixes" = "Keine Mixe";
+"Which mixes the menu shows" = "Welche Mixe das Menü zeigt";
+"The outputs this mix plays on" = "Die Ausgänge, auf denen dieser Mix spielt";
+"Change this mix with the volume keys" = "Diesen Mix mit den Lautstärketasten ändern";
+"Chosen outputs and mixes" = "Gewählte Ausgänge und Mixe";
+"%lld chosen" = "%lld gewählt";
+"The outputs and mixes the speaker's buttons change" = "Die Ausgänge und Mixe, die die Lautsprechertasten ändern";
+"Full – everything: plugins incl. CLAP, multichannel, separate clock interface" = "Full – alles: Plugins inkl. CLAP, Mehrkanal, separates Taktinterface";
+"Basic – EQ, JSFX and Audio Units; no CLAP, multichannel or separate clock interface" = "Basic – EQ, JSFX und Audio Units; ohne CLAP, Mehrkanal und separates Taktinterface";
+"Minimal – menu bar and 10-band EQ only" = "Minimal – nur Menüleiste und 10-Band-EQ";
+"Hides plugins that have their own graphics but no sliders." = "Blendet Plugins aus, die eine eigene Grafik, aber keine Regler haben.";

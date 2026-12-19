@@ -86,6 +86,32 @@ final class AudioState {
         didSet { Stored.defaults.set(sampleRateRestarts, forKey: Keys.sampleRateRestarts) }
     }
 
+    /// What a device's own volume buttons (a speaker's, headphones') change besides the outputs
+    /// on that device: nothing else, what the volume keys change, or chosen mixes.
+    var deviceButtonsTarget: DeviceButtonsTarget = DeviceButtonsTarget(rawValue: Stored.defaults.string(forKey: Keys.deviceButtonsTarget) ?? "") ?? .own {
+        didSet { Stored.defaults.set(deviceButtonsTarget.rawValue, forKey: Keys.deviceButtonsTarget) }
+    }
+
+    /// The mixes a device's volume buttons change (`deviceButtonsTarget` == .mixes).
+    var deviceButtonMixes: [String] = Stored.strings(Keys.deviceButtonMixes) {
+        didSet { Stored.defaults.set(deviceButtonMixes, forKey: Keys.deviceButtonMixes) }
+    }
+
+    /// The output pairs (0 = 1/2) a device's volume buttons change (`deviceButtonsTarget` == .mixes).
+    var deviceButtonPairs: [Int] = Stored.strings(Keys.deviceButtonPairs).compactMap { Int($0) } {
+        didSet { Stored.defaults.set(deviceButtonPairs.map(String.init), forKey: Keys.deviceButtonPairs) }
+    }
+
+    /// The mixes shown with their faders under the outputs in the menu bar.
+    var menuMixes: [String] = Stored.strings(Keys.menuMixes) {
+        didSet { Stored.defaults.set(menuMixes, forKey: Keys.menuMixes) }
+    }
+
+    /// The mixes the volume keys change (besides the output pairs following them).
+    var volumeKeyMixes: [String] = Stored.strings(Keys.volumeKeyMixes) {
+        didSet { Stored.defaults.set(volumeKeyMixes, forKey: Keys.volumeKeyMixes) }
+    }
+
     /// Whether the volume keys also change outputs nothing is routed to (default: no).
     var volumeKeysChangeIdleOutputs: Bool = Stored.bool(Keys.volumeKeysChangeIdleOutputs) {
         didSet { Stored.defaults.set(volumeKeysChangeIdleOutputs, forKey: Keys.volumeKeysChangeIdleOutputs) }
@@ -105,6 +131,8 @@ final class AudioState {
     /// The audio thread's load in the last second (its longest cycle, as a share of the time a
     /// cycle has; 1 = it just made it).
     var cpuLoad: Double = 0
+    /// The average cycle's share (`cpuLoad` is the longest one's).
+    var cpuLoadAverage: Double = 0
     /// Dropouts since audio was set up (late cycles, overloads).
     var dropouts: Int = 0
     /// When the last dropout was noticed.
@@ -139,8 +167,8 @@ final class EffectState {
 
     var jsfxFolders: [String] = []
     /// Browser filter: hide plugins that don't process audio (MIDI tools, synths, generators).
-    /// Without graphics support: hide plugins that can only be operated through their graphics.
-    var hideGraphicsOnlyJSFX: Bool = Stored.bool(Keys.hideGraphicsOnlyJSFX, true) {
+    /// Browser filter: hide plugins that can only be operated through their graphics.
+    var hideGraphicsOnlyJSFX: Bool = Stored.bool(Keys.hideGraphicsOnlyJSFX, false) {
         didSet { Stored.defaults.set(hideGraphicsOnlyJSFX, forKey: Keys.hideGraphicsOnlyJSFX) }
     }
 
@@ -171,13 +199,17 @@ final class EffectState {
 
     /// Chains saved in REAPER's FX chains folder, where REAPER lists them (and MasterChain lists
     /// REAPER's chains too).
-    var chainsInReaper: Bool = Stored.bool(Keys.chainsInReaper) {
-        didSet { Stored.defaults.set(chainsInReaper, forKey: Keys.chainsInReaper) }
+
+    /// More folders saved chains (REAPER FX chains) are read from, besides MasterChain's and
+    /// REAPER's (Settings → Chains & presets).
+    /// Where chains are saved and read from, in order (see `FolderOrder`).
+    var chainFolderOrder: [String] = FolderOrder.chains.entries {
+        didSet { FolderOrder.chains.entries = chainFolderOrder }
     }
 
-    /// Your presets saved in REAPER's presets folder (both folders are always read).
-    var presetsInReaper: Bool = Stored.bool(Keys.presetsInReaper, true) {
-        didSet { Stored.defaults.set(presetsInReaper, forKey: Keys.presetsInReaper) }
+    /// Where presets are saved and read from, in order (see `FolderOrder`).
+    var presetFolderOrder: [String] = FolderOrder.presets.entries {
+        didSet { FolderOrder.presets.entries = presetFolderOrder }
     }
 
     var loadedChains: [String: RouterModel.LoadedChain] = [:]
@@ -282,6 +314,11 @@ final class EffectState {
 @Observable
 final class MixerState {
     var inputMixes: [InputMix] = []
+    /// Strips marked in the mixer (`RouterModel.clickStrip`), and the last one clicked.
+    var selectedStrips: Set<StripRef> = []
+    var selectionAnchor: StripRef?
+    /// Doing a control's action on the other marked strips (they don't spread it again).
+    var spreading = false
     var sourceInputGains: [String: Double] = [:]
     var invertedSources: Set<String> = Set(Stored.strings(Keys.invertedSources))
     var sourceChains: [SourceChain] = []
@@ -350,8 +387,9 @@ final class MixerState {
     /// While the handle is dragged (saved when it ends).
     var mixerFaderDragShare: Double?
     /// Plugin views hidden in the mixer, per effect and strip ("<source or mix id>/<slot id>").
-    var mixerHiddenViews: Set<String> = Set(Stored.strings(Keys.mixerHiddenViews)) {
-        didSet { Stored.defaults.set(mixerHiddenViews.sorted(), forKey: Keys.mixerHiddenViews) }
+    /// Plugin views opened in mixer strips ("strip/slot"); the others stay closed.
+    var mixerShownViews: Set<String> = Set(Stored.strings(Keys.mixerShownViews)) {
+        didSet { Stored.defaults.set(mixerShownViews.sorted(), forKey: Keys.mixerShownViews) }
     }
     /// Mixes folded in the mixer: only their own strip shows, not their sources' (mix ids).
     var mixerCollapsedMixes: Set<String> = Set(Stored.strings(Keys.mixerCollapsedMixes)) {
@@ -437,10 +475,8 @@ final class ViewState {
     #if !MINIMAL
         var rackWindows: [String: RackWindowController] = [:]
     #endif
-    #if !MINIMAL
-        var singleViews: [String: OverviewColumn] = (Stored.defaults.data(forKey: Keys.singleViews)
-            .flatMap { try? JSONDecoder().decode([String: OverviewColumn].self, from: $0) }) ?? [:]
-    #endif
+    var singleViews: [String: OverviewColumn] = (Stored.defaults.data(forKey: Keys.singleViews)
+        .flatMap { try? JSONDecoder().decode([String: OverviewColumn].self, from: $0) }) ?? [:]
     var pluginWindowPlacements: [UUID: RackPlacement] = [:]
     /// Plugin windows (by slot) whose plugin follows the window size (instead of being zoomed), saved.
     var pluginWindowReflow: Set<UUID> = [] {
@@ -475,6 +511,11 @@ final class ViewState {
     /// The meters that reached 0 dBFS since their lamp was last clicked ("mix-<n>", "out-<pair>"):
     /// their clip lamps, and a mark at the menu bar icon.
     var clips: Set<String> = []
+    /// Whether an output's meter clipped: only there it distorts (inside, the engine runs in
+    /// floating point) – the mark at the menu bar icon.
+    var outputClipped: Bool {
+        clips.contains { $0.hasPrefix("out-") }
+    }
     /// Per place and effect ("place|slot ID"): its interface, its controls or both (one below the
     /// other), as chosen in the rack's zoom menu; missing: the interface when it is here (or first
     /// comes here), else the controls.
@@ -490,6 +531,11 @@ extension AudioState {
         .at(Keys.appleLanguages, "general.language", .language),
         .at(Keys.volumeKeys, "general.volume_keys"),
         .at(Keys.volumeKeysChangeIdleOutputs, "general.volume_keys_change_idle_outputs"),
+        .at(Keys.deviceButtonsTarget, "general.device_buttons_target"),
+        .at(Keys.deviceButtonMixes, "general.device_button_mixes"),
+        .at(Keys.deviceButtonPairs, "general.device_button_outputs"),
+        .at(Keys.menuMixes, "general.menu_mixes"),
+        .at(Keys.volumeKeyMixes, "general.volume_key_mixes"),
         .at(Keys.dockQuitBehavior, "general.dock_quit"),
         .at(Keys.device, "audio.interface"),
         .at(Keys.fallbackDevice, "audio.fallback_interface"),
@@ -502,7 +548,10 @@ extension AudioState {
         .at(Keys.combinationAddsChannels, "audio.combined_interfaces_add_channels"),
         .at(Keys.recallSafe, "scenes.recall_safe"),
         .at("outputDelays", "audio.delay_compensation"),
+        .at("outputDelaysAligned", "audio.delay_compensation_aligned"),
         .at(Keys.delayPerOutput, "audio.delay_per_output"),
+        .at(Keys.systemOutputOnMasterChain, "audio.system_output_on_masterchain"),
+        .at(Keys.masterChainBaseDevice, "audio.masterchain_devices_interface"),
         .at(Keys.capture, "audio.capture", in: .current),
         .at(GraphicsLoad.realtimeKey, "audio.realtime_mode"),
         .at(Keys.realtimeBufferFrames, "audio.buffer_frames"),
@@ -550,8 +599,8 @@ extension EffectState {
         .at(Keys.saveWindowsWithChains, "chains.save_windows"),
         .at(Keys.restoreWindowsWithChains, "chains.restore_windows"),
         .at(Keys.rackWindowsWithChains, "chains.save_single_view"),
-        .at(Keys.chainsInReaper, "chains.in_reaper_folder"),
-        .at(Keys.presetsInReaper, "chains.presets_in_reaper_folder"),
+        .at(Keys.chainFolderOrder, "chains.folders"),
+        .at(Keys.presetFolderOrder, "chains.preset_folders"),
         .at(Keys.loadedChains, "chains.loaded", .json, in: .state),
         .at(Keys.effects, "chains.output_chains", in: .current),
         .at(Keys.chainBypass, "chains.bypass", in: .current),
@@ -567,6 +616,7 @@ extension EffectState {
 extension MixerState {
     static let settingFields: [SettingField] = [
         .at(Keys.inputMixes, "mixer.mixes", in: .current),
+        .at(Keys.minimalMix, "mixer.minimal_mix", in: .current),
         .at(Keys.sourceInputGains, "mixer.input_gains_db", in: .current),
         .at(Keys.invertedSources, "mixer.inverted_sources", in: .current),
         .at(Keys.newAppMixIDs, "mixer.new_applications_to", in: .current),
@@ -576,10 +626,11 @@ extension MixerState {
         .at(Keys.mixerShowsIdleSources, "mixer.show_idle_sources"),
         .at(Keys.mixerGroups, "mixer.groups", .json, in: .current),
         .at(Keys.mixerShowsLoudness, "mixer.show_loudness"),
+        .at(Keys.mixerShowsGroupBar, "mixer.show_group_bar"),
         .at(Keys.sourceMeterDetail, "mixer.source_meter_detail"),
         .at(Keys.mixerShowsOutputs, "mixer.show_outputs"),
         .at(Keys.mixerStripWidths, "mixer.strip_widths", in: .state),
-        .at(Keys.mixerHiddenViews, "mixer.hidden_views", in: .state),
+        .at(Keys.mixerShownViews, "mixer.shown_views", in: .state),
         .at(Keys.mixerCollapsedMixes, "mixer.collapsed_mixes", in: .state),
         .at(Keys.mixerTab, "mixer.tab", in: .state),
         .at(Keys.appRules, "rules", .json),
@@ -607,8 +658,7 @@ extension ViewState {
         .at(Keys.openPluginWindows, "windows.open_plugin_windows", .json, in: .current),
         .at(Keys.overviewColumns, "overview.columns", .json, in: .current),
         .at(Keys.overviewViews, "overview.views", .json, in: .current),
-        .at(Keys.overviewShowsMixer, "overview.show_mixer", in: .current),
-        .at(Keys.overviewMixerHeight, "overview.mixer_height", in: .current),
+        .at(Keys.overviewLayout, "overview.layout", .json, in: .current),
         .at(Keys.overviewHotKey, "general.overview_shortcut_enabled"),
         .at(Keys.overviewShortcut, "general.overview_shortcut", .json),
         .at(Keys.sceneIncludesWindows, "scenes.include_windows"),
@@ -647,4 +697,16 @@ enum AudioPhase: String {
     func setupEnded(running: Bool) -> AudioPhase {
         running ? .running : .stopped
     }
+}
+
+/// What a device's own volume buttons change besides the outputs on that device.
+enum DeviceButtonsTarget: String, CaseIterable, Identifiable {
+    /// Only the outputs on the device.
+    case own
+    /// Also what the volume keys change (outputs and mixes following them).
+    case keys
+    /// Also chosen outputs and mixes.
+    case mixes
+
+    var id: String { rawValue }
 }

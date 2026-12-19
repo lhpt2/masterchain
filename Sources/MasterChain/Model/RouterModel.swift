@@ -36,14 +36,16 @@ extension MenuEffectsMode {
 final class RouterModel {
     /// The observed state, by subject (the properties below hand it on): kept out of this class,
     /// so looking up its members doesn't expand the observation macros of all of them.
+    /// Stored properties here carry their type: without it, every file that uses one had its
+    /// initializer type-checked again (the slowest expressions of the whole build).
     /// The interface, routing, volumes, colors and audio settings.
-    let audioState = AudioState()
+    let audioState: AudioState = AudioState()
     /// The effect chains, plugins and their states.
-    let effectState = EffectState()
+    let effectState: EffectState = EffectState()
     /// The input mixes, their sources and the mixer window.
-    let mixerState = MixerState()
+    let mixerState: MixerState = MixerState()
     /// How things are shown: windows, overview, racks, display settings.
-    let viewState = ViewState()
+    let viewState: ViewState = ViewState()
 
     /// `captureUID` for "all applications on every interface": a tap of everything that plays,
     /// whatever device it plays to.
@@ -72,8 +74,18 @@ final class RouterModel {
     /// Input channels that would feed MasterChain back into itself: a loopback device's
     /// inputs while MasterChain plays on that device too. Worked out when the mixes or the
     /// combined interfaces change (`refreshFeedbackInputs`), not each time it is read.
-    func refreshFeedbackInputs() {
-        feedbackInputs = InterfaceCombination.current?.feedbackInputs(isLoopback: CA.isLoopback(uid:)) ?? []
+    /// Every change of a mix calls this (each step of a fader drag): Core Audio is asked at
+    /// most once a second, and the observed value is only set when it differs (setting it
+    /// redraws every view that read it, equal or not). `force`: now (the interfaces changed).
+    func refreshFeedbackInputs(force: Bool = false) {
+        let now = Date()
+        guard force || now.timeIntervalSince(feedbackInputsRead) > 1 else { return }
+        feedbackInputsRead = now
+        let inputs = InterfaceCombination.current?.feedbackInputs(isLoopback: CA.isLoopback(uid:)) ?? []
+        if inputs != feedbackInputs {
+            feedbackInputs = inputs
+            sourceIndexCache = nil
+        }
     }
 
     /// Whether a source takes one of these input channels.
@@ -96,6 +108,7 @@ final class RouterModel {
 
     /// A feedback source has been reported (see `mixesChanged`).
     var feedbackInputs: Set<Int> = []
+    @ObservationIgnored var feedbackInputsRead: Date = .distantPast
 
     func changeMixes(_ change: () -> Void) {
         changingMixes = true
@@ -152,7 +165,10 @@ final class RouterModel {
 
     /// The saved input gains, to the engine (at launch).
     func loadSourceInputGains() {
-        sourceInputGains = (defaults.dictionary(forKey: Keys.sourceInputGains) as? [String: Double]) ?? [:]
+        #if !MINIMAL
+            // (Minimal: no input gain to set, the full version's ones aren't loaded.)
+            sourceInputGains = (defaults.dictionary(forKey: Keys.sourceInputGains) as? [String: Double]) ?? [:]
+        #endif
     }
 
     /// The mixes' order (their chains' indices), as last handed to the engine.
@@ -165,7 +181,7 @@ final class RouterModel {
     }
 
     /// The mixes saved a moment after a run of changes.
-    let mixesSave = Debouncer(delay: 0.5)
+    let mixesSave: Debouncer = Debouncer(delay: 0.5)
 
     func scheduleMixesSave() {
         mixesSave.schedule { [weak self] in self?.writeMixes() }
@@ -180,7 +196,7 @@ final class RouterModel {
     var capturingStates = false
     /// The chains saved a moment after a run of changes (a gain slider being dragged, several
     /// states captured): with Audio Units' states the data can be large.
-    let effectsSave = Debouncer(delay: 0.5)
+    let effectsSave: Debouncer = Debouncer(delay: 0.5)
 
     func scheduleEffectsSave() {
         effectsSave.schedule { [weak self] in self?.writeEffects() }
@@ -212,8 +228,8 @@ final class RouterModel {
         }
     }
 
-    let router = StereoRouter()
-    let hud = VolumeHUD()
+    let router: StereoRouter = StereoRouter()
+    let hud: VolumeHUD = VolumeHUD()
     var mediaKeyTap: MediaKeyTap?
     var permissionTimer: Timer?
     lazy var effectsWindow = EffectsWindowController(model: self)
@@ -260,7 +276,7 @@ final class RouterModel {
 
     #endif
 
-    #if JSFX_GRAPHICS
+    #if JSFX && !MINIMAL
         /// One graphics renderer per JSFX slot, shared by all places showing its graphics.
         var jsfxRenderers: [UUID: JSFXGraphicsRenderer] = [:]
         /// Renderers of the embedded views in the mixer's slots (own canvas size, `gfx_ext_flags` 1).
@@ -271,7 +287,7 @@ final class RouterModel {
         /// The Audio Units' interfaces: kept, handed out, asked for (see `AUInterfaces`).
         @ObservationIgnored let auInterfaces = AUInterfaces()
     #endif
-    let defaults = Stored.defaults
+    let defaults: UserDefaults = Stored.defaults
 
     init() {
         MiddleButtonScrolling.start()
@@ -375,10 +391,15 @@ final class RouterModel {
     // MARK: Devices that play
 
     /// When a MasterChain device's capture last had a level (see `isIdleDevice`).
-    var deviceLastHeard: [String: Date] = [:]
+    /// Not observed: the mixer's strips write it while they are drawn – observed, every write
+    /// redrew all of them again, over and over (the mixer made the whole Mac slow).
+    @ObservationIgnored var deviceLastHeard: [String: Date] = [:]
 
-    /// The processes that play, read at most once a second (for all strips together).
-    var processesRead: (time: Date, processes: [CA.AudioProcessInfo]) = (.distantPast, [])
+    /// The processes that play, read at most once a second (for all strips together), in the
+    /// background (Core Audio can take long to answer, with Bluetooth devices especially).
+    /// Not observed, like `deviceLastHeard`; the strips read it every two seconds anyway.
+    @ObservationIgnored var processesRead: (time: Date, processes: [CA.AudioProcessInfo]) = (.distantPast, [])
+    @ObservationIgnored var processesReading = false
 
     /// What is dragged in the mixer: a mix's source, or an application.
     enum MixerDrag {
@@ -408,14 +429,23 @@ final class RouterModel {
     }
 
     /// Meter levels as shown (mixes, sources, outputs): peaks falling by 20 dB/s.
-    let meters = FallingMeters()
+    let meters: FallingMeters = FallingMeters()
 
     /// Mix sources' last peaks (shared by the meters of all mixes they are in).
-    var sourcePeaks: [String: (left: Float, right: Float, time: Date)] = [:]
+    /// Not observed (like the two below): the meters write them while they are drawn, many
+    /// times a second – observed, every write redrew every meter that read them.
+    @ObservationIgnored var sourcePeaks: [String: (left: Float, right: Float, time: Date)] = [:]
+
+    /// The output channels' RMS, read once per frame for all strips.
+    @ObservationIgnored var channelRMSRead: (rms: [Float], time: Date) = ([], .distantPast)
+
+    /// A mix source's place in the engine (`mixSources`) by its chain key – worked out once per
+    /// change of the mixes, not per meter and frame (nil: anew).
+    @ObservationIgnored var sourceIndexCache: [String: Int]?
 
     /// Peaks as meters show them: falling by 20 dB/s. (Each meter is read by one view.)
     /// The output channels' peaks, taken once for all strips (the engine resets them when read).
-    var channelPeaks: (peaks: [Float], time: Date) = ([], .distantPast)
+    @ObservationIgnored var channelPeaks: (peaks: [Float], time: Date) = ([], .distantPast)
 
     static let mixDragPrefix = "masterchain-mix:"
 
@@ -430,7 +460,7 @@ final class RouterModel {
 
     var latencyTimer: Timer?
 
-    let mixerWindow = InputMixerWindow()
+    let mixerWindow: InputMixerWindow = InputMixerWindow()
 
     // MARK: Rules for applications (see AppRules.swift)
 
@@ -438,12 +468,12 @@ final class RouterModel {
     var appliedRuleLaunches: Set<String> = []
     var appRulesTimer: Timer?
 
-    let overviewWindow = OverviewWindow()
+    let overviewWindow: OverviewWindow = OverviewWindow()
     var overviewHotKey: GlobalHotKey?
     /// MasterChain opened again while it runs: the overview.
     var reopenObserver: NSObjectProtocol?
 
-    let settingsWindow = SettingsWindow()
+    let settingsWindow: SettingsWindow = SettingsWindow()
 
     #if JSFX
 
@@ -451,7 +481,7 @@ final class RouterModel {
 
     // The graphics renderer of a JSFX slot (shared by its window, editor, menu and rack),
     // or `nil` if the slot has no loaded plugin with graphics.
-    #if JSFX_GRAPHICS
+    #if JSFX && !MINIMAL
     #endif
 
     /// The note for such a plugin, where its interface is shown.
@@ -488,13 +518,16 @@ final class RouterModel {
     var pushedStructure: [String] = []
 
     /// The EQs' settings saved a moment after a run of changes.
-    let eqSave = Debouncer(delay: 0.5)
+    let eqSave: Debouncer = Debouncer(delay: 0.5)
 
     /// A restart asked for by the router or at login, a moment later (changes often come in a
     /// row), and only while running.
-    let restartLater = Debouncer(delay: 1)
+    let restartLater: Debouncer = Debouncer(delay: 1)
     /// The device list changed while audio was being set up (see `deviceListChanged`).
     var deviceListChangedWhileStarting = false
+    /// The interfaces' level controls watched for changes made on the hardware (see
+    /// `watchHardwareVolumes`): what is watched, and how to stop.
+    var hardwareVolumeWatches: [String: () -> Void] = [:]
     /// A start waiting for Core Audio to settle after a stop (see `start`).
     var pendingStart: DispatchWorkItem?
     /// A scene's crossfade running (see `RouterModel_SceneFade`).

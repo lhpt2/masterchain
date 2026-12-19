@@ -81,6 +81,10 @@ pub struct EffectSlot {
     /// Linux: the plugin runs in a process of its own (a crash only stops this effect).
     #[serde(default, skip_serializing_if = "is_false")]
     pub separate_process: bool,
+    /// A JSFX's own saved data (`@serialize`), as base64: plugins like ReEQ keep their
+    /// settings there.
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "crate::effects::base64_opt")]
+    pub jsfx_data: Option<Vec<u8>>,
 }
 
 pub(crate) fn is_false(value: &bool) -> bool {
@@ -92,11 +96,11 @@ pub const MAX_SLOTS_PER_PAIR: usize = 8;
 
 impl EffectSlot {
     pub fn new_with_id(id: Uuid, kind: EffectKind) -> Self {
-        Self { id, kind, bypassed: false, input_gain: 0.0, output_gain: 0.0, wet: None, separate_process: false }
+        Self { id, kind, bypassed: false, input_gain: 0.0, output_gain: 0.0, wet: None, separate_process: false, jsfx_data: None }
     }
 
     pub fn new(kind: EffectKind) -> Self {
-        Self { id: Uuid::new_v4(), kind, bypassed: false, input_gain: 0.0, output_gain: 0.0, wet: None, separate_process: false }
+        Self { id: Uuid::new_v4(), kind, bypassed: false, input_gain: 0.0, output_gain: 0.0, wet: None, separate_process: false, jsfx_data: None }
     }
 
     pub fn eq_profile_id(&self) -> Option<Uuid> {

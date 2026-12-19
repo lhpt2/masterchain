@@ -108,7 +108,14 @@ extension RouterModel {
     func updateVolume(for pair: Int, _ change: (inout PairVolume) -> Void) {
         ensureRoutes()
         guard pair < pairVolumes.count else { return }
+        let old = pairVolumes[pair]
+        let before = old.level
         change(&pairVolumes[pair])
+        spreadOutputChange(pair, before: old, after: pairVolumes[pair])
+        // Linked faders follow (mixes and other outputs).
+        if pairVolumes[pair].level != before {
+            followLinks(of: Self.outputStripID(pair), db: OutputFader.db(pairVolumes[pair].level))
+        }
     }
 
     func loadVolumes() {
@@ -266,6 +273,12 @@ extension RouterModel {
         checkSystemOutput()
     }
 
+    /// Reads the interfaces again on request (Settings → Audio): as when the system says the list
+    /// changed; while audio is being set up, right after.
+    func reloadDevices() {
+        deviceListChanged()
+    }
+
     /// A change of the device list that came while starting: now.
     func catchUpOnDeviceList() {
         guard deviceListChangedWhileStarting, !audioState.isStarting, audioState.launched else { return }
@@ -278,7 +291,8 @@ extension RouterModel {
         if audioState.systemOutputUID != systemOutput {
             audioState.systemOutputUID = systemOutput
         }
-        let sub = systemOutput.flatMap { CA.aggregateSubDevices(ofUID: $0) }
+        // (MasterChain's own devices are aggregates too, but their tap delivers: no warning.)
+        let sub = systemOutput.flatMap { $0.hasPrefix(MasterChainDevices.uidPrefix) ? nil : CA.aggregateSubDevices(ofUID: $0) }
         let aggregate = sub != nil
         if audioState.systemOutputIsAggregate != aggregate {
             audioState.systemOutputIsAggregate = aggregate
@@ -287,7 +301,11 @@ extension RouterModel {
             guard let id = CA.deviceID(forUID: uid) else { return nil }
             return (uid, CA.string(id, kAudioObjectPropertyName) ?? uid)
         }
-        let suggestion = candidates.first { !$0.name.localizedCaseInsensitiveContains("BlackHole") } ?? candidates.first
+        // "MasterChain System" chosen as the system output (Settings → Audio): that one, else an
+        // interface of the aggregate.
+        let system = aggregate && systemOutputOnMasterChain && CA.deviceID(forUID: MasterChainDevices.systemUID) != nil
+            ? (uid: MasterChainDevices.systemUID, name: MasterChainDevices.systemName) : nil
+        let suggestion = system ?? candidates.first { !$0.name.localizedCaseInsensitiveContains("BlackHole") } ?? candidates.first
         if audioState.suggestedSystemOutput?.uid != suggestion?.uid {
             audioState.suggestedSystemOutput = suggestion
         }
@@ -356,6 +374,11 @@ extension RouterModel {
         }
         let before = audioState.devices
         refreshDevices()
+        refreshFeedbackInputs(force: true)
+        // An interface that came (back) – a Bluetooth speaker reconnecting – gets its level.
+        if audioState.devices != before {
+            applyOutputGains()
+        }
         // Playing on the combination: an interface of it came or went – audio set up anew (the
         // channels stay where they are, the missing ones placeholders), and said so.
         if audioState.isRunning, InterfaceCombination.isCombined(selectedUID) {

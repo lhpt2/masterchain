@@ -42,7 +42,7 @@ struct EffectMeters: View {
     var compact = false
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
+        Ticking(.meter) {
             let levels: (input: Float, output: Float) = model.meterLevels(slotID) ?? (input: Float(0), output: Float(0))
             VStack(alignment: .leading, spacing: compact ? 2 : 4) {
                 meter("In", levels.input)
@@ -92,7 +92,7 @@ struct LevelMatchButton: View {
             }
             .buttonStyle(.plain)
             .disabled(slot.bypassed)
-            TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+            Ticking(.half) {
                 hint
             }
         }
@@ -191,7 +191,7 @@ struct AutoGainToggle: View {
             .toggleStyle(.checkbox)
             .help("Keeps the chain's output as loud as its input, so effects don't change the overall level")
             if model.isAutoGainOn(pair) {
-                TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+                Ticking(.quarter) {
                     let db = model.autoGainDB(pair)
                     Text(abs(db) < 0.05 ? "±0.0 dB" : String(format: "%+.1f dB", db))
                         .font(.caption.monospacedDigit())
@@ -414,7 +414,7 @@ struct GainStagingSideStrip: View {
 
                 // A vertical meter when there is room for it; a ring meter in low windows.
                 GeometryReader { geo in
-                    TimelineView(.animation(minimumInterval: GraphicsLoad.meterInterval)) { _ in
+                    Ticking(.meter) {
                         let levels: (input: Float, output: Float) = model.meterLevels(slotID) ?? (0, 0)
                         let level = side == .input ? levels.input : levels.output
                         if geo.size.height >= Self.minimumBarMeterHeight {

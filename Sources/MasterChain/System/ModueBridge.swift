@@ -2,6 +2,7 @@ import Foundation
 import ImageIO
 import MasterChainCore
 import Network
+import QuartzCore
 import UniformTypeIdentifiers
 
 /// The bridge for modue control decks (modue.com): MasterChain's plugin for the modue app

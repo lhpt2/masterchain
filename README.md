@@ -1,15 +1,16 @@
 # MasterChain for modue
 
-A plugin for the [modue](https://modue.com) app that puts MasterChain on a modue control deck:
+A plugin for the [modue](https://modue.com) app that puts MasterChain on a modue control deck, over MasterChain's OSC remote control:
 
-- **MasterChain fader** (Slide): an output pair's, a mix's or a mixer source's fader on the motor fader. The fader moves when the level changes in MasterChain.
+- **MasterChain fader** (Slide): a track's, an output pair's or the master's fader on the motor fader.
 - **MasterChain knob** (Spin): the same faders, in steps.
-- **MasterChain switch** (keys), and **MasterChain switch with lights** (a key between two LEDs): a mute group, the mute of an output pair, a mix or a source, or the safety mute. The LEDs light while it is on.
-- **MasterChain plugin view** (One Touch; small 2 × 2 or wide 2 × 4 cells): a JSFX plugin's own graphics – a loudness meter, say – drawn for the screen at its size. Touches reach the plugin as its mouse.
+- **MasterChain switch** (keys), and **MasterChain switch with lights** (a key between two LEDs): a mute group, a track's mute or solo, an output pair's mute, or the safety mute. The LEDs light while it is on.
+
+Each widget can also take any of MasterChain's OSC addresses (e.g. `/track/3/pan`) instead of the list. Tracks are numbered as in MasterChain's OSC: each mix, then its sources; mute groups as the mixer lists them.
 
 ## Setup
 
-1. In MasterChain: Settings → Remote control → **modue** → *Connect modue control decks*. The port (18763 by default) is opened on this Mac only.
+1. In MasterChain: Settings → Remote control → **OSC**: on, port 8000 (or another). For motor faders and LEDs that follow MasterChain, set *Send feedback to* `127.0.0.1`, port 9000.
 2. Build the plugin (Node.js 20 or later):
 
    ```bash
@@ -19,9 +20,9 @@ A plugin for the [modue](https://modue.com) app that puts MasterChain on a modue
    ```
 
    This makes `masterchain-modue-0.1.0.tgz`.
-3. In the modue app: Settings → Plugins → *Upload plugin…*, and choose the `.tgz` file.
-4. Put the widgets on your modules and choose in their settings what they control. If you changed MasterChain's port, set the same port in the plugin's settings.
+3. In the modue app: Settings → Plugins → *Upload plugin…*, choose the `.tgz` file, and allow it to run commands (it needs that for UDP, see below).
+4. If your ports differ, set them in the plugin's settings. Put the widgets on your modules and choose what they control.
 
 ## How it works
 
-The plugin keeps one WebSocket connection to MasterChain (`ws://127.0.0.1:<port>`). MasterChain sends what can be controlled and the faders' positions (ten times a second, only what changed) and, for a plugin view, JPEG frames of the plugin's graphics at the frame rate chosen in the widget. The messages are described in `Sources/MasterChain/System/ModueBridge.swift`.
+modue plugins can't open UDP sockets, so each OSC message goes out through a one-line `perl` command (perl comes with macOS), and the feedback is read by a `perl` listener on the feedback port. Messages of one fader are merged while one is being sent, so a fast fader move doesn't queue up.

@@ -3,7 +3,7 @@
   "name": "masterchain-modue",
   "version": "0.1.0",
   "displayName": "MasterChain",
-  "description": "MasterChain's faders, mutes, mute groups and plugin graphics on your modue deck.",
+  "description": "MasterChain's faders, mutes and mute groups on your modue deck, over MasterChain's OSC remote control.",
   "keywords": [
     "audio",
     "mixer",
@@ -37,7 +37,8 @@
   "modue": {
     "sdk": "2.1",
     "permissions": [
-      "network"
+      "systemActionExecution",
+      "childProcess"
     ]
   }
 }

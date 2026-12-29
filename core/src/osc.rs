@@ -370,6 +370,7 @@ MC_OUTPUT_CHAIN_BYPASS b/masterchain/output/@/bypass t/masterchain/output/@/bypa
 MC_OUTPUT_CHAIN s/masterchain/output/@/chain
 MC_SCENE s/masterchain/scene
 MC_SAFETY_MUTE b/masterchain/mute t/masterchain/mute/toggle
+MC_MUTE_GROUP b/masterchain/group/@/mute t/masterchain/group/@/mute/toggle
 ";
 
 #[cfg(test)]

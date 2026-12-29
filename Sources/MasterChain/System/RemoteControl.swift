@@ -138,6 +138,7 @@ final class RemoteControl {
         var step: Int?
         var open: Bool?
         var output: Int?
+        var group: Int?
     }
 
     /// A strip a command is about.
@@ -250,6 +251,10 @@ final class RemoteControl {
             model.loadScene(scene.url)
         case "safetyMute":
             model.safetyMute = command.on ?? !model.safetyMute
+        case "muteGroup":
+            let groups = model.mixerGroups.filter { $0.kind == .mute }
+            guard let n = command.group, n >= 1, n <= groups.count else { return }
+            model.updateGroup(groups[n - 1].id) { $0.muted = command.on ?? !$0.muted }
         default:
             break
         }
@@ -378,6 +383,7 @@ final class RemoteControl {
         var outputs: [Strip]
         var chainBypassed: [Bool]
         var safetyMuted: Bool
+        var muteGroups: [Bool]
     }
 
     /// The meters as feedback sends them: peaks taken as the second reader of the engine's meters
@@ -439,7 +445,7 @@ final class RemoteControl {
             return withMeters(strip, falling((left, right), key: "out-\(pair)"))
         }
         return State(tracks: strips, outputs: outputs, chainBypassed: (0 ..< model.pairCount).map { model.isChainBypassed($0) },
-                     safetyMuted: model.safetyMute)
+                     safetyMuted: model.safetyMute, muteGroups: model.mixerGroups.filter { $0.kind == .mute }.map(\.muted))
     }
 
     private func sendFeedback() {
@@ -649,6 +655,9 @@ final class RemoteControl {
             out.append(("\(label) – volume", "/masterchain/output/\(pair + 1)/volume"))
             out.append(("\(label) – mute", "/masterchain/output/\(pair + 1)/mute/toggle"))
             out.append(("\(label) – chain bypass", "/masterchain/output/\(pair + 1)/bypass/toggle"))
+        }
+        for (i, group) in model.mixerGroups.filter({ $0.kind == .mute }).enumerated() {
+            out.append((String(localized: "Mute group \(group.name)"), "/masterchain/group/\(i + 1)/mute/toggle"))
         }
         out.append((String(localized: "Safety mute"), "/masterchain/mute/toggle"))
         return out

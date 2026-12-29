@@ -127,9 +127,6 @@ enum Keys {
     static let midiEnabled = "midiEnabled"
     static let midiInput = "midiInput"
     static let midiOutput = "midiOutput"
-    /// The bridge for modue control decks (Settings → Remote control): on, its port (this Mac only).
-    static let modueEnabled = "modueEnabled"
-    static let moduePort = "moduePort"
     /// Chains saved in REAPER's FX chains folder (else MasterChain's own).
     static let chainFolderOrder = "chainFolderOrder"
     /// Your presets saved in REAPER's presets folder (else MasterChain's own).

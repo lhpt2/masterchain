@@ -45,6 +45,8 @@ pub enum Command {
     LoadChain { output: u32, name: String },
     Scene { name: String },
     SafetyMute { on: Option<bool> },
+    /// A mute group, 1-based among the mute groups (as the mixer lists them).
+    MuteGroup { group: u32, on: Option<bool> },
 }
 
 fn value(message: &Message) -> Option<f64> {
@@ -118,6 +120,7 @@ pub fn command(config: &Config, message: &Message) -> Option<Command> {
         "MC_OUTPUT_CHAIN" if kind == 's' => Command::LoadChain { output: *t.first()?, name: text()? },
         "MC_SCENE" if kind == 's' => Command::Scene { name: text()? },
         "MC_SAFETY_MUTE" => Command::SafetyMute { on: switch(kind, message)? },
+        "MC_MUTE_GROUP" => Command::MuteGroup { group: *t.first()?, on: switch(kind, message)? },
         _ => return None,
     })
 }
@@ -182,6 +185,8 @@ pub struct State {
     pub outputs: Vec<Strip>,
     pub chain_bypassed: Vec<bool>,
     pub safety_muted: bool,
+    /// The mute groups (as the mixer lists them): whether each is muted.
+    pub mute_groups: Vec<bool>,
 }
 
 fn db_text(db: f64) -> String {
@@ -303,6 +308,13 @@ pub fn feedback(config: &Config, old: Option<&State>, new: &State) -> Vec<Messag
     for (i, on) in new.chain_bypassed.iter().enumerate() {
         if old.is_none_or(|o| o.chain_bypassed.get(i) != Some(on)) {
             for p in config.patterns("MC_OUTPUT_CHAIN_BYPASS", 1) {
+                out.push(Message::new(p.address(&[i as u32 + 1]), vec![Arg::Int(*on as i32)]));
+            }
+        }
+    }
+    for (i, on) in new.mute_groups.iter().enumerate() {
+        if old.is_none_or(|o| o.mute_groups.get(i) != Some(on)) {
+            for p in config.patterns("MC_MUTE_GROUP", 1) {
                 out.push(Message::new(p.address(&[i as u32 + 1]), vec![Arg::Int(*on as i32)]));
             }
         }
@@ -513,7 +525,7 @@ mod tests {
     fn feedback_sends_what_changed() {
         let c = Config::default_config();
         let strip = |name: &str, position: f64| Strip { name: name.into(), position, db: -6.0, fx: vec![FxState { name: "EQ".into(), bypassed: false, wet: 1.0 }], ..Default::default() };
-        let state = State { tracks: vec![strip("Stream", 0.7), strip("Mic", 0.5)], outputs: vec![strip("Monitors", 0.9)], chain_bypassed: vec![false], safety_muted: false };
+        let state = State { tracks: vec![strip("Stream", 0.7), strip("Mic", 0.5)], outputs: vec![strip("Monitors", 0.9)], chain_bypassed: vec![false], safety_muted: false, mute_groups: vec![true] };
         let all = feedback(&c, None, &state);
         let has = |m: &[Message], a: &str| m.iter().any(|m| m.address == a);
         assert!(has(&all, "/track/1/name") && has(&all, "/track/2/volume") && has(&all, "/track/2/fx/1/name"));
@@ -579,5 +591,17 @@ mod tests {
         assert!(write_bindings(&bindings).starts_with("controls: ["));
         assert!(read_bindings("controls: [\n  { midi: \"cc\", channel: 17, number: 1, address: \"/x\" }\n  { midi: \"cc\", channel: 1, number: 2, address: \"nope\" }\n]").is_empty());
         assert!(read_bindings("junk").is_empty());
+    }
+
+    #[test]
+    fn mute_groups_by_osc() {
+        let config = Config::parse(crate::osc::DEFAULT_CONFIG);
+        let toggle = Message::new("/masterchain/group/2/mute/toggle", vec![]);
+        assert_eq!(command(&config, &toggle), Some(Command::MuteGroup { group: 2, on: None }));
+        let set = Message::new("/masterchain/group/1/mute", vec![Arg::Int(1)]);
+        assert_eq!(command(&config, &set), Some(Command::MuteGroup { group: 1, on: Some(true) }));
+        let state = State { mute_groups: vec![false, true], ..Default::default() };
+        let out = feedback(&config, None, &state);
+        assert!(out.iter().any(|m| m.address == "/masterchain/group/2/mute" && m.args == vec![Arg::Int(1)]));
     }
 }

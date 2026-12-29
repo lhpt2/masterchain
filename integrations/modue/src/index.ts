@@ -1,196 +1,225 @@
-// MasterChain for modue control decks: faders of MasterChain's outputs, mixes and sources on Slide
-// (motor fader) and Spin (knobs), mutes and mute groups on keys (with their LEDs), and a plugin's
-// graphics – a loudness meter, say – on One Touch's screen, touches going back to the plugin.
+// MasterChain for modue control decks, over MasterChain's OSC remote control (REAPER's addresses):
+// faders of tracks (each mix, then its sources, as in a REAPER project exported from the mixer),
+// outputs and the master on Slide (motor fader) and Spin (knobs); mutes, mute groups and the safety
+// mute on keys with their LEDs.
 //
-// MasterChain must run on this Mac with Settings → Remote control → modue on: this plugin talks to
-// it over a WebSocket on 127.0.0.1 (the protocol is described in MasterChain's ModueBridge.swift).
+// modue plugins can't open UDP sockets, so the OSC messages go out through perl (part of macOS),
+// and feedback (fader positions, mutes) comes back through a perl listener on the feedback port.
 import type { PluginStartup } from '@modue/plugin-types';
-import viewUI from './ui-view'; // ui/view.tsx as a string (see tsup.config.ts)
 
-interface Target {
-  id: string;
-  title: string;
-}
-interface View {
-  slot: string;
-  title: string;
-}
-type Message =
-  | { type: 'targets'; faders: Target[]; toggles: Target[]; views: View[] }
-  | { type: 'values'; values: Record<string, number> }
-  | { type: 'frame'; slot: string; image: string };
-
-// Any widget instance: the SDK's types differ per widget kind; only what is used here.
+// Any widget instance: only what is used here.
 interface Instance {
   id: string;
-  isActive: boolean;
   configuration: Record<string, unknown>;
   numberOfLeds?: number;
   set?: (value: unknown) => void;
-  updateProps?: (props: Record<string, unknown>) => void;
 }
 
-const CELL = { width: 116, height: 113, gap: 8 };
-const pixels = (cells: number, size: number) => cells * size + (cells - 1) * CELL.gap;
+// ---- OSC ----------------------------------------------------------------------------------
+
+// Plain JavaScript (the plugin sandbox has no Buffer). Addresses are ASCII.
+const hex = (bytes: number[]) => bytes.map((b) => b.toString(16).padStart(2, '0')).join('');
+const oscString = (text: string) => {
+  const bytes = [...text].map((c) => c.charCodeAt(0) & 0x7f);
+  do bytes.push(0);
+  while (bytes.length % 4);
+  return bytes;
+};
+
+/** An OSC message with one float argument, or none (a toggle), as hex. */
+function encode(address: string, value?: number): string {
+  const bytes = [...oscString(address), ...oscString(value === undefined ? ',' : ',f')];
+  if (value !== undefined) {
+    const view = new DataView(new ArrayBuffer(4));
+    view.setFloat32(0, value);
+    for (let i = 0; i < 4; i++) bytes.push(view.getUint8(i));
+  }
+  return hex(bytes);
+}
+
+/** OSC messages (or bundles) from a packet: address and first number. */
+function decode(packet: DataView, out: { address: string; value: number }[] = []) {
+  const text = (at: number): [string, number] => {
+    let s = '';
+    let i = at;
+    while (i < packet.byteLength && packet.getUint8(i) !== 0) s += String.fromCharCode(packet.getUint8(i++));
+    return [s, at + Math.ceil((s.length + 1) / 4) * 4];
+  };
+  const [address, afterAddress] = text(0);
+  if (address === '#bundle') {
+    let at = 16;
+    while (at + 4 <= packet.byteLength) {
+      const size = packet.getInt32(at);
+      if (size <= 0 || at + 4 + size > packet.byteLength) break;
+      decode(new DataView(packet.buffer, packet.byteOffset + at + 4, size), out);
+      at += 4 + size;
+    }
+    return out;
+  }
+  const [tags, at] = text(afterAddress);
+  const kind = tags[1];
+  const room = packet.byteLength - at;
+  if (kind === 'f' && room >= 4) out.push({ address, value: packet.getFloat32(at) });
+  else if (kind === 'i' && room >= 4) out.push({ address, value: packet.getInt32(at) });
+  else if (kind === 'd' && room >= 8) out.push({ address, value: packet.getFloat64(at) });
+  else if (kind === 'T' || kind === 'F') out.push({ address, value: kind === 'T' ? 1 : 0 });
+  return out;
+}
+
+const fromHex = (line: string) => {
+  const bytes = new Uint8Array(line.length / 2);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(line.substr(2 * i, 2), 16);
+  return new DataView(bytes.buffer);
+};
+
+// One UDP packet to MasterChain: hex message, port.
+const SEND =
+  `perl -MSocket -e 'socket(S,PF_INET,SOCK_DGRAM,0);send(S,pack("H*",$ARGV[0]),0,sockaddr_in($ARGV[1],inet_aton("127.0.0.1")))'`;
+// The feedback for a second: every packet as a hex line.
+const LISTEN =
+  `perl -MSocket -e 'socket(S,PF_INET,SOCK_DGRAM,0);setsockopt(S,SOL_SOCKET,SO_REUSEADDR,1);bind(S,sockaddr_in($ARGV[0],inet_aton("127.0.0.1")))||exit;$|=1;$t=time+1;while(time<$t){vec($r="",fileno(S),1)=1;if(select($r,undef,undef,0.2)){recv(S,$p,65536,0);print unpack("H*",$p),"\\n"}}'`;
+
+// ---- Targets ------------------------------------------------------------------------------
+
+const range = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
+const faderOptions = [
+  { label: 'Master (outputs 1/2)', value: '/master/volume' },
+  ...range(8).map((n) => ({ label: `Outputs ${2 * n - 1}/${2 * n}`, value: `/masterchain/output/${n}/volume` })),
+  ...range(32).map((n) => ({ label: `Track ${n}`, value: `/track/${n}/volume` })),
+];
+const toggleOptions = [
+  ...range(16).map((n) => ({ label: `Mute group ${n}`, value: `/masterchain/group/${n}/mute` })),
+  ...range(32).map((n) => ({ label: `Mute track ${n}`, value: `/track/${n}/mute` })),
+  ...range(32).map((n) => ({ label: `Solo track ${n}`, value: `/track/${n}/solo` })),
+  ...range(8).map((n) => ({ label: `Mute outputs ${2 * n - 1}/${2 * n}`, value: `/masterchain/output/${n}/mute` })),
+  { label: 'Safety mute', value: '/masterchain/mute' },
+];
 
 const plugin: PluginStartup = (configuration, store, log) => {
-  // ---- The connection to MasterChain -------------------------------------------------------
-
-  let socket: WebSocket | undefined;
-  let open = false;
-  let retry: ReturnType<typeof setTimeout> | undefined;
-  let stopped = false;
-  let targets: { faders: Target[]; toggles: Target[]; views: View[] } = { faders: [], toggles: [], views: [] };
+  const commands = configuration.useCommands();
+  const port = () => Number(store.get('port') ?? 8000) || 8000;
+  const feedbackPort = () => Number(store.get('feedbackPort') ?? 9000) || 0;
   const values = new Map<string, number>();
-  // The active widgets, by instance id.
   const faders = new Map<string, Instance>();
   const lights = new Map<string, Instance>();
-  const screens = new Map<string, { instance: Instance; width: number; height: number }>();
-  // Settings of a set (key + LEDs) arrive on each member; the LEDs take the key's target.
-  const port = () => Number(store.get('port') ?? 18763) || 18763;
+  let stopped = false;
 
-  const send = (message: Record<string, unknown>) => {
-    if (open && socket) socket.send(JSON.stringify(message));
+  // The address a widget controls: chosen from the list, or typed in.
+  const address = (instance: { configuration?: unknown }) => {
+    const c = instance.configuration as Record<string, unknown>;
+    return String(c.custom || c.target || '');
   };
 
-  const connect = () => {
-    if (stopped || socket) return;
-    const ws = new WebSocket(`ws://127.0.0.1:${port()}`);
-    socket = ws;
-    ws.onopen = () => {
-      open = true;
-      send({ type: 'hello' });
-      for (const id of screens.keys()) requestView(id);
-    };
-    ws.onmessage = (event: MessageEvent) => receive(String(event.data));
-    ws.onclose = () => {
-      open = false;
-      socket = undefined;
-      if (!stopped) retry = setTimeout(connect, 2000);
-    };
-    ws.onerror = () => ws.close();
+  // ---- Sending: one perl at a time; a fader's newest position wins ---------------------------
+
+  const queue = new Map<string, number | undefined>();
+  let busy = false;
+  const flush = () => {
+    if (busy || queue.size === 0) return;
+    const [addr, value] = queue.entries().next().value as [string, number | undefined];
+    queue.delete(addr);
+    busy = true;
+    commands.executeCommandWithResponse(`${SEND} ${encode(addr, value)} ${port()}`, ({ success, error }) => {
+      busy = false;
+      if (!success) log.warn('OSC not sent:', error);
+      flush();
+    }, 2000);
+  };
+  const send = (addr: string, value?: number) => {
+    queue.delete(addr);
+    queue.set(addr, value);
+    if (value !== undefined) values.set(addr, value);
+    flush();
   };
 
-  const receive = (text: string) => {
-    let message: Message;
-    try {
-      message = JSON.parse(text);
-    } catch {
-      return;
-    }
-    switch (message.type) {
-      case 'targets':
-        targets = { faders: message.faders, toggles: message.toggles, views: message.views };
-        break;
-      case 'values':
-        for (const [id, value] of Object.entries(message.values)) values.set(id, value);
-        showValues(Object.keys(message.values));
-        break;
-      case 'frame':
-        for (const { instance } of screens.values()) {
-          if (instance.configuration.slot === message.slot) instance.updateProps?.({ image: message.image });
-        }
-        break;
-    }
-  };
-
-  /** The targets list as a dropdown, once MasterChain has sent it (or what is known). */
-  const options = async (list: () => Target[] | View[]) => {
-    connect();
-    for (let i = 0; i < 15 && list().length === 0; i++) await new Promise((r) => setTimeout(r, 100));
-    return list().map((t) => ('slot' in t ? { label: t.title, value: t.slot } : { label: t.title, value: t.id }));
-  };
-
-  // ---- Feedback: motor faders, LEDs --------------------------------------------------------
+  // ---- Feedback: motor faders and LEDs follow MasterChain ------------------------------------
 
   const ledColor = (on: boolean) => (on ? String(store.get('onColor') ?? '#ff3b30') : '#000000');
-
-  const showValues = (ids?: string[]) => {
+  const show = (changed?: Set<string>) => {
     for (const instance of faders.values()) {
-      const target = String(instance.configuration.target ?? '');
-      if (instance.set && values.has(target) && (!ids || ids.includes(target))) instance.set(Math.round(values.get(target)! * 100));
+      const a = address(instance);
+      if (instance.set && values.has(a) && (!changed || changed.has(a))) instance.set(Math.round(values.get(a)! * 100));
     }
     for (const instance of lights.values()) {
-      const target = String(instance.configuration.target ?? '');
-      if (instance.set && values.has(target) && (!ids || ids.includes(target))) {
-        instance.set(Array(instance.numberOfLeds ?? 1).fill(ledColor(values.get(target)! >= 0.5)));
+      const a = address(instance);
+      if (instance.set && values.has(a) && (!changed || changed.has(a))) {
+        instance.set(Array(instance.numberOfLeds ?? 1).fill(ledColor(values.get(a)! >= 0.5)));
       }
     }
   };
 
-  // ---- Plugin views ------------------------------------------------------------------------
-
-  const requestView = (id: string) => {
-    const screen = screens.get(id);
-    const slot = screen?.instance.configuration.slot;
-    if (!screen || !slot) return;
-    send({ type: 'view', slot, width: screen.width, height: screen.height, fps: Number(screen.instance.configuration.fps ?? 15) });
+  let listening = false;
+  const listen = () => {
+    if (stopped || listening || !feedbackPort() || faders.size + lights.size === 0) return;
+    listening = true;
+    commands.executeCommandWithResponse(`${LISTEN} ${feedbackPort()}`, ({ output }) => {
+      listening = false;
+      const changed = new Set<string>();
+      for (const line of String(output ?? '').split('\n')) {
+        if (!/^[0-9a-f]+$/.test(line)) continue;
+        for (const { address: a, value } of decode(fromHex(line))) {
+          values.set(a, value);
+          changed.add(a);
+        }
+      }
+      if (changed.size) show(changed);
+      setTimeout(listen, 0);
+    }, 3000);
   };
 
-  const releaseView = (slot: unknown) => {
-    if (slot && ![...screens.values()].some((s) => s.instance.configuration.slot === slot)) send({ type: 'unview', slot });
-  };
+  // ---- Widgets ------------------------------------------------------------------------------
 
-  // ---- Widgets -----------------------------------------------------------------------------
-
-  const faderField = {
-    key: 'target',
-    name: 'MasterChain fader',
-    description: 'The output, mix or source this control moves',
-    source: () => options(() => targets.faders),
-    refreshSourceSeconds: 5,
-  };
-  const toggleField = {
-    key: 'target',
-    name: 'MasterChain switch',
-    description: 'What the key switches: a mute group, the mute of a mix, a source or outputs, or the safety mute',
-    source: () => options(() => targets.toggles),
-    refreshSourceSeconds: 5,
+  const customField = {
+    key: 'custom',
+    name: 'Or an OSC address',
+    description: 'Any of MasterChain\'s OSC addresses, e.g. /track/3/pan (instead of the list)',
   };
 
   configuration
     .registerSlider({ name: 'MasterChain fader', modules: ['slide'] })
-    .addDropdown(faderField)
+    .addDropdown({ key: 'target', name: 'MasterChain fader', source: async () => faderOptions })
+    .addInput(customField)
     .registerOnInitializeHandler((instance) => {
       faders.set(instance.id, instance as unknown as Instance);
-      connect();
-      showValues();
+      show();
+      listen();
     })
     .registerOnDeactivateHandler((id) => faders.delete(id))
-    .registerOnConfigurationChangeHandler(() => showValues())
+    .registerOnConfigurationChangeHandler(() => show())
     .registerOnChangeHandler((value, instance) => {
-      const target = (instance.configuration as Record<string, unknown>).target;
-      if (target) send({ type: 'set', id: target, value: value / 100 });
+      const a = address(instance);
+      if (a) send(a, value / 100);
     });
 
   configuration
     .registerKnob({ name: 'MasterChain knob', modules: ['spin'] })
-    .addDropdown(faderField)
-    .registerOnInitializeHandler(() => connect())
+    .addDropdown({ key: 'target', name: 'MasterChain fader', source: async () => faderOptions })
+    .addInput(customField)
     .registerOnChangeHandler((value, instance) => {
-      const target = (instance.configuration as Record<string, unknown>).target;
-      if (target) send({ type: 'step', id: target, delta: value });
+      const a = address(instance);
+      if (a) send(a, Math.min(1, Math.max(0, (values.get(a) ?? 0.75) + value * 0.02)));
     });
 
   configuration
     .registerKey({ name: 'MasterChain switch' })
-    .addDropdown(toggleField)
-    .registerOnInitializeHandler(() => connect())
+    .addDropdown({ key: 'target', name: 'MasterChain switch', source: async () => toggleOptions })
+    .addInput(customField)
     .registerOnKeyDownHandler((instance) => {
-      const target = (instance.configuration as Record<string, unknown>).target;
-      if (target) send({ type: 'press', id: target });
+      const a = address(instance);
+      if (a) send(`${a}/toggle`);
     });
 
   configuration
     .registerLedCluster({ name: 'MasterChain switch light' })
-    .addDropdown(toggleField)
+    .addDropdown({ key: 'target', name: 'MasterChain switch', source: async () => toggleOptions })
+    .addInput(customField)
     .registerOnInitializeHandler((instance) => {
       lights.set(instance.id, instance as unknown as Instance);
-      connect();
-      showValues();
+      show();
+      listen();
     })
     .registerOnDeactivateHandler((id) => lights.delete(id))
-    .registerOnConfigurationChangeHandler(() => showValues());
+    .registerOnConfigurationChangeHandler(() => show());
 
   configuration.registerLedKeyLedGroup({
     name: 'MasterChain switch with lights',
@@ -200,72 +229,24 @@ const plugin: PluginStartup = (configuration, store, log) => {
     default: true,
   });
 
-  // A plugin's graphics in two sizes (rows × columns of One Touch's grid).
-  for (const [rows, columns, label] of [
-    [2, 2, 'small'],
-    [2, 4, 'wide'],
-  ] as const) {
-    const width = pixels(columns, CELL.width);
-    const height = pixels(rows, CELL.height);
-    configuration
-      .registerDisplay({ name: `MasterChain plugin view (${label})` })
-      .setSize(rows, columns)
-      .setUI(viewUI, { image: '', title: 'Choose a plugin in the settings' })
-      .addDropdown({
-        key: 'slot',
-        name: 'Plugin',
-        description: 'A plugin with graphics in one of MasterChain\'s chains (a JSFX plugin)',
-        source: () => options(() => targets.views),
-        refreshSourceSeconds: 5,
-      })
-      .addDropdown({
-        key: 'fps',
-        name: 'Frames per second',
-        defaultValue: '15',
-        source: async () => ['5', '10', '15', '20', '30'].map((v) => ({ label: v, value: v })),
-      })
-      .registerOnInitializeHandler((instance) => {
-        screens.set(instance.id, { instance: instance as unknown as Instance, width, height });
-        connect();
-        const view = targets.views.find((v) => v.slot === (instance.configuration as Record<string, unknown>).slot);
-        instance.updateProps?.({ title: view?.title ?? '' });
-        requestView(instance.id);
-      })
-      .registerOnDeactivateHandler((id) => {
-        const slot = screens.get(id)?.instance.configuration.slot;
-        screens.delete(id);
-        releaseView(slot);
-      })
-      .registerOnConfigurationChangeHandler(({ key }, instance) => {
-        if (key === 'slot' || key === 'fps') {
-          instance.updateProps?.({ image: '' });
-          requestView(instance.id);
-        }
-      })
-      // Touches from the UI (ui/view.tsx): 0…1 of the view.
-      .registerEventHandler('pointer', (data, instance) => {
-        const slot = (instance.configuration as Record<string, unknown>).slot;
-        const p = data as { x: number; y: number; down?: boolean };
-        if (slot && instance.id) send({ type: 'pointer', slot, x: p.x, y: p.y, down: p.down });
-      });
-  }
-
-  // The plugin's own settings: where MasterChain listens, the LEDs' colour.
+  // The plugin's own settings: MasterChain's OSC ports, the LEDs' colour.
   configuration
     .useConfiguration()
-    .addInput({ key: 'port', name: 'MasterChain port', description: 'As in MasterChain: Settings → Remote control → modue', defaultValue: 18763 }, 'number', { min: 1024, max: 65535 })
+    .addInput({ key: 'port', name: 'MasterChain OSC port', description: 'As in MasterChain: Settings → Remote control → OSC → Port', defaultValue: 8000 }, 'number', { min: 1, max: 65535 })
+    .addInput(
+      { key: 'feedbackPort', name: 'Feedback port', description: 'MasterChain sends feedback here: set "Send feedback to" 127.0.0.1 and this port in MasterChain. 0: no feedback', defaultValue: 9000 },
+      'number',
+      { min: 0, max: 65535 },
+    )
     .addColor({ key: 'onColor', name: 'LED colour when on', defaultValue: '#ff3b30' })
     .registerOnConfigurationChangeHandler(({ key }) => {
-      if (key === 'port') socket?.close();
-      if (key === 'onColor') showValues();
+      if (key === 'onColor') show();
+      if (key === 'feedbackPort') listen();
     });
 
-  connect();
   log.info('MasterChain plugin started');
   return () => {
     stopped = true;
-    if (retry) clearTimeout(retry);
-    socket?.close();
   };
 };
 

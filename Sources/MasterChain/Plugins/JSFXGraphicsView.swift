@@ -37,9 +37,6 @@ final class JSFXGraphicsRenderer: ObservableObject {
     private var scale: CGFloat = 1
 
     private let views = NSHashTable<JSFXGraphicsView>.weakObjects()
-    /// Viewers outside the app (a modue deck's screen, `ModueBridge`), by id: they get every new
-    /// frame, and the plugin draws while one is attached.
-    private var remoteViewers: [String: (CGImage) -> Void] = [:]
     /// The view that last received input; menus and cursors are shown there.
     private weak var activeView: JSFXGraphicsView?
     private var timer: Timer?
@@ -112,43 +109,12 @@ final class JSFXGraphicsRenderer: ObservableObject {
         mustRedraw = true
     }
 
-    /// A viewer outside the app: gets each new frame (and keeps the plugin drawing).
-    func attachRemote(_ id: String, _ frame: @escaping (CGImage) -> Void) {
-        remoteViewers[id] = frame
-        if timer == nil {
-            let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.tick() }
-            }
-            RunLoop.main.add(timer, forMode: .common)
-            self.timer = timer
-        }
-        mustRedraw = true
-    }
-
-    func detachRemote(_ id: String) {
-        remoteViewers[id] = nil
-        if remoteViewers.isEmpty, views.allObjects.isEmpty {
-            stop()
-        }
-    }
-
-    /// A touch from a viewer outside the app: where (0…1 of the canvas), and the button (nil:
-    /// a move only). The finger lifted: the mouse leaves the canvas.
-    func remotePointer(x: Double, y: Double, down: Bool?) {
-        mouseX = Self.coordinate(min(max(x, 0), 1) * size.width * scale) ?? mouseX
-        mouseY = Self.coordinate(min(max(y, 0), 1) * size.height * scale) ?? mouseY
-        mouseInside = down != false
-        if let down {
-            setButton(ysfx_button_left, down: down)
-        }
-    }
-
     func detach(_ view: JSFXGraphicsView) {
         views.remove(view)
         if activeView === view {
             activeView = nil
         }
-        if views.allObjects.isEmpty, remoteViewers.isEmpty {
+        if views.allObjects.isEmpty {
             stop()
         }
     }
@@ -170,7 +136,7 @@ final class JSFXGraphicsRenderer: ObservableObject {
     private func tick() {
         guard !isRunning else { return }
         let visible = visibleViews
-        guard !visible.isEmpty || !remoteViewers.isEmpty else { return }
+        guard !visible.isEmpty else { return }
 
         // Follow node changes (reload, sample rate change).
         let current = nodeProvider()
@@ -267,11 +233,6 @@ final class JSFXGraphicsRenderer: ObservableObject {
             image = makeImage()
             for view in views.allObjects {
                 view.show(image)
-            }
-            if let image {
-                for frame in remoteViewers.values {
-                    frame(image)
-                }
             }
         }
     }

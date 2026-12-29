@@ -992,9 +992,4 @@
 "Basic – EQ, JSFX and Audio Units; no CLAP, multichannel or separate clock interface" = "Basic – EQ, JSFX und Audio Units; ohne CLAP, Mehrkanal und separates Taktinterface";
 "Minimal – menu bar and 10-band EQ only" = "Minimal – nur Menüleiste und 10-Band-EQ";
 "Hides plugins that have their own graphics but no sliders." = "Blendet Plugins aus, die eine eigene Grafik, aber keine Regler haben.";
-"Mute outputs %@" = "Ausgänge %@ stummschalten";
-"Mute %@" = "%@ stummschalten";
 "Mute group %@" = "Stummschaltgruppe %@";
-"Connect modue control decks" = "modue-Controller verbinden";
-"modue" = "modue";
-"With MasterChain's plugin in the modue app (integrations/modue): faders of outputs, mixes and sources on Slide and Spin, mutes and mute groups on keys, and a plugin's graphics (a loudness meter, say) on One Touch's screen. Only the modue app on this Mac connects." = "Mit dem MasterChain-Plugin in der modue-App (integrations/modue): Fader von Ausgängen, Mixen und Quellen auf Slide und Spin, Stummschaltungen und Stummschaltgruppen auf Tasten und die Grafik eines Plugins (etwa ein Loudness-Meter) auf dem Bildschirm von One Touch. Nur die modue-App auf diesem Mac kann sich verbinden.";

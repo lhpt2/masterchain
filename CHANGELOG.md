@@ -11,7 +11,8 @@ version uses too.
 
 ## Unreleased
 
-- modue control decks: MasterChain's plugin for the modue app (`integrations/modue`) puts output, mix and source faders on Slide (motor fader) and Spin, mutes, mute groups and the safety mute on keys with their LEDs, and a JSFX plugin's graphics (a loudness meter, say) on One Touch's screen, where touches reach the plugin. MasterChain connects it on this Mac only (Settings → Remote control → modue).
+- modue control decks: a plugin for the modue app (`integrations/modue`) puts MasterChain's faders (tracks, outputs, master) on Slide (motor fader) and Spin, and mutes, solos, mute groups and the safety mute on keys with their LEDs. It talks to MasterChain's OSC remote control; with feedback on, motor faders and LEDs follow.
+- OSC: mute groups by number, `/masterchain/group/<n>/mute` (and `…/toggle`), with feedback.
 - JSFX always come with their graphics: the JSFX_GRAPHICS switch and Features.jsfxGraphics are gone. The browser marks plugins with "Graphics" or "Graphics only"; "Hide graphics-only JSFX" (off by default) stays, in the browser and in Settings.
 - ChainLibraryTests follow the chain list as it is (same names with other contents shown with their folder) (CI).
 - Build fixes (CI): Features.jsfxGraphics back (still used), `(any EffectWindow)?`, the mixer fader's body split up so it type-checks in time (and its 0 dB mark typed).

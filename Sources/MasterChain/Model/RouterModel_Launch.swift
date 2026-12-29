@@ -87,6 +87,7 @@ extension RouterModel {
         #endif
         urlCommands = URLCommandHandler(model: self)
         remoteControl = RemoteControl(model: self)
+        modueBridge = ModueBridge(model: self)
         updateOverviewHotKey()
         // JSFX plugins' own data (ReEQ's bands …) copied into their slots now and then.
         jsfxStateTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in

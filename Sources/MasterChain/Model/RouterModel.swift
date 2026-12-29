@@ -267,6 +267,8 @@ final class RouterModel {
     var urlCommands: URLCommandHandler?
     /// OSC and MIDI (Settings → Remote control).
     var remoteControl: RemoteControl?
+    /// modue control decks (Settings → Remote control).
+    var modueBridge: ModueBridge?
     /// Undo and redo (⌘Z, ⇧⌘Z).
     var undoHistory: UndoHistory?
     var terminationObserver: NSObjectProtocol?

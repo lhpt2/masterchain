@@ -37,7 +37,7 @@ enum SettingsFile {
     /// Every declared setting, by its internal key.
     private static let fields: [String: SettingField] = Dictionary(
         (AudioState.settingFields + EffectState.settingFields + MixerState.settingFields
-            + ViewState.settingFields + RemoteControl.settingFields).map { ($0.key, $0) },
+            + ViewState.settingFields + RemoteControl.settingFields + ModueBridge.settingFields).map { ($0.key, $0) },
         uniquingKeysWith: { first, _ in first },
     )
 

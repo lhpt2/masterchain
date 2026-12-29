@@ -347,6 +347,8 @@ struct RemoteSettings: View {
     @AppStorage(Keys.midiEnabled) private var midiEnabled = false
     @AppStorage(Keys.midiInput) private var midiInput = ""
     @AppStorage(Keys.midiOutput) private var midiOutput = ""
+    @AppStorage(Keys.modueEnabled) private var modueEnabled = false
+    @AppStorage(Keys.moduePort) private var moduePort = ModueBridge.defaultPort
     @State private var learnAddress = ""
     @State private var learning = false
 
@@ -438,6 +440,20 @@ struct RemoteSettings: View {
         .onChange(of: oscSendPort) { apply() }
         .onChange(of: patternFile) { apply() }
         .onChange(of: midiEnabled) { apply() }
+        Section {
+            Toggle("Connect modue control decks", isOn: $modueEnabled)
+            if modueEnabled {
+                TextField("Port", value: $moduePort, format: .number.grouping(.never))
+            }
+        } header: {
+            Text("modue")
+        } footer: {
+            Text("With MasterChain's plugin in the modue app (integrations/modue): faders of outputs, mixes and sources on Slide and Spin, mutes and mute groups on keys, and a plugin's graphics (a loudness meter, say) on One Touch's screen. Only the modue app on this Mac connects.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .onChange(of: modueEnabled) { model.modueBridge?.configure() }
+        .onChange(of: moduePort) { model.modueBridge?.configure() }
         .onChange(of: midiInput) { apply() }
         .onChange(of: midiOutput) { apply() }
         ResetSection(category: .remote)

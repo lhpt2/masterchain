@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Feedback without gaps: listeners overlap, and feedback arrives within about half a second.
 - One Touch: mute group buttons, and fader select buttons choosing what Slide moves.
 - Slide's LEDs show the fader's height, coloured by level or in the fader's colour.
 

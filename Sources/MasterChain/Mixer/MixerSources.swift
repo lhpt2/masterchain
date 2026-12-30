@@ -78,11 +78,14 @@ struct SourceStrip: View {
             ChainChoiceMenu(mix: mix, source: source)
             // A multichannel source in a stereo mix: how it becomes two channels.
             if mix.playsStereo, source.strips > 1 {
-                Picker("Into stereo", selection: Binding(get: { source.firstTwoOnly }, set: { only in
-                    model.updateSource(source.id, in: mix.id) { $0.firstTwoOnly = only }
+                Picker("Into stereo", selection: Binding(get: { source.stereoPairStart }, set: { first in
+                    model.updateSource(source.id, in: mix.id) { $0.stereoPair = first }
                 })) {
-                    Text("Mix all \(source.strips) channels down").tag(false)
-                    Text("Only the first two channels").tag(true)
+                    Text("Mix all \(source.strips) channels down").tag(Int?.none)
+                    // channel pairs 1 + 2, 3 + 4, … (an odd last channel: with the one before)
+                    ForEach(Array(stride(from: 0, to: source.strips - 1, by: 2)) + (source.strips % 2 == 1 ? [source.strips - 2] : []), id: \.self) { first in
+                        Text("Channels \(first + 1) + \(first + 2)").tag(Int?.some(first))
+                    }
                 }
             }
             MixGroupsMenu(mix: source.id)

@@ -31,7 +31,7 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
     /// Its chains work on each of its channels alone (else on each pair of them).
     public var chainsPerChannel = false
     /// A stereo output: its multichannel sources come in as two channels (each by its
-    /// `firstTwoOnly`), the mix stays at two.
+    /// `stereoPair`), the mix stays at two.
     public var stereo = false
     /// Built with multichannel support (`MULTICHANNEL`); without, every mix plays as stereo.
     #if MULTICHANNEL
@@ -365,8 +365,15 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
     /// Its strips' faders as one group (moving one sets all to its level), and their mutes.
     public var linksStripFaders = false
     public var linksStripMutes = false
-    /// In a stereo mix (`InputMix.stereo`): only its first two channels, else all mixed down.
-    public var firstTwoOnly = false
+    /// In a stereo mix (`InputMix.stereo`): the first of the two channels played (on left and
+    /// right; 0 = channels 1 + 2, 2 = 3 + 4, …); nil: all mixed down.
+    public var stereoPair: Int?
+
+    /// The two channels played in a stereo mix (nil: all mixed down), within its channels.
+    public var stereoPairStart: Int? {
+        guard let first = stereoPair, strips > 1 else { return nil }
+        return min(max(first, 0), strips - 2)
+    }
 
     /// A strip's level in dB.
     public func stripGainDB(_ strip: Int) -> Double {
@@ -482,7 +489,12 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
 
     /// Fields added later are optional when decoding.
     private enum CodingKeys: String, CodingKey {
-        case id, kind, gainDB, pan, muted, solo, chain, linkedGain, channels, chosenChannels, stripGains, mutedStrips, playedChannels, stripTargets, linksStripFaders, linksStripMutes, firstTwoOnly
+        case id, kind, gainDB, pan, muted, solo, chain, linkedGain, channels, chosenChannels, stripGains, mutedStrips, playedChannels, stripTargets, linksStripFaders, linksStripMutes, stereoPair
+    }
+
+    /// Read only (saved before stereoPair): only the first two channels.
+    private enum LegacyKeys: String, CodingKey {
+        case firstTwoOnly
     }
 
     public init(from decoder: Decoder) throws {
@@ -503,7 +515,10 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
         stripTargets = try c.decodeIfPresent([Int].self, forKey: .stripTargets) ?? []
         linksStripFaders = try c.decodeIfPresent(Bool.self, forKey: .linksStripFaders) ?? false
         linksStripMutes = try c.decodeIfPresent(Bool.self, forKey: .linksStripMutes) ?? false
-        firstTwoOnly = try c.decodeIfPresent(Bool.self, forKey: .firstTwoOnly) ?? false
+        stereoPair = try c.decodeIfPresent(Int.self, forKey: .stereoPair)
+        if stereoPair == nil, try decoder.container(keyedBy: LegacyKeys.self).decodeIfPresent(Bool.self, forKey: .firstTwoOnly) == true {
+            stereoPair = 0
+        }
     }
 
     /// Its gains in a mix where some sources are soloed (`soloInMix`): silent unless it is one.

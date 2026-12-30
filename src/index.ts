@@ -167,9 +167,17 @@ const plugin: PluginStartup = (configuration, store, log) => {
   let stopped = false;
 
   /** What Slide moves when it follows the screen. */
-  const selected = () => String(store.get('selected') ?? MASTER);
+  // Kept here, and in the store for the next start: what the store gives back right after a set
+  // may still be the old value.
+  let selection = String(store.get('selected') ?? MASTER);
+  const selected = () => selection;
   /** Colours chosen on the select buttons, by address. */
-  const colors = () => (store.get('colors') ?? {}) as Record<string, string>;
+  let colorMap = (store.get('colors') ?? {}) as Record<string, string>;
+  const colors = () => colorMap;
+  const setColor = (map: Record<string, string>) => {
+    colorMap = map;
+    store.set('colors', map);
+  };
 
   // The address a widget controls: typed in, chosen from the list, or the screen's choice.
   // The address a widget controls: typed in, chosen from the list, or the screen's choice (also
@@ -369,6 +377,7 @@ const plugin: PluginStartup = (configuration, store, log) => {
 
   /** The screen chose another fader for Slide: the motor fader and its LEDs go there. */
   const select = (a: string) => {
+    selection = a;
     store.set('selected', a);
     show();
     if (number(a) === undefined) refresh();
@@ -503,7 +512,7 @@ const plugin: PluginStartup = (configuration, store, log) => {
       .addColor({ key: 'color', name: 'Colour', description: 'Used until MasterChain sends the fader\'s own colour', defaultValue: '#0a84ff' });
   const keepColor = (instance: Instance) => {
     const color = String(config(instance).color || '');
-    if (color) store.set('colors', { ...colors(), [selectTarget(instance)]: color });
+    if (color) setColor({ ...colors(), [selectTarget(instance)]: color });
   };
 
   selectFields(configuration.registerKey({ name: 'MasterChain fader select key' }))
@@ -672,7 +681,7 @@ const plugin: PluginStartup = (configuration, store, log) => {
       selectButtons.set(instance.id, instance as unknown as Instance);
       const c = config(instance);
       const a = String(c.custom || c.target || MASTER);
-      store.set('colors', { ...colors(), [a]: String(c.color || '#0a84ff') });
+      setColor({ ...colors(), [a]: String(c.color || '#0a84ff') });
       instance.updateProps?.(selectProps(instance as unknown as Instance));
       listen();
     })
@@ -684,7 +693,7 @@ const plugin: PluginStartup = (configuration, store, log) => {
       remember(p, instance);
       const c = config(instance);
       const a = String(c.custom || c.target || MASTER);
-      store.set('colors', { ...colors(), [a]: String(c.color || '#0a84ff') });
+      setColor({ ...colors(), [a]: String(c.color || '#0a84ff') });
       show();
     })
     .registerEventHandler('masterchain-select', (id) => select(String(id)));

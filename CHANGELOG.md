@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: mute and solo of the chosen fader showed the previous fader's state after a switch.
 - Fixed: touch buttons kept the last state's colours.
 - Key for the master's mute (everything ticked for the volume keys).
 - Keys for the mute or solo of the chosen fader, with LEDs.

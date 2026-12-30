@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- README: screenshots (overview, mixer, effects, matrix, menu bar), sized for the web.
 - SECURITY.md (private reporting) and issue templates for bug reports and ideas.
 - A LICENSE (MIT) for the modue plugin.
 

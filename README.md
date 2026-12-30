@@ -21,6 +21,23 @@ pairs of the same one.
 No driver, no kernel extension, no reboot: it is a regular app that you delete like any other.
 It is available in English and German.
 
+<p align="center">
+  <img src="docs/images/overview.png" alt="The overview: effect columns on top, the mixer below" width="900">
+</p>
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/mixer.png" alt="The mixer"><br><sub><b>Mixer</b> – mixes, their sources and the output pairs, each with its effects and fader.</sub></td>
+    <td width="50%"><img src="docs/images/effects.png" alt="The effects window"><br><sub><b>Effects</b> – an output's chain, here a JSFX equalizer with its own graphics.</sub></td>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/images/matrix.png" alt="The routing matrix"><br><sub><b>Matrix</b> – apps and inputs into mixes, mixes onto outputs, mute groups and fader links.</sub></td>
+    <td valign="top"><img src="docs/images/menubar.png" alt="The menu bar menu" width="60%"><br><sub><b>Menu bar</b> – scenes, outputs and their levels, and the post-fader effects at a glance.</sub></td>
+  </tr>
+</table>
+
 ## Features
 
 - **Output matrix** – route the stereo mix and your mixes to any output (L, R, L+R, swapped,

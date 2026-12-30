@@ -117,6 +117,10 @@ struct AboutView: View {
                 Link(destination: URL(string: "https://github.com/lhpt2/masterchain")!) {
                     Label("github.com/lhpt2/masterchain", systemImage: "link")
                 }
+                // as in .github/FUNDING.yml
+                Link(destination: URL(string: "https://ko-fi.com/lhpt")!) {
+                    Label("Support MasterChain on Ko-fi", systemImage: "cup.and.saucer")
+                }
             }
             .font(.callout)
 

@@ -70,9 +70,13 @@ const fromHex = (line: string) => {
 // One UDP packet to MasterChain: hex message, port.
 const SEND =
   `perl -MSocket -e 'socket(S,PF_INET,SOCK_DGRAM,0);send(S,pack("H*",$ARGV[0]),0,sockaddr_in($ARGV[1],inet_aton("127.0.0.1")))'`;
-// The feedback for a second: every packet as a hex line.
+// The feedback for a moment (LISTEN_SECONDS): every packet as a hex line. A new listener starts
+// before the last one ends (SO_REUSEPORT), so no packet falls into a gap between them: macOS gives
+// a packet to the socket bound last, and the one before reads what it already has.
+const LISTEN_SECONDS = 0.6;
+const LISTEN_EVERY_MS = 300;
 const LISTEN =
-  `perl -MSocket -e 'socket(S,PF_INET,SOCK_DGRAM,0);setsockopt(S,SOL_SOCKET,SO_REUSEADDR,1);bind(S,sockaddr_in($ARGV[0],inet_aton("127.0.0.1")))||exit;$|=1;$t=time+1;while(time<$t){vec($r="",fileno(S),1)=1;if(select($r,undef,undef,0.2)){recv(S,$p,65536,0);print unpack("H*",$p),"\\n"}}'`;
+  `perl -MSocket -MTime::HiRes=time -e 'socket(S,PF_INET,SOCK_DGRAM,0);setsockopt(S,SOL_SOCKET,SO_REUSEADDR,1);setsockopt(S,SOL_SOCKET,SO_REUSEPORT,1);bind(S,sockaddr_in($ARGV[0],inet_aton("127.0.0.1")))||exit;$|=1;$t=time+$ARGV[1];while(time<$t){vec($r="",fileno(S),1)=1;if(select($r,undef,undef,0.05)){recv(S,$p,65536,0);print unpack("H*",$p),"\\n"}}'`;
 
 // ---- Targets ------------------------------------------------------------------------------
 
@@ -216,23 +220,29 @@ const plugin: PluginStartup = (configuration, store, log) => {
 
   // ---- Feedback: motor faders, LEDs and buttons follow MasterChain ---------------------------
 
-  let listening = false;
-  const listen = () => {
-    if (stopped || listening || !feedbackPort()) return;
-    listening = true;
-    commands.executeCommandWithResponse(`${LISTEN} ${feedbackPort()}`, ({ output }) => {
-      listening = false;
-      const changed = new Set<string>();
-      for (const line of String(output ?? '').split('\n')) {
-        if (!/^[0-9a-f]+$/.test(line)) continue;
-        for (const { address: a, value } of decode(fromHex(line))) {
-          values.set(a, value);
-          changed.add(a);
-        }
+  // Overlapping listeners, one started every LISTEN_EVERY_MS while feedback is on.
+  let listener: ReturnType<typeof setInterval> | undefined;
+  const receive = (output: unknown) => {
+    const changed = new Set<string>();
+    for (const line of String(output ?? '').split('\n')) {
+      if (!/^[0-9a-f]+$/.test(line)) continue;
+      for (const { address: a, value } of decode(fromHex(line))) {
+        values.set(a, value);
+        changed.add(a);
       }
-      if (changed.size) show(changed);
-      setTimeout(listen, 0);
-    }, 3000);
+    }
+    if (changed.size) show(changed);
+  };
+  let listeningOn = 0;
+  const listen = (restart = false) => {
+    if (listener && !restart && listeningOn === feedbackPort()) return;
+    listeningOn = feedbackPort();
+    if (listener) clearInterval(listener);
+    listener = undefined;
+    if (stopped || !feedbackPort()) return;
+    const start = () => commands.executeCommandWithResponse(`${LISTEN} ${feedbackPort()} ${LISTEN_SECONDS}`, ({ output }) => receive(output), 2000);
+    start();
+    listener = setInterval(start, LISTEN_EVERY_MS);
   };
 
   /** The screen chose another fader for Slide: the motor fader and its LEDs go there. */
@@ -409,13 +419,14 @@ const plugin: PluginStartup = (configuration, store, log) => {
     .addColor({ key: 'onColor', name: 'Switch LED colour when on', defaultValue: '#ff3b30' })
     .registerOnConfigurationChangeHandler(({ key }) => {
       if (key === 'onColor') show();
-      if (key === 'feedbackPort') listen();
+      if (key === 'feedbackPort') listen(true);
     });
 
   listen();
   log.info('MasterChain plugin started');
   return () => {
     stopped = true;
+    if (listener) clearInterval(listener);
   };
 };
 

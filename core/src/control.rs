@@ -47,6 +47,8 @@ pub enum Command {
     SafetyMute { on: Option<bool> },
     /// A mute group, 1-based among the mute groups (as the mixer lists them).
     MuteGroup { group: u32, on: Option<bool> },
+    /// Send all feedback again (a controller that just started and knows nothing yet).
+    Refresh,
 }
 
 fn value(message: &Message) -> Option<f64> {
@@ -118,6 +120,7 @@ pub fn command(config: &Config, message: &Message) -> Option<Command> {
         "FX_OPEN_UI" => Command::FxWindow { target: track(0)?, fx: *t.get(1)?, open: switch('b', message)?.unwrap_or(true) },
         "MC_OUTPUT_CHAIN_BYPASS" => Command::ChainBypass { output: *t.first()?, on: switch(kind, message)? },
         "MC_OUTPUT_CHAIN" if kind == 's' => Command::LoadChain { output: *t.first()?, name: text()? },
+        "MC_REFRESH" => Command::Refresh,
         "MC_SCENE" if kind == 's' => Command::Scene { name: text()? },
         "MC_SAFETY_MUTE" => Command::SafetyMute { on: switch(kind, message)? },
         "MC_MUTE_GROUP" => Command::MuteGroup { group: *t.first()?, on: switch(kind, message)? },
@@ -598,6 +601,7 @@ mod tests {
         let config = Config::parse(crate::osc::DEFAULT_CONFIG);
         let toggle = Message::new("/masterchain/group/2/mute/toggle", vec![]);
         assert_eq!(command(&config, &toggle), Some(Command::MuteGroup { group: 2, on: None }));
+        assert_eq!(command(&config, &Message::new("/masterchain/refresh", vec![])), Some(Command::Refresh));
         let set = Message::new("/masterchain/group/1/mute", vec![Arg::Int(1)]);
         assert_eq!(command(&config, &set), Some(Command::MuteGroup { group: 1, on: Some(true) }));
         let state = State { mute_groups: vec![false, true], ..Default::default() };

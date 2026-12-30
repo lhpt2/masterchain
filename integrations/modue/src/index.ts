@@ -245,10 +245,16 @@ const plugin: PluginStartup = (configuration, store, log) => {
     listener = setInterval(start, LISTEN_EVERY_MS);
   };
 
+  /** Asks MasterChain for all its feedback again (what a fader stands at, before it moves). */
+  const refresh = () => {
+    if (feedbackPort()) send('/masterchain/refresh');
+  };
+
   /** The screen chose another fader for Slide: the motor fader and its LEDs go there. */
   const select = (a: string) => {
     store.set('selected', a);
     show();
+    if (number(a) === undefined) refresh();
   };
 
   // ---- Widgets ------------------------------------------------------------------------------
@@ -419,10 +425,15 @@ const plugin: PluginStartup = (configuration, store, log) => {
     .addColor({ key: 'onColor', name: 'Switch LED colour when on', defaultValue: '#ff3b30' })
     .registerOnConfigurationChangeHandler(({ key }) => {
       if (key === 'onColor') show();
-      if (key === 'feedbackPort') listen(true);
+      if (key === 'feedbackPort') {
+        listen(true);
+        setTimeout(refresh, 200);
+      }
     });
 
   listen();
+  // once the first listener is up
+  setTimeout(refresh, 200);
   log.info('MasterChain plugin started');
   return () => {
     stopped = true;

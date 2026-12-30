@@ -369,6 +369,7 @@ MC_OUTPUT_FX_PARAM_VALUE n/masterchain/output/@/fx/@/fxparam/@/value
 MC_OUTPUT_CHAIN_BYPASS b/masterchain/output/@/bypass t/masterchain/output/@/bypass/toggle
 MC_OUTPUT_CHAIN s/masterchain/output/@/chain
 MC_SCENE s/masterchain/scene
+MC_REFRESH t/masterchain/refresh
 MC_SAFETY_MUTE b/masterchain/mute t/masterchain/mute/toggle
 MC_MUTE_GROUP b/masterchain/group/@/mute t/masterchain/group/@/mute/toggle
 ";

@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- OSC: `/masterchain/refresh` sends all feedback again; the modue plugin asks for it when it starts and when a fader without a known level is chosen, so motor faders and LEDs show MasterChain's levels right away.
 - modue plugin: no feedback is lost any more (its listeners overlap), and motor faders follow MasterChain within about half a second.
 - modue plugin: mute group buttons and fader select buttons (what Slide moves) on One Touch's screen; Slide's LEDs light as high as the fader, coloured by level or in the fader's colour.
 - Remote control: a level set by OSC or MIDI shows the volume overlay, as the volume keys do; it can be turned off in Settings → Remote control ("Show the volume overlay").

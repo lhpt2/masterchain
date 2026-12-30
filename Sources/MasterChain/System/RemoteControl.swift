@@ -266,6 +266,9 @@ final class RemoteControl {
             guard let name = command.name,
                   let scene = model.sceneLibrary.scene(named: name) else { return }
             model.loadScene(scene.url)
+        case "refresh":
+            // everything again with the next feedback
+            sendAll = true
         case "safetyMute":
             model.safetyMute = command.on ?? !model.safetyMute
         case "muteGroup":

@@ -203,12 +203,13 @@ final class StereoRouter {
             for source in mix.sources.prefix(InputMix.maxSources) {
                 let gains = source.channelGains(soloInMix: soloInMix)
                 if source.strips > 1, mix.playsStereo {
-                    // Into a stereo mix: its channels mixed down (or only the first two), its own
+                    // Into a stereo mix: its channels mixed down (or two of them, chosen), its own
                     // level and balance on top.
-                    for strip in 0 ..< (source.firstTwoOnly ? 2 : source.strips) {
+                    let pair = source.stereoPairStart
+                    for strip in pair.map({ $0 ..< $0 + 2 }) ?? (0 ..< source.strips) {
                         guard let k = index[source.stripKey(strip)] else { continue }
-                        let share = source.firstTwoOnly ? (strip == 0 ? (Float(1), Float(0)) : (0, 1))
-                            : MixSource.downmixGains(ofChannel: strip, of: source.strips)
+                        let share: (Float, Float) = pair.map { strip == $0 ? (1, 0) : (0, 1) }
+                            ?? MixSource.downmixGains(ofChannel: strip, of: source.strips)
                         guard share.0 > 0 || share.1 > 0 else { continue }
                         let (left, right) = (InputMix.place(ofChannel: 0, perChannel: perChannel), InputMix.place(ofChannel: 1, perChannel: perChannel))
                         if left.lane == right.lane {

@@ -54,6 +54,9 @@ SWIFT_WMO ?= 1
 # The whole-module release: its machine code made on this many threads (the optimization itself
 # stays on one core); empty: as SwiftPM does. Default: every core (about 6 % faster from clean).
 SWIFT_THREADS ?= $(shell sysctl -n hw.ncpu 2>/dev/null)
+# The release's Swift optimization: -Osize (whole module still, less inlining: about 9 % faster
+# from clean; the audio path is the Rust engine's). Empty: SwiftPM's -O.
+SWIFT_OPT ?= -Osize
 # Extra flags, e.g. SWIFTFLAGS = -Xswiftc -warnings-as-errors
 SWIFTFLAGS ?=
 CARGOFLAGS ?=

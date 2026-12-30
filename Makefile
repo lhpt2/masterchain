@@ -89,6 +89,9 @@ endif
 ifeq ($(SWIFT_WMO)-$(SWIFT_CONFIG),1-release)
   SWIFT_WMO_FLAGS := $(if $(SWIFT_THREADS),-Xswiftc -num-threads -Xswiftc $(SWIFT_THREADS))
 endif
+ifeq ($(SWIFT_CONFIG),release)
+  SWIFT_WMO_FLAGS += $(if $(SWIFT_OPT),-Xswiftc $(SWIFT_OPT))
+endif
 # ... which needs the native build system: chosen for it unless another one is asked for.
 ifeq ($(SWIFT_WMO)-$(SWIFT_CONFIG)-$(SWIFT_BUILD_SYSTEM),0-release-)
   SWIFT_BUILD_SYSTEM := native
@@ -340,6 +343,7 @@ help: ## Show this help
 	@printf "  %-14s %s\n" "RUST_DEBUG=1" "the Rust engine unoptimized too"
 	@printf "  %-14s %s\n" "SWIFT_WMO=0"  "release optimized per file (parallel, incremental; native build system)"
 	@printf "  %-14s %s\n" "SWIFT_THREADS=n" "threads for the release's machine code (default: every core; empty: SwiftPM's)"
+	@printf "  %-14s %s\n" "SWIFT_OPT=" "release with -O instead of -Osize (the default)"
 	@printf "  %-14s %s\n" "UNIVERSAL=1"  "Apple silicon and Intel"
 	@printf "  %-14s %s\n" "PREFIX=dir"   "where install puts the app"
 	@printf "  %-14s %s\n" "OPEN=0"       "don't open the app after install"

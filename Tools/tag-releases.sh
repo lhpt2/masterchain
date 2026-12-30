@@ -75,6 +75,7 @@ tags=(
   "v8.2 7fd5ebd MasterChain 8.2: Multichannel: stereo-output mixes, channels into other mixes"
   "v8.3 345534a MasterChain 8.3: Minimal edition and compile-time switches for single parts"
   "v8.4 8a932ca MasterChain 8.4: modue control decks (plugin 1.0.0), OSC and URL remote control extensions"
+  "v8.5 1a13b52 MasterChain 8.5: multichannel sources choose their two channels in stereo mixes; faster release builds"
 )
 
 names=()

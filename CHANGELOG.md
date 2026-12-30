@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- modue plugin: a mute button on One Touch for the fader Slide moves: it shows that mix's, output's or source's name, lights while it is muted, and a tap mutes or unmutes it.
 - modue plugin: fader select keys (Click and other key modules, with their LEDs): a press makes Slide move that mix, output or fader; the chosen one's LEDs light in its colour, the others dimmed.
 - OSC feedback: each fader's colour as "#RRGGBB" (`/masterchain/track/<n>/color`, `/masterchain/output/<n>/color`; a source has its mix's colour). The modue plugin draws its fader select buttons, and Slide's LEDs in "the fader's colour", in it.
 - modue plugin: fader select buttons show and choose the fader set in their settings (they all showed the master), mute group and select buttons no longer answer each other's taps, buttons light up while touched, and Slide's LEDs follow the fader without further settings (they stayed dark).

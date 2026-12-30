@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Double tap or double press on a fader select: the fader to 0 dB.
 - Slide's LEDs mark 0 dB.
 - Fixed: mute and solo of the chosen fader showed the previous fader's state after a switch.
 - Fixed: touch buttons kept the last state's colours.

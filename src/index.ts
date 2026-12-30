@@ -401,11 +401,29 @@ const plugin: PluginStartup = (configuration, store, log) => {
   };
 
   /** The screen chose another fader for Slide: the motor fader and its LEDs go there. */
+  /**
+   * Sets a fader to 0 dB: tracks (mixes, sources) by their dB address, outputs and the master at
+   * the top (an output's gain is its position squared, so the top is 0 dB).
+   */
+  const toZeroDB = (a: string) => {
+    if (/^\/track\/\d+\/volume$/.test(a)) send(`${a}/db`, 0);
+    else if (a === '/master/volume' || /^\/masterchain\/output\/\d+\/volume$/.test(a)) send(a, 1);
+    else return; // the master of the volume keys: no one 0 dB for outputs and mixes together
+    show();
+  };
+
+  // A second tap or press on the same select button within DOUBLE_MS: the fader to 0 dB.
+  const DOUBLE_MS = 400;
+  let lastSelect = { address: '', at: 0 };
   const select = (a: string) => {
+    const now = Date.now();
+    const double = lastSelect.address === a && now - lastSelect.at < DOUBLE_MS;
+    lastSelect = { address: a, at: double ? 0 : now };
     selection = a;
     store.set('selected', a);
     show();
-    if (number(a) === undefined) refresh();
+    if (double) toZeroDB(a);
+    else if (number(a) === undefined) refresh();
   };
 
   // ---- Widgets ------------------------------------------------------------------------------

@@ -82,16 +82,17 @@ const LISTEN =
 
 /** MasterChain's windows, as masterchain:// commands (MasterChain's URLCommands.swift). */
 const windowOptions = [
-  { label: 'Overview (overlay, on/off)', value: 'overview' },
-  { label: 'Overview window', value: 'overview?action=show' },
-  { label: 'Mixer window: Mixer', value: 'mixer?tab=mixer' },
-  { label: 'Mixer window: Matrix', value: 'mixer?tab=matrix' },
-  { label: 'Mixer window: Effects', value: 'mixer?tab=effects' },
-  { label: 'Mixer window: Graph', value: 'mixer?tab=graph' },
-  { label: 'Mixer window: Rules', value: 'mixer?tab=rules' },
-  { label: 'Effects window (on/off)', value: 'effects' },
-  { label: 'Settings', value: 'settings' },
-  { label: 'Menu bar menu (on/off)', value: 'menu' },
+  // each one closes again if it is open (the mixer window: if it shows that tab)
+  { label: 'Overview (overlay)', value: 'overview' },
+  { label: 'Overview window', value: 'overview?action=toggle' },
+  { label: 'Mixer window: Mixer', value: 'mixer?tab=mixer&action=toggle' },
+  { label: 'Mixer window: Matrix', value: 'mixer?tab=matrix&action=toggle' },
+  { label: 'Mixer window: Effects', value: 'mixer?tab=effects&action=toggle' },
+  { label: 'Mixer window: Graph', value: 'mixer?tab=graph&action=toggle' },
+  { label: 'Mixer window: Rules', value: 'mixer?tab=rules&action=toggle' },
+  { label: 'Effects window', value: 'effects' },
+  { label: 'Settings', value: 'settings?action=toggle' },
+  { label: 'Menu bar menu', value: 'menu' },
 ];
 /** The master: everything MasterChain's volume keys change, as one fader. */
 const MASTER = '/masterchain/volumekeys/volume';
@@ -201,7 +202,11 @@ const plugin: PluginStartup = (configuration, store, log) => {
   /** Opens a MasterChain window: a masterchain:// command (a list entry or typed in). */
   const openWindow = (instance: Instance) => {
     const c = config(instance);
-    const command = String(c.command || c.window || 'overview').replace(/^masterchain:\/\//, '');
+    let command = String(c.command || c.window || 'overview').replace(/^masterchain:\/\//, '');
+    // windows close again when open (also for a choice saved before there was a toggle)
+    if (/^(mixer|matrix|rules|graph|settings)(\?|$)/.test(command) && !/[?&]action=/.test(command)) {
+      command += command.includes('?') ? '&action=toggle' : '?action=toggle';
+    }
     // only what a URL may hold: no quotes or shell characters
     if (!/^[A-Za-z0-9._~\-/?=&%]+$/.test(command)) return log.warn('not a MasterChain command:', command);
     commands.executeCommandWithResponse(`open 'masterchain://${command}'`, ({ success, error }) => {
@@ -262,6 +267,25 @@ const plugin: PluginStartup = (configuration, store, log) => {
   const ledColor = (on: boolean) => (on ? String(store.get('onColor') ?? '#ff3b30') : '#000000');
 
   /** Slide's LEDs: as many lit as the fader is high, coloured by level or by the fader's colour. */
+  /**
+   * A fader's level in dB, from MasterChain's feedback: tracks send it (…/volume/db), outputs and
+   * the master as text (…/volume/str, "+0.0 dB"). The master of the volume keys: at the top.
+   */
+  const decibels = (a: string): number | undefined => {
+    const db = values.get(`${a}/db`);
+    if (typeof db === 'number') return db;
+    const text = values.get(`${a}/str`);
+    const parsed = typeof text === 'string' ? parseFloat(text.replace('−', '-')) : NaN;
+    if (!Number.isNaN(parsed)) return parsed;
+    if (a === MASTER && number(a) !== undefined) return number(a)! >= 0.999 ? 0 : -1;
+    return undefined;
+  };
+  /** Whether a fader stands at 0 dB (within half a dB). */
+  const isZeroDB = (a: string) => {
+    const db = decibels(a);
+    return db !== undefined && Math.abs(db) <= 0.5;
+  };
+
   const fill = (instance: Instance) => {
     const a = address(instance);
     const n = instance.numberOfLeds ?? 1;
@@ -269,8 +293,13 @@ const plugin: PluginStartup = (configuration, store, log) => {
     const lit = Math.round(position * n);
     const c = config(instance);
     const own = colorOf(a) || String(c.ledColor || '#30d158');
+    // At 0 dB (unity gain), the top lit LED – or all lit ones – in the marker's colour.
+    const marker = String(c.zeroMarker || 'top');
+    const atZero = marker !== 'off' && isZeroDB(a);
+    const markerColor = String(c.zeroColor || '#ffffff');
     const leds = Array.from({ length: n }, (_, i) => {
       if (i >= lit) return '#000000';
+      if (atZero && (marker === 'all' || i === lit - 1)) return markerColor;
       if (c.ledMode === 'color') return own;
       const height = (i + 1) / n; // green, then yellow, red near the top
       return height > 0.9 ? '#ff3b30' : height > 0.7 ? '#ffcc00' : '#30d158';
@@ -317,7 +346,8 @@ const plugin: PluginStartup = (configuration, store, log) => {
   };
 
   const show = (changed?: Set<string>) => {
-    const affected = (a: string) => !changed || changed.has(a) || changed.has(nameAddress(a)) || changed.has(colorAddress(a));
+    const affected = (a: string) =>
+      !changed || [a, nameAddress(a), colorAddress(a), `${a}/db`, `${a}/str`].some((x) => changed.has(x));
     for (const instance of faders.values()) {
       const a = address(instance);
       if (instance.set && number(a) !== undefined && affected(a)) instance.set(Math.round(number(a)! * 100));
@@ -376,11 +406,29 @@ const plugin: PluginStartup = (configuration, store, log) => {
   };
 
   /** The screen chose another fader for Slide: the motor fader and its LEDs go there. */
+  /**
+   * Sets a fader to 0 dB: tracks (mixes, sources) by their dB address, outputs and the master at
+   * the top (an output's gain is its position squared, so the top is 0 dB).
+   */
+  const toZeroDB = (a: string) => {
+    if (/^\/track\/\d+\/volume$/.test(a)) send(`${a}/db`, 0);
+    else if (a === '/master/volume' || /^\/masterchain\/output\/\d+\/volume$/.test(a)) send(a, 1);
+    else return; // the master of the volume keys: no one 0 dB for outputs and mixes together
+    show();
+  };
+
+  // A second tap or press on the same select button within DOUBLE_MS: the fader to 0 dB.
+  const DOUBLE_MS = 400;
+  let lastSelect = { address: '', at: 0 };
   const select = (a: string) => {
+    const now = Date.now();
+    const double = lastSelect.address === a && now - lastSelect.at < DOUBLE_MS;
+    lastSelect = { address: a, at: double ? 0 : now };
     selection = a;
     store.set('selected', a);
     show();
-    if (number(a) === undefined) refresh();
+    if (double) toZeroDB(a);
+    else if (number(a) === undefined) refresh();
   };
 
   // ---- Widgets ------------------------------------------------------------------------------
@@ -425,6 +473,18 @@ const plugin: PluginStartup = (configuration, store, log) => {
         { label: 'The fader\'s colour', value: 'color' },
       ],
     })
+    .addDropdown({
+      key: 'zeroMarker',
+      name: '0 dB',
+            description: 'How the LEDs show that the fader stands at 0 dB (unity gain)',
+      defaultValue: 'top',
+      source: async () => [
+        { label: 'Top lit LED in the 0 dB colour', value: 'top' },
+        { label: 'All lit LEDs in the 0 dB colour', value: 'all' },
+        { label: 'Not shown', value: 'off' },
+      ],
+    })
+    .addColor({ key: 'zeroColor', name: '0 dB colour', defaultValue: '#ffffff' })
     .registerOnInitializeHandler((instance) => {
       fills.set(instance.id, instance as unknown as Instance);
       fill(instance as unknown as Instance);
@@ -466,7 +526,20 @@ const plugin: PluginStartup = (configuration, store, log) => {
             { label: 'From the first LED', value: 'up' },
             { label: 'From the last LED', value: 'down' },
           ],
-        }),
+        })
+        .addDropdown({
+          key: 'zeroMarker',
+          name: '0 dB',
+          section: 'LEDs',
+          description: 'How the LEDs show that the fader stands at 0 dB (unity gain)',
+          defaultValue: 'top',
+          source: async () => [
+            { label: 'Top lit LED in the 0 dB colour', value: 'top' },
+            { label: 'All lit LEDs in the 0 dB colour', value: 'all' },
+            { label: 'Not shown', value: 'off' },
+          ],
+        })
+        .addColor({ key: 'zeroColor', name: '0 dB colour', section: 'LEDs', defaultValue: '#ffffff' }),
   });
 
   configuration

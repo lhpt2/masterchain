@@ -11,6 +11,13 @@ version uses too.
 
 ## Unreleased
 
+## 8.4 – 2026-12-30
+
+- modue plugin 1.0.0 (`integrations/modue`): its first release, for MasterChain 8.4 and later.
+- The overview overlay is on glass only with "Glass windows" on (Settings); without it, on the window's own background.
+- `masterchain://` mixer, matrix, rules, graph and settings take `action=toggle`: the window closes if it shows that already; `masterchain://overview?action=toggle` opens or closes the overview window. The modue plugin's window buttons use it, so a second press closes the window.
+- modue plugin: a double tap on a fader select button (or a double press on a select key) sets that fader to 0 dB; the motor fader follows.
+- modue plugin: Slide's LEDs show when the fader stands at 0 dB (unity gain): the top lit LED, or all lit ones, in a colour of its own (white unless set; can be turned off). From MasterChain's feedback: a track's dB, an output's level as text.
 - `Tools/tag-releases.sh` takes origin's tags over local ones that differ (it stopped with "would clobber existing tag").
 - modue plugin: after choosing another fader, its mute and solo buttons and keys show that fader's state (they could show the last one's: the choice was read back from modue's store, which may still give the old value).
 - modue plugin: touch buttons no longer keep showing the last state (a mute button lit for a fader that isn't muted after switching faders, or the other way round).

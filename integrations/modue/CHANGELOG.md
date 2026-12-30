@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 1.0.0 – 2026-12-30
+
+Needs MasterChain 8.4 or later (OSC refresh, colours, the volume keys as one fader, window toggles).
+
+- First version: MasterChain faders on Slide and Spin, switches (mutes, solos, mute groups, safety mute) on keys with their LEDs, over OSC.
+- Window buttons close the window when it is already open (MasterChain from this version on).
+- Double tap or double press on a fader select: the fader to 0 dB.
+- Slide's LEDs mark 0 dB.
 - Fixed: mute and solo of the chosen fader showed the previous fader's state after a switch.
 - Fixed: touch buttons kept the last state's colours.
 - Key for the master's mute (everything ticked for the volume keys).
@@ -20,7 +28,3 @@
 - Feedback without gaps: listeners overlap, and feedback arrives within about half a second.
 - One Touch: mute group buttons, and fader select buttons choosing what Slide moves.
 - Slide's LEDs show the fader's height, coloured by level or in the fader's colour.
-
-## 0.1.0
-
-- First version: MasterChain faders on Slide and Spin, switches (mutes, solos, mute groups, safety mute) on keys with their LEDs, over OSC.

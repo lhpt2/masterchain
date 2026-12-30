@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Versions 4.1 … 8.3 get release branches (`release/4.1` … `release/8.3`) with a commit setting their version in Info.plist (builds 39 … 50), Cargo.toml, Cargo.lock and config.mk; their tags point there (the commits they were set from said 4.0). 8.4 is build 51.
 ## 8.4 – 2026-12-30
 
 - modue plugin 1.0.0 (`integrations/modue`): its first release, for MasterChain 8.4 and later.

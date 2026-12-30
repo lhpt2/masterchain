@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+- SECURITY.md (private reporting) and issue templates for bug reports and ideas.
+- A LICENSE (MIT) for the modue plugin.
+
 ## 8.5.1 – 2026-12-30
 
 - About: a link to MasterChain's Ko-fi page (as in .github/FUNDING.yml).

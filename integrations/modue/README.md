@@ -33,3 +33,7 @@ MasterChain sends feedback (names, levels, colours) for every track, unless *Fee
 ## How it works
 
 modue plugins can't open UDP sockets, so each OSC message goes out through a one-line `perl` command (perl comes with macOS), and the feedback is read by short-lived `perl` listeners on the feedback port that overlap, so no message is lost between them. Messages of one fader are merged while one is being sent, so a fast fader move doesn't queue up.
+
+## License
+
+MIT, see [LICENSE](LICENSE). MasterChain itself is GPL-3.0.

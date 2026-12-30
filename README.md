@@ -103,11 +103,12 @@ right-click → *Open* the first time.
 
 Bug reports, ideas and pull requests are welcome – please open an
 [issue](https://github.com/lhpt2/masterchain/issues) first for larger changes. See
-[docs/BUILDING.md](docs/BUILDING.md) for building and running the tests (`make test`).
+[docs/BUILDING.md](docs/BUILDING.md) for building and running the tests (`make test`). Security problems: please report them privately, see [SECURITY.md](SECURITY.md).
 
 ## License
 
 MasterChain is licensed under the [GPL-3.0](LICENSE).
+The modue plugin in `integrations/modue` is MIT-licensed ([its LICENSE](integrations/modue/LICENSE)).
 
 Bundled third-party code (licenses are copied into the app under
 `Contents/Resources/ThirdPartyLicenses`):

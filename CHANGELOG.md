@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Homebrew cask for a tap of its own (`packaging/homebrew/masterchain.rb`) and `Tools/update-cask.sh`, which sets its version and SHA-256 from `make dist`.
 - `make dist`: the release downloads, build/dist/MasterChain-<version>.dmg (the app and a link to Applications) and .zip, universal, with SHA256SUMS.txt; `DIST_EDITIONS="full basic minimal"` for each edition.
 - SECURITY.md (private reporting) and issue templates for bug reports and ideas.
 - About: a link to MasterChain's Ko-fi page (as in .github/FUNDING.yml).

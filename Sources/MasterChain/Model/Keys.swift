@@ -124,6 +124,8 @@ enum Keys {
     static let oscHost = "oscHost"
     static let oscSendPort = "oscSendPort"
     static let oscPatternFile = "oscPatternFile"
+    /// Whether a level set by OSC or MIDI shows the volume overlay (as the volume keys do).
+    static let remoteVolumeOverlay = "remoteVolumeOverlay"
     static let midiEnabled = "midiEnabled"
     static let midiInput = "midiInput"
     static let midiOutput = "midiOutput"

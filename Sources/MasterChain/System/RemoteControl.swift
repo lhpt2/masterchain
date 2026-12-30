@@ -183,6 +183,12 @@ final class RemoteControl {
         }
     }
 
+    /// The volume overlay for a level set from a controller (Settings → Remote control).
+    private func showOverlay(level: Double, muted: Bool, label: String) {
+        guard UserDefaults.standard.object(forKey: Keys.remoteVolumeOverlay) as? Bool ?? true else { return }
+        model?.hud.show(level: min(max(level, 0), 1), muted: muted, label: label)
+    }
+
     /// Runs a command (JSON from the Rust foundation).
     func run(_ json: String) {
         guard let model, let command = try? JSONDecoder().decode(Command.self, from: Data(json.utf8)) else { return }
@@ -195,17 +201,28 @@ final class RemoteControl {
                 let db = command.db ?? command.position.map { VerticalFader.decibels(at: $0, range: InputMix.volumeRange) }
                 if let db {
                     model.updateMix(id) { $0.volumeDB = min(max(db, InputMix.volumeRange.lowerBound), InputMix.volumeRange.upperBound) }
+                    if let mix = model.inputMixes.first(where: { $0.id == id }) {
+                        showOverlay(level: MixVolumeStep.level(ofDB: mix.volumeDB), muted: mix.muted, label: model.displayName(ofMix: id))
+                    }
                 }
             case let .source(id, mix):
                 let db = command.db ?? command.position.map { VerticalFader.decibels(at: $0, range: MixSource.gainRange) }
                 if let db {
                     model.updateSource(id, in: mix) { $0.gainDB = min(max(db, MixSource.gainRange.lowerBound), MixSource.gainRange.upperBound) }
+                    if let source = model.inputMixes.first(where: { $0.id == mix })?.sources.first(where: { $0.id == id }) {
+                        showOverlay(level: VerticalFader.position(source.gainDB, range: MixSource.gainRange), muted: source.muted,
+                                    label: model.sourceName(source.kind))
+                    }
                 }
             case let .output(pair):
                 // the slider's position; from dB: its gain is the position squared
                 let level = command.position ?? command.db.map { sqrt(pow(10, $0 / 20)) }
                 if let level {
                     model.updateVolume(for: pair) { $0.level = min(max(level, 0), 1) }
+                    if model.pairVolumes.indices.contains(pair) {
+                        let volume = model.pairVolumes[pair]
+                        showOverlay(level: volume.level, muted: volume.muted, label: model.pairLabel(pair))
+                    }
                 }
             }
         case "pan":
@@ -672,6 +689,7 @@ extension RemoteControl {
         .at(Keys.oscHost, "remote.osc.feedback_host"),
         .at(Keys.oscSendPort, "remote.osc.feedback_port"),
         .at(Keys.oscPatternFile, "remote.osc.pattern_file"),
+        .at(Keys.remoteVolumeOverlay, "remote.volume_overlay"),
         .at(Keys.midiEnabled, "remote.midi.enabled"),
         .at(Keys.midiInput, "remote.midi.input"),
         .at(Keys.midiOutput, "remote.midi.output"),

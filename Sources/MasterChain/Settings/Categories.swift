@@ -344,6 +344,7 @@ struct RemoteSettings: View {
     @AppStorage(Keys.oscHost) private var oscHost = ""
     @AppStorage(Keys.oscSendPort) private var oscSendPort = 9000
     @AppStorage(Keys.oscPatternFile) private var patternFile = ""
+    @AppStorage(Keys.remoteVolumeOverlay) private var volumeOverlay = true
     @AppStorage(Keys.midiEnabled) private var midiEnabled = false
     @AppStorage(Keys.midiInput) private var midiInput = ""
     @AppStorage(Keys.midiOutput) private var midiOutput = ""
@@ -381,6 +382,8 @@ struct RemoteSettings: View {
                 }
                 Button("Save MasterChain's pattern file…") { savePatternFile() }
             }
+            Toggle("Show the volume overlay", isOn: $volumeOverlay)
+                .help("When OSC or MIDI sets a level, as for the volume keys.")
         } header: {
             Text("OSC")
         } footer: {

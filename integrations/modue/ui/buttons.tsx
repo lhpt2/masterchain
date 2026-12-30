@@ -45,8 +45,9 @@ export default function mount(root: HTMLElement, emit: Emit): (props: Props) => 
       <div className="masterchain-buttons">
         {(props.items ?? []).map((item) => (
           <button
-            className={item.on ? 'masterchain-button masterchain-on' : 'masterchain-button'}
-            style={item.on ? { background: item.color, borderColor: item.color } : { borderColor: item.color }}
+            // every style value set each time: a value left out would stay from the last state
+            className={item.on ? 'masterchain-button masterchain-on' : 'masterchain-button masterchain-off'}
+            style={{ background: item.on ? item.color : '#1c1c1e', borderColor: item.color, color: item.on ? '#000' : '#f2f2f7' }}
             onClick={() => emit(props.event, item.id)}
           >
             {item.caption ? <span className="masterchain-caption">{item.caption}</span> : null}

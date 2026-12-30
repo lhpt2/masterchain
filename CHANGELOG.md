@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- modue plugin: touch buttons no longer keep showing the last state (a mute button lit for a fader that isn't muted after switching faders, or the other way round).
 - modue plugin: a key for the master's mute (everything ticked for the volume keys).
 - modue plugin: keys (Click and others) can mute or solo the chosen fader ("Mute of the chosen fader", "Solo of the chosen fader" in the switch list); their LEDs follow the choice.
 - `masterchain://mixer?tab=mixer|matrix|effects|graph|rules` shows the mixer window at that tab (`masterchain://matrix`, `rules`, `graph` for short), and `masterchain://settings` the settings; the `masterchain` command-line tool has them too (`masterchain mixer matrix`, `masterchain overview show` …). The modue plugin has keys and touch buttons for them: MasterChain's windows and tabs, or any `masterchain://` command.

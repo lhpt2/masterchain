@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+## 8.5 – 2026-12-30
+
 - Build: the release is optimized for size (`SWIFT_OPT`, -Osize; still as a whole module), about 9 % faster from clean; `make SWIFT_OPT=` for -O.
 - Build: the release makes its machine code on every core (`SWIFT_THREADS`, -num-threads), about 6 % faster from clean.
 - A multichannel source in a stereo mix: "Into stereo" chooses which two channels it plays (Channels 1 + 2, 3 + 4, …) or mixes all down; "Only the first two channels" saved before is Channels 1 + 2.

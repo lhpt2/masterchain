@@ -995,3 +995,6 @@
 "Mute group %@" = "Stummschaltgruppe %@";
 "Show the volume overlay" = "Lautstärke-Overlay anzeigen";
 "When OSC or MIDI sets a level, as for the volume keys." = "Wenn OSC oder MIDI einen Pegel setzt, wie bei den Lautstärketasten.";
+"Feedback for tracks" = "Feedback für Tracks";
+"all" = "alle";
+"How many tracks get feedback (names, levels, colours): 0 for all. For controllers with fewer channels." = "Wie viele Tracks Feedback bekommen (Namen, Pegel, Farben): 0 für alle. Für Controller mit weniger Kanälen.";

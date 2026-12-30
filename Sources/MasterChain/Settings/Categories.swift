@@ -344,6 +344,7 @@ struct RemoteSettings: View {
     @AppStorage(Keys.oscHost) private var oscHost = ""
     @AppStorage(Keys.oscSendPort) private var oscSendPort = 9000
     @AppStorage(Keys.oscPatternFile) private var patternFile = ""
+    @AppStorage(Keys.oscFeedbackTracks) private var feedbackTracks = 0
     @AppStorage(Keys.remoteVolumeOverlay) private var volumeOverlay = true
     @AppStorage(Keys.midiEnabled) private var midiEnabled = false
     @AppStorage(Keys.midiInput) private var midiInput = ""
@@ -370,6 +371,8 @@ struct RemoteSettings: View {
                     TextField("Port", value: $oscSendPort, format: .number.grouping(.never))
                         .frame(width: 90)
                 }
+                TextField("Feedback for tracks", value: $feedbackTracks, format: .number.grouping(.never), prompt: Text("all"))
+                    .help("How many tracks get feedback (names, levels, colours): 0 for all. For controllers with fewer channels.")
                 HStack {
                     Text("Pattern file (.ReaperOSC)")
                     Spacer()
@@ -440,6 +443,7 @@ struct RemoteSettings: View {
         .onChange(of: oscHost) { apply() }
         .onChange(of: oscSendPort) { apply() }
         .onChange(of: patternFile) { apply() }
+        .onChange(of: feedbackTracks) { apply() }
         .onChange(of: midiEnabled) { apply() }
         .onChange(of: midiInput) { apply() }
         .onChange(of: midiOutput) { apply() }

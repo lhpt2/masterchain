@@ -303,7 +303,7 @@ fn strip_feedback(config: &Config, out: &mut Vec<Message>, kind: &str, targets: 
 /// beyond `DEVICE_TRACK_COUNT` are left out.
 pub fn feedback(config: &Config, old: Option<&State>, new: &State) -> Vec<Message> {
     let mut out = Vec::new();
-    let track_count = config.settings.get("DEVICE_TRACK_COUNT").and_then(|v| v.parse::<usize>().ok()).unwrap_or(8);
+    let track_count = config.settings.get("DEVICE_TRACK_COUNT").and_then(|v| v.parse::<usize>().ok()).unwrap_or(usize::MAX);
     for (i, strip) in new.tracks.iter().enumerate().take(track_count.max(1)) {
         strip_feedback(config, &mut out, "TRACK", &[i as u32 + 1], strip, old.and_then(|o| o.tracks.get(i)));
     }
@@ -615,6 +615,9 @@ mod tests {
         let toggle = Message::new("/masterchain/group/2/mute/toggle", vec![]);
         assert_eq!(command(&config, &toggle), Some(Command::MuteGroup { group: 2, on: None }));
         assert_eq!(command(&config, &Message::new("/masterchain/refresh", vec![])), Some(Command::Refresh));
+        // every track gets feedback unless a pattern file limits it
+        let many = State { tracks: (0..20).map(|_| Strip { name: "x".into(), ..Default::default() }).collect(), ..Default::default() };
+        assert!(feedback(&config, None, &many).iter().any(|m| m.address == "/track/20/name"));
         let keys = Message::new("/masterchain/volumekeys/volume", vec![Arg::Float(0.5)]);
         assert_eq!(command(&config, &keys), Some(Command::Volume { target: Target::VolumeKeys, position: Some(0.5), db: None }));
         let mute = Message::new("/masterchain/volumekeys/mute/toggle", vec![]);

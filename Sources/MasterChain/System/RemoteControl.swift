@@ -496,7 +496,9 @@ final class RemoteControl {
             let right = 2 * pair + 1 < channels.count ? channels[2 * pair + 1] : left
             return withMeters(strip, falling((left, right), key: "out-\(pair)"))
         }
-        return State(tracks: strips, outputs: outputs, chainBypassed: (0 ..< model.pairCount).map { model.isChainBypassed($0) },
+        // Settings → Remote control → OSC → Feedback for tracks (0: all)
+        let limit = UserDefaults.standard.integer(forKey: Keys.oscFeedbackTracks)
+        return State(tracks: limit > 0 ? Array(strips.prefix(limit)) : strips, outputs: outputs, chainBypassed: (0 ..< model.pairCount).map { model.isChainBypassed($0) },
                      safetyMuted: model.safetyMute, muteGroups: model.mixerGroups.filter { $0.kind == .mute }.map(\.muted),
                      volumeKeys: model.volumeKeysState().map { State.Strip(name: $0.label, position: $0.level, db: 0, muted: $0.muted) }
                         ?? State.Strip(name: "", position: 0, db: 0, muted: false))
@@ -726,6 +728,7 @@ extension RemoteControl {
         .at(Keys.oscHost, "remote.osc.feedback_host"),
         .at(Keys.oscSendPort, "remote.osc.feedback_port"),
         .at(Keys.oscPatternFile, "remote.osc.pattern_file"),
+        .at(Keys.oscFeedbackTracks, "remote.osc.feedback_tracks"),
         .at(Keys.remoteVolumeOverlay, "remote.volume_overlay"),
         .at(Keys.midiEnabled, "remote.midi.enabled"),
         .at(Keys.midiInput, "remote.midi.input"),

@@ -319,7 +319,8 @@ pub const DEFAULT_CONFIG: &str = "\
 # REAPER's default addresses, MasterChain's own actions (MC_…) after them.
 # Tracks are numbered as in a REAPER project exported from MasterChain's mixer: each mix, then its
 # sources. The master is outputs 1/2.
-DEVICE_TRACK_COUNT 8
+# Feedback goes to every track (MasterChain: Settings → Remote control → OSC → Feedback for
+# tracks); a DEVICE_TRACK_COUNT line here would limit it.
 DEVICE_FX_COUNT 8
 DEVICE_FX_PARAM_COUNT 16
 DEVICE_ROTARY_CENTER 0

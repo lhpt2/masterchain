@@ -8,7 +8,8 @@
 # first-parent line), so some of their commits are merges into it.
 set -euo pipefail
 
-git fetch --tags origin
+# --force: local tags that differ from origin's (older ones, set by hand) are replaced, not refused
+git fetch --tags --force origin
 
 tags=(
   "v1.0.1-jsfx-graphics 4775262 MasterChain 1.0.1 (Graphics)"

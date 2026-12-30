@@ -153,6 +153,10 @@ masterchain chain 3/4 "Vocal"
 - `masterchain rack [show|hide|toggle] [output]` does the same for a rack window (without an
   output: the chain of 1/2)
 - `masterchain menu [show|hide|toggle]` opens or closes the menu bar menu
+- `masterchain overview [show]` shows the overview window (without `show`: toggles its overlay);
+  `masterchain mixer [mixer|matrix|effects|graph|rules]` shows the mixer window at that tab
+  (`masterchain matrix`, `rules`, `graph` for short);
+  `masterchain settings` the settings
 - `masterchain start`, `stop`, `toggle` switch the audio on or off; `restart-audio` sets it up
   anew; `quit` quits MasterChain, `restart` quits it and launches it again
 - `masterchain list scenes` or `list chains` lists what's saved
@@ -170,8 +174,10 @@ pattern file of REAPER's can be chosen. Tracks are numbered as in a REAPER proje
 the mixer – each mix, then its sources – so `/track/2/volume 0.5` moves the second strip's fader
 to its middle, `/track/2/mute 1` mutes it, `/track/1/fx/1/bypass 0` bypasses its first effect;
 `/master/…` is outputs 1/2. MasterChain's own messages: `/masterchain/output/<n>/volume|mute|bypass|chain`,
-`/masterchain/scene "Live"`, `/masterchain/mute` (safety mute). Feedback goes to the host and
-port set, or back to the device that sends. **MIDI**: choose what a control moves, press
+`/masterchain/scene "Live"`, `/masterchain/mute` (safety mute), `/masterchain/refresh` (all feedback again), `/masterchain/volumekeys/volume|mute` (everything the volume keys change, as one fader: each moves by the same amount; feedback with their names), `/masterchain/track|output/<n>/color` (feedback: the colour as "#RRGGBB"), `/masterchain/group/<n>/mute` (the
+*n*-th mute group; `…/toggle` switches). Feedback goes to the host and
+port set, or back to the device that sends – for every track, or as many as *Feedback for tracks* says. **modue** control decks: the plugin in
+`integrations/modue` sends these messages (see its README). **MIDI**: choose what a control moves, press
 *Learn*, move the control; with a MIDI output chosen, motor faders and LEDs follow.
 
 ## Rules for applications

@@ -56,15 +56,65 @@ extension RouterModel {
         }
     }
 
-    /// Returns whether the key was handled (and should not change the system volume).
-    func handleVolumeKey(_ key: VolumeKey, isDown: Bool, fine: Bool) -> Bool {
-        // Outputs nothing is routed to stay as they are (unless set otherwise in Settings).
+    /// The pair volumes, following the keys only where the keys change them now (outputs nothing
+    /// is routed to stay as they are, unless set otherwise in Settings).
+    private func volumeKeyPairs() -> [PairVolume] {
         var following = pairVolumes
         if !audioState.volumeKeysChangeIdleOutputs {
             for pair in following.indices where !pairReceivesAudio(pair) {
                 following[pair].followsVolumeKeys = false
             }
         }
+        return following
+    }
+
+    /// What the volume keys change, as one fader (remote control): the loudest level (pairs
+    /// first, else the first mix), muted if all are, and their names. `nil` if nothing follows them.
+    func volumeKeysState() -> (level: Double, muted: Bool, label: String)? {
+        let following = volumeKeyPairs()
+        let mixes = inputMixes.filter { mixIDs(audioState.volumeKeyMixes).contains($0.id) }
+        let labels = following.indices.filter { following[$0].followsVolumeKeys }.map(pairLabel) + mixes.map { displayName(ofMix: $0.id) }
+        guard !labels.isEmpty else { return nil }
+        let summary = Volume.summary(following)
+        let level = summary?.level ?? mixes.map { MixVolumeStep.level(ofDB: $0.volumeDB) }.max() ?? 0
+        let muted = (summary?.muted ?? true) && mixes.allSatisfy(\.muted)
+        return (level, muted, labels.joined(separator: " · "))
+    }
+
+    /// Moves everything the volume keys change to `position` (0…1) as one fader: each by the same
+    /// amount, so their balance stays.
+    func setVolumeKeysLevel(_ position: Double) {
+        guard let current = volumeKeysState() else { return }
+        let delta = min(max(position, 0), 1) - current.level
+        let following = volumeKeyPairs()
+        for pair in following.indices where following[pair].followsVolumeKeys {
+            updateVolume(for: pair) { $0.level = min(max($0.level + delta, 0), 1) }
+        }
+        let range = InputMix.volumeRange
+        for id in mixIDs(audioState.volumeKeyMixes) {
+            updateMix(id) { mix in
+                let level = min(max(MixVolumeStep.level(ofDB: mix.volumeDB) + delta, 0), 1)
+                mix.volumeDB = MixVolumeStep.clamp(range.lowerBound + level * (range.upperBound - range.lowerBound))
+            }
+        }
+    }
+
+    /// Mutes (or unmutes; `nil`: toggles) everything the volume keys change.
+    func setVolumeKeysMuted(_ on: Bool?) {
+        guard let current = volumeKeysState() else { return }
+        let mute = on ?? !current.muted
+        let following = volumeKeyPairs()
+        for pair in following.indices where following[pair].followsVolumeKeys {
+            updateVolume(for: pair) { $0.muted = mute }
+        }
+        for id in mixIDs(audioState.volumeKeyMixes) {
+            updateMix(id) { $0.muted = mute }
+        }
+    }
+
+    /// Returns whether the key was handled (and should not change the system volume).
+    func handleVolumeKey(_ key: VolumeKey, isDown: Bool, fine: Bool) -> Bool {
+        let following = volumeKeyPairs()
         // Only take over the keys while MasterChain plays and at least one pair or mix follows them.
         let keyMixes = mixIDs(audioState.volumeKeyMixes)
         guard audioState.isRunning, Volume.summary(following) != nil || !keyMixes.isEmpty else { return false }

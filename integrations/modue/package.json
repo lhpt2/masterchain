@@ -1,0 +1,44 @@
+{
+  "$schema": "https://api.modue.com/api/v1/plugin-manifest-schema",
+  "name": "masterchain-modue",
+  "version": "0.1.0",
+  "displayName": "MasterChain",
+  "description": "MasterChain's faders, mutes and mute groups on your modue deck, over MasterChain's OSC remote control.",
+  "keywords": [
+    "audio",
+    "mixer",
+    "masterchain"
+  ],
+  "icon": "assets/icon.png",
+  "main": "dist/index.js",
+  "type": "commonjs",
+  "files": [
+    "dist",
+    "assets",
+    "CHANGELOG.md"
+  ],
+  "os": [
+    "darwin"
+  ],
+  "license": "MIT",
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "check": "plugin-check .",
+    "package": "npm run typecheck && npm run build && npm run check && npm pack"
+  },
+  "devDependencies": {
+    "@modue/plugin-check": "^1.2.0",
+    "@modue/plugin-types": "^2.2.3",
+    "@types/node": "^22.20.8",
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.3"
+  },
+  "modue": {
+    "sdk": "2.1",
+    "permissions": [
+      "systemActionExecution",
+      "childProcess"
+    ]
+  }
+}

@@ -10,6 +10,11 @@
 #   masterchain rack [show|hide|toggle] [output]
 #                                            rack window of a pair's chain (without an output: 1/2)
 #   masterchain menu [show|hide|toggle]      the menu bar menu
+#   masterchain overview [show]              the overview (without show: its overlay, toggled)
+#   masterchain mixer [tab]                  the mixer window at a tab (mixer, matrix, effects,
+#                                            graph, rules)
+#   masterchain matrix|rules|graph           the same, at that tab
+#   masterchain settings                     the settings window
 #   masterchain start | stop | toggle        audio on/off
 #   masterchain restart-audio                set audio up anew
 #   masterchain quit                         quit MasterChain
@@ -19,7 +24,7 @@ set -euo pipefail
 
 SUPPORT="$HOME/Library/Application Support/MasterChain"
 
-usage() { sed -n '4,17p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '4,22p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 enc() { printf '%s' "$1" | perl -pe 's/([^A-Za-z0-9._~-])/sprintf("%%%02X", ord($1))/ge'; }
 send() { open -g "masterchain://$1"; }   # -g: MasterChain stays in the background
 
@@ -47,6 +52,12 @@ case "$1" in
         case "${1:-}" in show|hide|toggle) action="$1"; shift ;; esac
         output=""; [ -n "${1:-}" ] && output="&output=$(enc "$1")"
         send "$what?action=$action$output" ;;
+    overview)
+        case "${2:-}" in show) open "masterchain://overview?action=show" ;; "") send overview ;; *) usage 1 ;; esac ;;
+    mixer)
+        open "masterchain://mixer${2:+?tab=$(enc "$2")}" ;;   # brought to the front, to be seen
+    matrix|rules|graph|settings)
+        open "masterchain://$1" ;;
     start|stop|toggle|restart-audio|quit)
         send "$1" ;;
     restart)

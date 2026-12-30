@@ -11,6 +11,27 @@ version uses too.
 
 ## Unreleased
 
+- `Tools/tag-releases.sh` takes origin's tags over local ones that differ (it stopped with "would clobber existing tag").
+- modue plugin: after choosing another fader, its mute and solo buttons and keys show that fader's state (they could show the last one's: the choice was read back from modue's store, which may still give the old value).
+- modue plugin: touch buttons no longer keep showing the last state (a mute button lit for a fader that isn't muted after switching faders, or the other way round).
+- modue plugin: a key for the master's mute (everything ticked for the volume keys).
+- modue plugin: keys (Click and others) can mute or solo the chosen fader ("Mute of the chosen fader", "Solo of the chosen fader" in the switch list); their LEDs follow the choice.
+- `masterchain://mixer?tab=mixer|matrix|effects|graph|rules` shows the mixer window at that tab (`masterchain://matrix`, `rules`, `graph` for short), and `masterchain://settings` the settings; the `masterchain` command-line tool has them too (`masterchain mixer matrix`, `masterchain overview show` …). The modue plugin has keys and touch buttons for them: MasterChain's windows and tabs, or any `masterchain://` command.
+- modue plugin: the button for the chosen fader can be a mute, a solo, or both (left half mute, right half solo), each with its colour. Outputs and the master have no solo: for them the whole button mutes.
+- modue plugin: the mute button for the chosen fader also comes two cells wide or two cells high, showing the name of the mix, output or source large with "Mute" over it.
+- OSC: feedback goes to every track, not just the first 8; Settings → Remote control → OSC → "Feedback for tracks" limits it (for controllers with fewer channels). A pattern file's DEVICE_TRACK_COUNT still limits it too; MasterChain's own pattern file no longer sets one.
+- modue plugin: the lists of faders and switches show the names MasterChain sends ("Track 2 · Mic", "Outputs 3/4 · Monitors").
+- OSC: `/masterchain/volumekeys/volume` and `…/mute` control everything the volume keys change (output pairs and mixes ticked for them) as one fader – each moves by the same amount, so their balance stays – with feedback (the loudest level, muted if all are, their names). The modue plugin's master uses it.
+- modue plugin: a mute button on One Touch for the fader Slide moves: it shows that mix's, output's or source's name, lights while it is muted, and a tap mutes or unmutes it.
+- modue plugin: fader select keys (Click and other key modules, with their LEDs): a press makes Slide move that mix, output or fader; the chosen one's LEDs light in its colour, the others dimmed.
+- OSC feedback: each fader's colour as "#RRGGBB" (`/masterchain/track/<n>/color`, `/masterchain/output/<n>/color`; a source has its mix's colour). The modue plugin draws its fader select buttons, and Slide's LEDs in "the fader's colour", in it.
+- modue plugin: fader select buttons show and choose the fader set in their settings (they all showed the master), mute group and select buttons no longer answer each other's taps, buttons light up while touched, and Slide's LEDs follow the fader without further settings (they stayed dark).
+- OSC: `/masterchain/refresh` sends all feedback again; the modue plugin asks for it when it starts and when a fader without a known level is chosen, so motor faders and LEDs show MasterChain's levels right away.
+- modue plugin: no feedback is lost any more (its listeners overlap), and motor faders follow MasterChain within about half a second.
+- modue plugin: mute group buttons and fader select buttons (what Slide moves) on One Touch's screen; Slide's LEDs light as high as the fader, coloured by level or in the fader's colour.
+- Remote control: a level set by OSC or MIDI shows the volume overlay, as the volume keys do; it can be turned off in Settings → Remote control ("Show the volume overlay").
+- modue control decks: a plugin for the modue app (`integrations/modue`) puts MasterChain's faders (tracks, outputs, master) on Slide (motor fader) and Spin, and mutes, solos, mute groups and the safety mute on keys with their LEDs. It talks to MasterChain's OSC remote control; with feedback on, motor faders and LEDs follow.
+- OSC: mute groups by number, `/masterchain/group/<n>/mute` (and `…/toggle`), with feedback.
 - JSFX always come with their graphics: the JSFX_GRAPHICS switch and Features.jsfxGraphics are gone. The browser marks plugins with "Graphics" or "Graphics only"; "Hide graphics-only JSFX" (off by default) stays, in the browser and in Settings.
 - ChainLibraryTests follow the chain list as it is (same names with other contents shown with their folder) (CI).
 - Build fixes (CI): Features.jsfxGraphics back (still used), `(any EffectWindow)?`, the mixer fader's body split up so it type-checks in time (and its 0 dB mark typed).

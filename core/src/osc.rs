@@ -319,7 +319,8 @@ pub const DEFAULT_CONFIG: &str = "\
 # REAPER's default addresses, MasterChain's own actions (MC_…) after them.
 # Tracks are numbered as in a REAPER project exported from MasterChain's mixer: each mix, then its
 # sources. The master is outputs 1/2.
-DEVICE_TRACK_COUNT 8
+# Feedback goes to every track (MasterChain: Settings → Remote control → OSC → Feedback for
+# tracks); a DEVICE_TRACK_COUNT line here would limit it.
 DEVICE_FX_COUNT 8
 DEVICE_FX_PARAM_COUNT 16
 DEVICE_ROTARY_CENTER 0
@@ -369,7 +370,14 @@ MC_OUTPUT_FX_PARAM_VALUE n/masterchain/output/@/fx/@/fxparam/@/value
 MC_OUTPUT_CHAIN_BYPASS b/masterchain/output/@/bypass t/masterchain/output/@/bypass/toggle
 MC_OUTPUT_CHAIN s/masterchain/output/@/chain
 MC_SCENE s/masterchain/scene
+MC_REFRESH t/masterchain/refresh
+MC_VOLUME_KEYS_VOLUME n/masterchain/volumekeys/volume
+MC_VOLUME_KEYS_MUTE b/masterchain/volumekeys/mute t/masterchain/volumekeys/mute/toggle
+MC_VOLUME_KEYS_NAME s/masterchain/volumekeys/name
+TRACK_COLOR s/masterchain/track/@/color
+MC_OUTPUT_COLOR s/masterchain/output/@/color
 MC_SAFETY_MUTE b/masterchain/mute t/masterchain/mute/toggle
+MC_MUTE_GROUP b/masterchain/group/@/mute t/masterchain/group/@/mute/toggle
 ";
 
 #[cfg(test)]

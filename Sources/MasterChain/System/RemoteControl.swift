@@ -3,6 +3,7 @@ import CoreMIDI
 import Foundation
 import MasterChainCore
 import MasterChainRust
+import SwiftUI
 
 /// Remote control: OSC with REAPER's addresses and MIDI controls learned onto them – one command
 /// set from the Rust foundation (`masterchain_core::control`), the same as on Linux. Tracks are
@@ -107,14 +108,17 @@ final class RemoteControl {
     /// What the Rust foundation sends (`masterchain_core::control::Command`).
     private struct Command: Decodable {
         enum Target: Decodable {
-            case track(Int), master, output(Int)
+            case track(Int), master, output(Int), volumeKeys
 
             private enum Keys: String, CodingKey { case track, output }
 
             init(from decoder: Decoder) throws {
-                if let text = try? decoder.singleValueContainer().decode(String.self), text == "master" {
-                    self = .master
-                    return
+                if let text = try? decoder.singleValueContainer().decode(String.self) {
+                    switch text {
+                    case "master": self = .master; return
+                    case "volumeKeys": self = .volumeKeys; return
+                    default: break
+                    }
                 }
                 let c = try decoder.container(keyedBy: Keys.self)
                 if let n = try c.decodeIfPresent(Int.self, forKey: .track) {
@@ -138,6 +142,7 @@ final class RemoteControl {
         var step: Int?
         var open: Bool?
         var output: Int?
+        var group: Int?
     }
 
     /// A strip a command is about.
@@ -150,6 +155,7 @@ final class RemoteControl {
     private func strip(_ target: Command.Target) -> Strip? {
         switch target {
         case .master: return .output(0)
+        case .volumeKeys: return nil
         case let .output(n): return n >= 1 && n <= (model?.pairCount ?? 0) ? .output(n - 1) : nil
         case let .track(n):
             refreshTracks()
@@ -182,9 +188,30 @@ final class RemoteControl {
         }
     }
 
+    /// The volume overlay for a level set from a controller (Settings → Remote control).
+    private func showOverlay(level: Double, muted: Bool, label: String) {
+        guard UserDefaults.standard.object(forKey: Keys.remoteVolumeOverlay) as? Bool ?? true else { return }
+        model?.hud.show(level: min(max(level, 0), 1), muted: muted, label: label)
+    }
+
     /// Runs a command (JSON from the Rust foundation).
     func run(_ json: String) {
         guard let model, let command = try? JSONDecoder().decode(Command.self, from: Data(json.utf8)) else { return }
+        if case .volumeKeys? = command.target {
+            // everything the volume keys change
+            switch command.command {
+            case "volume":
+                guard let position = command.position else { return }
+                model.setVolumeKeysLevel(position)
+            case "mute":
+                model.setVolumeKeysMuted(command.on)
+            default: return
+            }
+            if let keys = model.volumeKeysState() {
+                showOverlay(level: keys.level, muted: keys.muted, label: keys.label)
+            }
+            return
+        }
         let target = command.target.flatMap(strip)
         switch command.command {
         case "volume":
@@ -194,17 +221,28 @@ final class RemoteControl {
                 let db = command.db ?? command.position.map { VerticalFader.decibels(at: $0, range: InputMix.volumeRange) }
                 if let db {
                     model.updateMix(id) { $0.volumeDB = min(max(db, InputMix.volumeRange.lowerBound), InputMix.volumeRange.upperBound) }
+                    if let mix = model.inputMixes.first(where: { $0.id == id }) {
+                        showOverlay(level: MixVolumeStep.level(ofDB: mix.volumeDB), muted: mix.muted, label: model.displayName(ofMix: id))
+                    }
                 }
             case let .source(id, mix):
                 let db = command.db ?? command.position.map { VerticalFader.decibels(at: $0, range: MixSource.gainRange) }
                 if let db {
                     model.updateSource(id, in: mix) { $0.gainDB = min(max(db, MixSource.gainRange.lowerBound), MixSource.gainRange.upperBound) }
+                    if let source = model.inputMixes.first(where: { $0.id == mix })?.sources.first(where: { $0.id == id }) {
+                        showOverlay(level: VerticalFader.position(source.gainDB, range: MixSource.gainRange), muted: source.muted,
+                                    label: model.sourceName(source.kind))
+                    }
                 }
             case let .output(pair):
                 // the slider's position; from dB: its gain is the position squared
                 let level = command.position ?? command.db.map { sqrt(pow(10, $0 / 20)) }
                 if let level {
                     model.updateVolume(for: pair) { $0.level = min(max(level, 0), 1) }
+                    if model.pairVolumes.indices.contains(pair) {
+                        let volume = model.pairVolumes[pair]
+                        showOverlay(level: volume.level, muted: volume.muted, label: model.pairLabel(pair))
+                    }
                 }
             }
         case "pan":
@@ -248,8 +286,15 @@ final class RemoteControl {
             guard let name = command.name,
                   let scene = model.sceneLibrary.scene(named: name) else { return }
             model.loadScene(scene.url)
+        case "refresh":
+            // everything again with the next feedback
+            sendAll = true
         case "safetyMute":
             model.safetyMute = command.on ?? !model.safetyMute
+        case "muteGroup":
+            let groups = model.mixerGroups.filter { $0.kind == .mute }
+            guard let n = command.group, n >= 1, n <= groups.count else { return }
+            model.updateGroup(groups[n - 1].id) { $0.muted = command.on ?? !$0.muted }
         default:
             break
         }
@@ -372,12 +417,15 @@ final class RemoteControl {
             var vuLeft: Double = 0
             var vuRight: Double = 0
             var fx: [Fx] = []
+            var color = ""
         }
 
         var tracks: [Strip]
         var outputs: [Strip]
         var chainBypassed: [Bool]
         var safetyMuted: Bool
+        var muteGroups: [Bool]
+        var volumeKeys: Strip
     }
 
     /// The meters as feedback sends them: peaks taken as the second reader of the engine's meters
@@ -404,6 +452,12 @@ final class RemoteControl {
         return model.chain(for: index).map { State.Fx(name: model.slotName($0), bypassed: $0.bypassed, wet: $0.wet) }
     }
 
+    /// A mix's colour (its sources take it), as "#RRGGBB".
+    private func color(ofMix id: UUID) -> String {
+        guard let model, let index = model.mixChain(of: id) else { return "" }
+        return PairColor.hex(NSColor(model.pairColorValue(index)))
+    }
+
     private func state() -> State? {
         guard let model else { return nil }
         refreshTracks()
@@ -418,11 +472,14 @@ final class RemoteControl {
                 // a source's level after its chain (shared by the mixes it is in)
                 let peaks = model.sourceIndex(source.chainKey)
                     .map { model.router.takeSourceMeters($0, reader: .remote) } ?? (0, 0)
-                return withMeters(strip, falling(peaks, key: "source-" + source.chainKey))
+                var colored = strip
+                colored.color = color(ofMix: mix.id)
+                return withMeters(colored, falling(peaks, key: "source-" + source.chainKey))
             }
-            let strip = State.Strip(name: model.displayName(ofMix: mix.id),
+            var strip = State.Strip(name: model.displayName(ofMix: mix.id),
                                     position: VerticalFader.position(mix.volumeDB, range: InputMix.volumeRange), db: mix.volumeDB,
                                     pan: mix.pan, muted: mix.muted, solo: mix.solo, fx: effects(model.mixChain(of: mix.id)))
+            strip.color = color(ofMix: mix.id)
             let peaks = model.inputMixes.firstIndex(where: { $0.id == mix.id })
                 .map { model.router.takeMixMeters($0, reader: .remote) } ?? (0, 0)
             return withMeters(strip, falling(peaks, key: "mix-\(mix.id)"))
@@ -432,14 +489,19 @@ final class RemoteControl {
         let outputs: [State.Strip] = (0 ..< model.pairCount).map { pair in
             let volume = pair < volumes.count ? volumes[pair] : PairVolume()
             let gain = volume.level * volume.level
-            let strip = State.Strip(name: model.pairLabel(pair), position: volume.level,
+            var strip = State.Strip(name: model.pairLabel(pair), position: volume.level,
                                     db: gain > 0 ? 20 * log10(gain) : -150, muted: volume.muted, fx: effects(pair))
+            strip.color = PairColor.hex(NSColor(model.pairColorValue(pair)))
             let left = 2 * pair < channels.count ? channels[2 * pair] : 0
             let right = 2 * pair + 1 < channels.count ? channels[2 * pair + 1] : left
             return withMeters(strip, falling((left, right), key: "out-\(pair)"))
         }
-        return State(tracks: strips, outputs: outputs, chainBypassed: (0 ..< model.pairCount).map { model.isChainBypassed($0) },
-                     safetyMuted: model.safetyMute)
+        // Settings → Remote control → OSC → Feedback for tracks (0: all)
+        let limit = UserDefaults.standard.integer(forKey: Keys.oscFeedbackTracks)
+        return State(tracks: limit > 0 ? Array(strips.prefix(limit)) : strips, outputs: outputs, chainBypassed: (0 ..< model.pairCount).map { model.isChainBypassed($0) },
+                     safetyMuted: model.safetyMute, muteGroups: model.mixerGroups.filter { $0.kind == .mute }.map(\.muted),
+                     volumeKeys: model.volumeKeysState().map { State.Strip(name: $0.label, position: $0.level, db: 0, muted: $0.muted) }
+                        ?? State.Strip(name: "", position: 0, db: 0, muted: false))
     }
 
     private func sendFeedback() {
@@ -650,6 +712,9 @@ final class RemoteControl {
             out.append(("\(label) – mute", "/masterchain/output/\(pair + 1)/mute/toggle"))
             out.append(("\(label) – chain bypass", "/masterchain/output/\(pair + 1)/bypass/toggle"))
         }
+        for (i, group) in model.mixerGroups.filter({ $0.kind == .mute }).enumerated() {
+            out.append((String(localized: "Mute group \(group.name)"), "/masterchain/group/\(i + 1)/mute/toggle"))
+        }
         out.append((String(localized: "Safety mute"), "/masterchain/mute/toggle"))
         return out
     }
@@ -663,6 +728,8 @@ extension RemoteControl {
         .at(Keys.oscHost, "remote.osc.feedback_host"),
         .at(Keys.oscSendPort, "remote.osc.feedback_port"),
         .at(Keys.oscPatternFile, "remote.osc.pattern_file"),
+        .at(Keys.oscFeedbackTracks, "remote.osc.feedback_tracks"),
+        .at(Keys.remoteVolumeOverlay, "remote.volume_overlay"),
         .at(Keys.midiEnabled, "remote.midi.enabled"),
         .at(Keys.midiInput, "remote.midi.input"),
         .at(Keys.midiOutput, "remote.midi.output"),

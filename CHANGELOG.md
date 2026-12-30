@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Build: the release makes its machine code on every core (`SWIFT_THREADS`, -num-threads), about 6 % faster from clean.
 - .github/FUNDING.yml (Ko-fi) as in cson_edit.
 - JSFX always come with their graphics: the JSFX_GRAPHICS switch and Features.jsfxGraphics are gone. The browser marks plugins with "Graphics" or "Graphics only"; "Hide graphics-only JSFX" (off by default) stays, in the browser and in Settings.
 - ChainLibraryTests follow the chain list as it is (same names with other contents shown with their folder) (CI).

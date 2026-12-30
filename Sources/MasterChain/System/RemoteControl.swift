@@ -3,6 +3,7 @@ import CoreMIDI
 import Foundation
 import MasterChainCore
 import MasterChainRust
+import SwiftUI
 
 /// Remote control: OSC with REAPER's addresses and MIDI controls learned onto them – one command
 /// set from the Rust foundation (`masterchain_core::control`), the same as on Linux. Tracks are
@@ -397,6 +398,7 @@ final class RemoteControl {
             var vuLeft: Double = 0
             var vuRight: Double = 0
             var fx: [Fx] = []
+            var color = ""
         }
 
         var tracks: [Strip]
@@ -430,6 +432,12 @@ final class RemoteControl {
         return model.chain(for: index).map { State.Fx(name: model.slotName($0), bypassed: $0.bypassed, wet: $0.wet) }
     }
 
+    /// A mix's colour (its sources take it), as "#RRGGBB".
+    private func color(ofMix id: UUID) -> String {
+        guard let model, let index = model.mixChain(of: id) else { return "" }
+        return PairColor.hex(NSColor(model.pairColorValue(index)))
+    }
+
     private func state() -> State? {
         guard let model else { return nil }
         refreshTracks()
@@ -444,11 +452,14 @@ final class RemoteControl {
                 // a source's level after its chain (shared by the mixes it is in)
                 let peaks = model.sourceIndex(source.chainKey)
                     .map { model.router.takeSourceMeters($0, reader: .remote) } ?? (0, 0)
-                return withMeters(strip, falling(peaks, key: "source-" + source.chainKey))
+                var colored = strip
+                colored.color = color(ofMix: mix.id)
+                return withMeters(colored, falling(peaks, key: "source-" + source.chainKey))
             }
-            let strip = State.Strip(name: model.displayName(ofMix: mix.id),
+            var strip = State.Strip(name: model.displayName(ofMix: mix.id),
                                     position: VerticalFader.position(mix.volumeDB, range: InputMix.volumeRange), db: mix.volumeDB,
                                     pan: mix.pan, muted: mix.muted, solo: mix.solo, fx: effects(model.mixChain(of: mix.id)))
+            strip.color = color(ofMix: mix.id)
             let peaks = model.inputMixes.firstIndex(where: { $0.id == mix.id })
                 .map { model.router.takeMixMeters($0, reader: .remote) } ?? (0, 0)
             return withMeters(strip, falling(peaks, key: "mix-\(mix.id)"))
@@ -458,8 +469,9 @@ final class RemoteControl {
         let outputs: [State.Strip] = (0 ..< model.pairCount).map { pair in
             let volume = pair < volumes.count ? volumes[pair] : PairVolume()
             let gain = volume.level * volume.level
-            let strip = State.Strip(name: model.pairLabel(pair), position: volume.level,
+            var strip = State.Strip(name: model.pairLabel(pair), position: volume.level,
                                     db: gain > 0 ? 20 * log10(gain) : -150, muted: volume.muted, fx: effects(pair))
+            strip.color = PairColor.hex(NSColor(model.pairColorValue(pair)))
             let left = 2 * pair < channels.count ? channels[2 * pair] : 0
             let right = 2 * pair + 1 < channels.count ? channels[2 * pair + 1] : left
             return withMeters(strip, falling((left, right), key: "out-\(pair)"))

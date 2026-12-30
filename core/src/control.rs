@@ -170,6 +170,8 @@ pub struct Strip {
     pub vu_left: f64,
     pub vu_right: f64,
     pub fx: Vec<FxState>,
+    /// Its colour in MasterChain ("#RRGGBB"; empty: none).
+    pub color: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -231,6 +233,9 @@ fn strip_feedback(config: &Config, out: &mut Vec<Message>, kind: &str, targets: 
     let changed = |f: &dyn Fn(&Strip) -> bool| old.is_none_or(|o| f(o) != f(new));
     if old.is_none_or(|o| o.name != new.name) {
         send(action("NAME"), targets, &|k| (k == 's').then(|| Arg::Str(new.name.clone())));
+    }
+    if old.is_none_or(|o| o.color != new.color) {
+        send(action("COLOR"), targets, &|k| (k == 's').then(|| Arg::Str(new.color.clone())));
     }
     if old.is_none_or(|o| o.position != new.position || o.db != new.db) {
         send(action("VOLUME"), targets, &|k| match k {
@@ -604,8 +609,11 @@ mod tests {
         assert_eq!(command(&config, &Message::new("/masterchain/refresh", vec![])), Some(Command::Refresh));
         let set = Message::new("/masterchain/group/1/mute", vec![Arg::Int(1)]);
         assert_eq!(command(&config, &set), Some(Command::MuteGroup { group: 1, on: Some(true) }));
-        let state = State { mute_groups: vec![false, true], ..Default::default() };
+        let red = Strip { color: "#FF3B30".into(), ..Default::default() };
+        let state = State { tracks: vec![red.clone()], outputs: vec![red], mute_groups: vec![false, true], ..Default::default() };
         let out = feedback(&config, None, &state);
+        assert!(out.iter().any(|m| m.address == "/masterchain/track/1/color" && m.args == vec![Arg::Str("#FF3B30".into())]));
+        assert!(out.iter().any(|m| m.address == "/masterchain/output/1/color" && m.args == vec![Arg::Str("#FF3B30".into())]));
         assert!(out.iter().any(|m| m.address == "/masterchain/group/2/mute" && m.args == vec![Arg::Int(1)]));
     }
 }

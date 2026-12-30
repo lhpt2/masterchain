@@ -2,8 +2,8 @@
 
 A plugin for the [modue](https://modue.com) app that puts MasterChain on a modue control deck, over MasterChain's OSC remote control:
 
-- **MasterChain fader with lights** (Slide and its LEDs): a track's, an output pair's or the master's fader on the motor fader – or the one chosen on One Touch's screen. The LEDs light as high as the fader stands, coloured by level (green, yellow, red) or in the fader's colour (set on its select button). Each LED strip has its own settings too: which fader it follows (the one chosen on the screen unless set) and its colours.
-- **MasterChain fader select** (One Touch, one cell): a button for a fader, with its name from MasterChain and a colour of your choice; a tap makes Slide move it. The button of the fader Slide moves is lit.
+- **MasterChain fader with lights** (Slide and its LEDs): a track's, an output pair's or the master's fader on the motor fader – or the one chosen on One Touch's screen. The LEDs light as high as the fader stands, coloured by level (green, yellow, red) or in the fader's colour. Each LED strip has its own settings too: which fader it follows (the one chosen on the screen unless set) and its colours.
+- **MasterChain fader select** (One Touch, one cell): a button for a fader, with its name and colour from MasterChain (until MasterChain sends them: the list's name and the colour set on the button); a tap makes Slide move it. The button of the fader Slide moves is lit.
 - **MasterChain mute group** (One Touch, one cell): a button for a mute group, lit while it is muted; a tap switches it.
 - **MasterChain knob** (Spin): the same faders, in steps.
 - **MasterChain switch** (keys), and **MasterChain switch with lights** (a key between two LEDs): a mute group, a track's mute or solo, an output pair's mute, or the safety mute. The LEDs light while it is on.

@@ -170,7 +170,7 @@ pattern file of REAPER's can be chosen. Tracks are numbered as in a REAPER proje
 the mixer – each mix, then its sources – so `/track/2/volume 0.5` moves the second strip's fader
 to its middle, `/track/2/mute 1` mutes it, `/track/1/fx/1/bypass 0` bypasses its first effect;
 `/master/…` is outputs 1/2. MasterChain's own messages: `/masterchain/output/<n>/volume|mute|bypass|chain`,
-`/masterchain/scene "Live"`, `/masterchain/mute` (safety mute), `/masterchain/refresh` (all feedback again), `/masterchain/group/<n>/mute` (the
+`/masterchain/scene "Live"`, `/masterchain/mute` (safety mute), `/masterchain/refresh` (all feedback again), `/masterchain/track|output/<n>/color` (feedback: the colour as "#RRGGBB"), `/masterchain/group/<n>/mute` (the
 *n*-th mute group; `…/toggle` switches). Feedback goes to the host and
 port set, or back to the device that sends. **modue** control decks: the plugin in
 `integrations/modue` sends these messages (see its README). **MIDI**: choose what a control moves, press

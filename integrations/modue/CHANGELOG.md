@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Select buttons and Slide's LEDs take the fader's colour from MasterChain; the colour set on a button is used until MasterChain sends one.
 - Fixed: select buttons kept showing the master; taps reached both kinds of buttons; Slide's LEDs stayed dark.
 - Buttons light up while touched.
 - Asks MasterChain for all levels when it starts (`/masterchain/refresh`, MasterChain from this version on).

@@ -1,6 +1,7 @@
 /// <reference types="@modue/plugin-types/ui" />
 // Buttons on One Touch: a mute group (lit while muted) or a fader select (lit while Slide moves it).
-// A tap is sent to the plugin as 'tap' with the button's id.
+// A tap is sent to the plugin with the button's id, as the event the plugin names in the props.
+// While touched, a button lights up at once (before MasterChain answers).
 import './buttons.css';
 
 interface Item {
@@ -10,11 +11,32 @@ interface Item {
   on: boolean;
 }
 interface Props {
+  event: string;
   items: Item[];
 }
 type Emit = (event: string, data?: unknown) => void;
 
 export default function mount(root: HTMLElement, emit: Emit): (props: Props) => void {
+  // Touch feedback: the touched button gets a class until the finger lifts (at least a moment).
+  let pressed: HTMLElement | null = null;
+  let since = 0;
+  const release = () => {
+    const button = pressed;
+    pressed = null;
+    if (!button) return;
+    setTimeout(() => button.classList.remove('masterchain-pressed'), Math.max(0, 150 - (Date.now() - since)));
+  };
+  root.addEventListener('pointerdown', (e) => {
+    const button = (e.target as HTMLElement).closest?.('button') as HTMLElement | null;
+    if (!button) return;
+    pressed = button;
+    since = Date.now();
+    button.classList.add('masterchain-pressed');
+  });
+  root.addEventListener('pointerup', release);
+  root.addEventListener('pointercancel', release);
+  root.addEventListener('pointerleave', release);
+
   return (props) =>
     render(
       root,
@@ -23,7 +45,7 @@ export default function mount(root: HTMLElement, emit: Emit): (props: Props) => 
           <button
             className={item.on ? 'masterchain-button masterchain-on' : 'masterchain-button'}
             style={item.on ? { background: item.color, borderColor: item.color } : { borderColor: item.color }}
-            onClick={() => emit('tap', item.id)}
+            onClick={() => emit(props.event, item.id)}
           >
             {item.label}
           </button>

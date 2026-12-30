@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- About: a link to MasterChain's Ko-fi page (as in .github/FUNDING.yml).
+
 ## 8.5 – 2026-12-30
 
 - Build: the release is optimized for size (`SWIFT_OPT`, -Osize; still as a whole module), about 9 % faster from clean; `make SWIFT_OPT=` for -O.

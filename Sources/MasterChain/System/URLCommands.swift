@@ -13,6 +13,10 @@ import MasterChainCore
 ///     masterchain://rack?action=show|hide|toggle[&output=3/4]      (no output: 1/2)
 ///     masterchain://menu?action=show|hide|toggle                   (the menu bar menu)
 ///     masterchain://overview[?action=show|overlay]                 (no action: the overlay, toggled)
+///     masterchain://mixer[?tab=mixer|matrix|effects|graph|rules]  (the mixer window at that tab;
+///                                                                 no tab: the mixer)
+///     masterchain://matrix   masterchain://rules   masterchain://graph   (the same, at that tab)
+///     masterchain://settings                                      (the settings window)
 ///     masterchain://start   masterchain://stop   masterchain://toggle
 ///     masterchain://restart-audio                                 (audio set up anew)
 ///     masterchain://quit                                          (MasterChain quits)
@@ -118,6 +122,16 @@ extension RouterModel {
                 case "show": showOverview()
                 default: toggleOverviewOverlay()
                 }
+            case "mixer":
+                guard let tab = MixerTab(rawValue: value("tab")?.lowercased() ?? "mixer") else {
+                    audioState.errorMessage = String(localized: "No mixer tab “\(value("tab") ?? "")”.")
+                    return
+                }
+                showMixer(tab)
+            case "matrix": showRoutingMatrix()
+            case "rules": showRules()
+            case "graph": showGraph()
+            case "settings": showSettings()
             case "rack":
                 // One chain per rack: without an output, 1/2's.
                 let pair = value("output").flatMap { self.pair(for: $0) } ?? (value("output") == nil ? 0 : nil)

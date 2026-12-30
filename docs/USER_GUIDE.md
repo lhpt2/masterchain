@@ -153,6 +153,10 @@ masterchain chain 3/4 "Vocal"
 - `masterchain rack [show|hide|toggle] [output]` does the same for a rack window (without an
   output: the chain of 1/2)
 - `masterchain menu [show|hide|toggle]` opens or closes the menu bar menu
+- `masterchain overview [show]` shows the overview window (without `show`: toggles its overlay);
+  `masterchain mixer [mixer|matrix|effects|graph|rules]` shows the mixer window at that tab
+  (`masterchain matrix`, `rules`, `graph` for short);
+  `masterchain settings` the settings
 - `masterchain start`, `stop`, `toggle` switch the audio on or off; `restart-audio` sets it up
   anew; `quit` quits MasterChain, `restart` quits it and launches it again
 - `masterchain list scenes` or `list chains` lists what's saved

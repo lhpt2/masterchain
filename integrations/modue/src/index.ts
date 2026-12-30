@@ -80,6 +80,19 @@ const LISTEN =
 
 // ---- Targets ------------------------------------------------------------------------------
 
+/** MasterChain's windows, as masterchain:// commands (MasterChain's URLCommands.swift). */
+const windowOptions = [
+  { label: 'Overview (overlay, on/off)', value: 'overview' },
+  { label: 'Overview window', value: 'overview?action=show' },
+  { label: 'Mixer window: Mixer', value: 'mixer?tab=mixer' },
+  { label: 'Mixer window: Matrix', value: 'mixer?tab=matrix' },
+  { label: 'Mixer window: Effects', value: 'mixer?tab=effects' },
+  { label: 'Mixer window: Graph', value: 'mixer?tab=graph' },
+  { label: 'Mixer window: Rules', value: 'mixer?tab=rules' },
+  { label: 'Effects window (on/off)', value: 'effects' },
+  { label: 'Settings', value: 'settings' },
+  { label: 'Menu bar menu (on/off)', value: 'menu' },
+];
 /** The master: everything MasterChain's volume keys change, as one fader. */
 const MASTER = '/masterchain/volumekeys/volume';
 const range = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
@@ -170,6 +183,22 @@ const plugin: PluginStartup = (configuration, store, log) => {
       const name = values.get(o.value.replace(/\/(volume|mute|solo)$/, '/name'));
       return typeof name === 'string' && name && o.value !== MASTER ? { label: `${o.label} · ${name}`, value: o.value } : o;
     });
+
+  /** Opens a MasterChain window: a masterchain:// command (a list entry or typed in). */
+  const openWindow = (instance: Instance) => {
+    const c = config(instance);
+    const command = String(c.command || c.window || 'overview').replace(/^masterchain:\/\//, '');
+    // only what a URL may hold: no quotes or shell characters
+    if (!/^[A-Za-z0-9._~\-/?=&%]+$/.test(command)) return log.warn('not a MasterChain command:', command);
+    commands.executeCommandWithResponse(`open 'masterchain://${command}'`, ({ success, error }) => {
+      if (!success) log.warn('MasterChain window not opened:', error);
+    }, 2000);
+  };
+  const windowLabel = (instance: Instance) => {
+    const c = config(instance);
+    return String(c.label || windowOptions.find((o) => o.value === (c.command || c.window || 'overview'))?.label.replace(/ \(.*\)$/, '').replace(/^Mixer window: /, '') || c.command);
+  };
+  const windowButtons = new Map<string, Instance>();
 
   /** The fader a select button or key chooses. */
   const selectTarget = (instance: Instance) => {
@@ -555,6 +584,45 @@ const plugin: PluginStartup = (configuration, store, log) => {
         if (id) toggle(String(id));
       });
   }
+
+  // ---- MasterChain's windows: on a key or on One Touch ------------------------------------------
+
+  const windowFields = (sdk: { addDropdown: Function; addInput: Function }) =>
+    sdk
+      .addDropdown({ key: 'window', name: 'Window', defaultValue: 'overview', source: async () => windowOptions })
+      .addInput({
+        key: 'command',
+        name: 'Or a MasterChain command',
+        description: 'Any masterchain:// command instead, e.g. effects?action=show&output=3/4 or scene?name=Live',
+      })
+      .addInput({ key: 'label', name: 'Label', description: 'Shown on the touch button (empty: the window\'s name)' });
+
+  windowFields(configuration.registerKey({ name: 'MasterChain window' }))
+    .registerOnConfigurationChangeHandler((p: { key: string; value: unknown }, instance: Instance) => remember(p, instance))
+    .registerOnKeyDownHandler((instance: Instance) => openWindow(instance));
+
+  const windowProps = (instance: Instance) => ({
+    event: 'masterchain-window',
+    items: [{ id: instance.id, label: windowLabel(instance), color: '#8e8e93', on: false }],
+  });
+  windowFields(configuration.registerDisplay({ name: 'MasterChain window button' }).setSize(1, 1).setUI(buttonsUI, { items: [] }))
+    .registerOnInitializeHandler((instance: Instance) => {
+      windowButtons.set(instance.id, instance);
+      instance.updateProps?.(windowProps(instance));
+    })
+    .registerOnDeactivateHandler((id: string) => {
+      windowButtons.delete(id);
+      changes.delete(id);
+    })
+    .registerOnConfigurationChangeHandler((p: { key: string; value: unknown }, instance: Instance) => {
+      remember(p, instance);
+      instance.updateProps?.(windowProps(instance));
+    })
+    // the tapped button's instance id (events reach every widget of the plugin)
+    .registerEventHandler('masterchain-window', (id: unknown) => {
+      const button = windowButtons.get(String(id));
+      if (button) openWindow(button);
+    });
 
   configuration
     .registerDisplay({ name: 'MasterChain mute group' })

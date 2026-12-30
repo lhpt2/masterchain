@@ -998,3 +998,4 @@
 "Feedback for tracks" = "Feedback für Tracks";
 "all" = "alle";
 "How many tracks get feedback (names, levels, colours): 0 for all. For controllers with fewer channels." = "Wie viele Tracks Feedback bekommen (Namen, Pegel, Farben): 0 für alle. Für Controller mit weniger Kanälen.";
+"No mixer tab “%@”." = "Kein Mixer-Tab „%@“.";

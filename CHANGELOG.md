@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- `masterchain://mixer?tab=mixer|matrix|effects|graph|rules` shows the mixer window at that tab (`masterchain://matrix`, `rules`, `graph` for short), and `masterchain://settings` the settings; the `masterchain` command-line tool has them too (`masterchain mixer matrix`, `masterchain overview show` …). The modue plugin has keys and touch buttons for them: MasterChain's windows and tabs, or any `masterchain://` command.
 - modue plugin: the button for the chosen fader can be a mute, a solo, or both (left half mute, right half solo), each with its colour. Outputs and the master have no solo: for them the whole button mutes.
 - modue plugin: the mute button for the chosen fader also comes two cells wide or two cells high, showing the name of the mix, output or source large with "Mute" over it.
 - OSC: feedback goes to every track, not just the first 8; Settings → Remote control → OSC → "Feedback for tracks" limits it (for controllers with fewer channels). A pattern file's DEVICE_TRACK_COUNT still limits it too; MasterChain's own pattern file no longer sets one.

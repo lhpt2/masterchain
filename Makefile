@@ -16,6 +16,8 @@
 #   make rust         only the Rust foundation (build/rust/libmasterchain.a)
 #   make test         Rust and Swift tests
 #   make run          build and open the app
+#   make dist         release downloads: build/dist/MasterChain-<version>.dmg and .zip (universal;
+#                     DIST_EDITIONS="full basic minimal" for each edition, named -Basic, -Minimal)
 #   make install      install it to PREFIX (/Applications by default), quitting the running
 #                     one, and the masterchain command to BINDIR (/usr/local/bin)
 #   make clean        remove this mode's build output; make wipe: everything built
@@ -150,7 +152,7 @@ RUST_LIBS   := $(foreach t,$(RUST_TARGETS),target/$(t)/$(CARGO_OUT)/lib$(RUST_LI
 # Targets
 # ---------------------------------------------------------------------------
 
-.PHONY: all app debug rust swift submodules test timing run install uninstall clean wipe help options
+.PHONY: all app debug rust swift submodules test timing run install uninstall clean wipe help options dist
 
 all: app ## Build the app (default target)
 
@@ -323,6 +325,40 @@ uninstall: ## Remove what `install` installed
 
 # --- housekeeping --------------------------------------------------------------------------
 
+# --- release downloads -----------------------------------------------------------------------
+
+# Each edition built (universal unless DIST_UNIVERSAL is empty) and packed right after: they all
+# build into the same build/MasterChain.app. The DMG holds the app and a link to /Applications;
+# with a Developer ID identity it is signed too (ad-hoc signing a disk image does nothing).
+DIST         = $(BUILD)/dist
+DIST_STAGE   = $(BUILD)/dist-stage
+
+dist: ## Build the release downloads (DMG and ZIP) into build/dist
+	@mkdir -p $(DIST)
+	@set -e; for edition in $(DIST_EDITIONS); do \
+		case $$edition in \
+			full) suffix= ;; \
+			basic) suffix=-Basic ;; \
+			minimal) suffix=-Minimal ;; \
+			*) echo "unknown edition: $$edition" >&2; exit 1 ;; \
+		esac; \
+		base="$(DIST)/$(NAME)-$(VERSION)$$suffix"; \
+		printf "$(GREEN)==>$(RESET) dist $(BOLD)%s$(RESET) (%s)\n" "$$edition" "$${base##*/}"; \
+		$(MAKE) --no-print-directory app EDITION=$$edition UNIVERSAL=$(DIST_UNIVERSAL); \
+		rm -f "$$base.zip" "$$base.dmg"; \
+		ditto -c -k --keepParent $(APP) "$$base.zip"; \
+		rm -rf "$(DIST_STAGE)"; mkdir -p "$(DIST_STAGE)"; \
+		ditto $(APP) "$(DIST_STAGE)/$(NAME).app"; \
+		ln -s /Applications "$(DIST_STAGE)/Applications"; \
+		hdiutil create -quiet -volname "$(NAME) $(VERSION)" -srcfolder "$(DIST_STAGE)" \
+			-fs HFS+ -format UDZO -ov "$$base.dmg"; \
+		rm -rf "$(DIST_STAGE)"; \
+		if [ "$(SIGN_IDENTITY)" != "-" ]; then codesign --force --sign "$(SIGN_IDENTITY)" "$$base.dmg"; fi; \
+	done
+	@cd $(DIST) && shasum -a 256 *.dmg *.zip > SHA256SUMS.txt
+	@printf "$(GREEN)==>$(RESET) downloads in $(BOLD)$(BLUE)%s$(RESET):\n" $(DIST)
+	@ls -lh $(DIST) | awk 'NR>1 {print "    " $$5 "  " $$9}'
+
 clean: ## Remove the app and the Rust library (the compilers' caches stay)
 	@printf "$(RED)==>$(RESET) clean $(BOLD)%s$(RESET)\n" "$(APP) $(RUST_OUT)"
 	@rm -rf $(APP) $(BUILD)/MasterChainRust.xcframework $(RUST_OUT)
@@ -345,6 +381,8 @@ help: ## Show this help
 	@printf "  %-14s %s\n" "SWIFT_THREADS=n" "threads for the release's machine code (default: every core; empty: SwiftPM's)"
 	@printf "  %-14s %s\n" "SWIFT_OPT=" "release with -O instead of -Osize (the default)"
 	@printf "  %-14s %s\n" "UNIVERSAL=1"  "Apple silicon and Intel"
+	@printf "  %-14s %s\n" "DIST_EDITIONS=..." "editions make dist builds (default: full; e.g. \"full basic minimal\")"
+	@printf "  %-14s %s\n" "DIST_UNIVERSAL=" "make dist for this Mac's architecture only"
 	@printf "  %-14s %s\n" "PREFIX=dir"   "where install puts the app"
 	@printf "  %-14s %s\n" "OPEN=0"       "don't open the app after install"
 	@printf "  %-14s %s\n" "NO_COLOR=1"   "no colored output"

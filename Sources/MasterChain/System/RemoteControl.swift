@@ -108,14 +108,17 @@ final class RemoteControl {
     /// What the Rust foundation sends (`masterchain_core::control::Command`).
     private struct Command: Decodable {
         enum Target: Decodable {
-            case track(Int), master, output(Int)
+            case track(Int), master, output(Int), volumeKeys
 
             private enum Keys: String, CodingKey { case track, output }
 
             init(from decoder: Decoder) throws {
-                if let text = try? decoder.singleValueContainer().decode(String.self), text == "master" {
-                    self = .master
-                    return
+                if let text = try? decoder.singleValueContainer().decode(String.self) {
+                    switch text {
+                    case "master": self = .master; return
+                    case "volumeKeys": self = .volumeKeys; return
+                    default: break
+                    }
                 }
                 let c = try decoder.container(keyedBy: Keys.self)
                 if let n = try c.decodeIfPresent(Int.self, forKey: .track) {
@@ -152,6 +155,7 @@ final class RemoteControl {
     private func strip(_ target: Command.Target) -> Strip? {
         switch target {
         case .master: return .output(0)
+        case .volumeKeys: return nil
         case let .output(n): return n >= 1 && n <= (model?.pairCount ?? 0) ? .output(n - 1) : nil
         case let .track(n):
             refreshTracks()
@@ -193,6 +197,21 @@ final class RemoteControl {
     /// Runs a command (JSON from the Rust foundation).
     func run(_ json: String) {
         guard let model, let command = try? JSONDecoder().decode(Command.self, from: Data(json.utf8)) else { return }
+        if case .volumeKeys? = command.target {
+            // everything the volume keys change
+            switch command.command {
+            case "volume":
+                guard let position = command.position else { return }
+                model.setVolumeKeysLevel(position)
+            case "mute":
+                model.setVolumeKeysMuted(command.on)
+            default: return
+            }
+            if let keys = model.volumeKeysState() {
+                showOverlay(level: keys.level, muted: keys.muted, label: keys.label)
+            }
+            return
+        }
         let target = command.target.flatMap(strip)
         switch command.command {
         case "volume":
@@ -406,6 +425,7 @@ final class RemoteControl {
         var chainBypassed: [Bool]
         var safetyMuted: Bool
         var muteGroups: [Bool]
+        var volumeKeys: Strip
     }
 
     /// The meters as feedback sends them: peaks taken as the second reader of the engine's meters
@@ -477,7 +497,9 @@ final class RemoteControl {
             return withMeters(strip, falling((left, right), key: "out-\(pair)"))
         }
         return State(tracks: strips, outputs: outputs, chainBypassed: (0 ..< model.pairCount).map { model.isChainBypassed($0) },
-                     safetyMuted: model.safetyMute, muteGroups: model.mixerGroups.filter { $0.kind == .mute }.map(\.muted))
+                     safetyMuted: model.safetyMute, muteGroups: model.mixerGroups.filter { $0.kind == .mute }.map(\.muted),
+                     volumeKeys: model.volumeKeysState().map { State.Strip(name: $0.label, position: $0.level, db: 0, muted: $0.muted) }
+                        ?? State.Strip(name: "", position: 0, db: 0, muted: false))
     }
 
     private func sendFeedback() {

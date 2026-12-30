@@ -21,6 +21,8 @@ pub enum Target {
     Master,
     /// An output pair, 1-based (1 = 1/2).
     Output(u32),
+    /// Everything the volume keys change (output pairs and mixes ticked for them).
+    VolumeKeys,
 }
 
 /// A command from outside. `None` for on/off: toggle. Positions are 0…1 as the control in the
@@ -78,9 +80,10 @@ pub fn command(config: &Config, message: &Message) -> Option<Command> {
     let output = |i: usize| t.get(i).copied().map(Target::Output);
     let fx_target = |action: &str| if action.starts_with("MC_OUTPUT") { output(0) } else { track(0) };
     Some(match action {
-        "MASTER_VOLUME" | "TRACK_VOLUME" | "MC_OUTPUT_VOLUME" => {
+        "MASTER_VOLUME" | "TRACK_VOLUME" | "MC_OUTPUT_VOLUME" | "MC_VOLUME_KEYS_VOLUME" => {
             let target = match action {
                 "MASTER_VOLUME" => Target::Master,
+                "MC_VOLUME_KEYS_VOLUME" => Target::VolumeKeys,
                 "TRACK_VOLUME" => track(0)?,
                 _ => output(0)?,
             };
@@ -96,6 +99,7 @@ pub fn command(config: &Config, message: &Message) -> Option<Command> {
         }
         "TRACK_MUTE" => Command::Mute { target: track(0)?, on: switch(kind, message)? },
         "MC_OUTPUT_MUTE" => Command::Mute { target: output(0)?, on: switch(kind, message)? },
+        "MC_VOLUME_KEYS_MUTE" => Command::Mute { target: Target::VolumeKeys, on: switch(kind, message)? },
         "TRACK_SOLO" => Command::Solo { target: track(0)?, on: switch(kind, message)? },
         "TRACK_NAME" if kind == 's' => Command::Rename { target: track(0)?, name: text()? },
         // REAPER's FX_BYPASS is the effect's "enabled" state: 1 plays it, 0 bypasses it.
@@ -192,6 +196,8 @@ pub struct State {
     pub safety_muted: bool,
     /// The mute groups (as the mixer lists them): whether each is muted.
     pub mute_groups: Vec<bool>,
+    /// What the volume keys change, as one strip: their names, the loudest level, muted if all are.
+    pub volume_keys: Strip,
 }
 
 fn db_text(db: f64) -> String {
@@ -216,6 +222,7 @@ fn pan_text(pan: f64) -> String {
 fn strip_feedback(config: &Config, out: &mut Vec<Message>, kind: &str, targets: &[u32], new: &Strip, old: Option<&Strip>) {
     let action = |name: &str| match kind {
         "MASTER" => format!("MASTER_{name}"),
+        "MC_VOLUME_KEYS" => format!("MC_VOLUME_KEYS_{name}"),
         "TRACK" => format!("TRACK_{name}"),
         _ => format!("MC_OUTPUT_{name}"),
     };
@@ -313,6 +320,7 @@ pub fn feedback(config: &Config, old: Option<&State>, new: &State) -> Vec<Messag
         }
         strip_feedback(config, &mut out, "MC_OUTPUT", &[i as u32 + 1], strip, before);
     }
+    strip_feedback(config, &mut out, "MC_VOLUME_KEYS", &[], &new.volume_keys, old.map(|o| &o.volume_keys));
     for (i, on) in new.chain_bypassed.iter().enumerate() {
         if old.is_none_or(|o| o.chain_bypassed.get(i) != Some(on)) {
             for p in config.patterns("MC_OUTPUT_CHAIN_BYPASS", 1) {
@@ -533,7 +541,7 @@ mod tests {
     fn feedback_sends_what_changed() {
         let c = Config::default_config();
         let strip = |name: &str, position: f64| Strip { name: name.into(), position, db: -6.0, fx: vec![FxState { name: "EQ".into(), bypassed: false, wet: 1.0 }], ..Default::default() };
-        let state = State { tracks: vec![strip("Stream", 0.7), strip("Mic", 0.5)], outputs: vec![strip("Monitors", 0.9)], chain_bypassed: vec![false], safety_muted: false, mute_groups: vec![true] };
+        let state = State { tracks: vec![strip("Stream", 0.7), strip("Mic", 0.5)], outputs: vec![strip("Monitors", 0.9)], chain_bypassed: vec![false], safety_muted: false, mute_groups: vec![true], volume_keys: Strip::default() };
         let all = feedback(&c, None, &state);
         let has = |m: &[Message], a: &str| m.iter().any(|m| m.address == a);
         assert!(has(&all, "/track/1/name") && has(&all, "/track/2/volume") && has(&all, "/track/2/fx/1/name"));
@@ -607,6 +615,14 @@ mod tests {
         let toggle = Message::new("/masterchain/group/2/mute/toggle", vec![]);
         assert_eq!(command(&config, &toggle), Some(Command::MuteGroup { group: 2, on: None }));
         assert_eq!(command(&config, &Message::new("/masterchain/refresh", vec![])), Some(Command::Refresh));
+        let keys = Message::new("/masterchain/volumekeys/volume", vec![Arg::Float(0.5)]);
+        assert_eq!(command(&config, &keys), Some(Command::Volume { target: Target::VolumeKeys, position: Some(0.5), db: None }));
+        let mute = Message::new("/masterchain/volumekeys/mute/toggle", vec![]);
+        assert_eq!(command(&config, &mute), Some(Command::Mute { target: Target::VolumeKeys, on: None }));
+        let state = State { volume_keys: Strip { name: "Monitors".into(), position: 0.25, ..Default::default() }, ..Default::default() };
+        let out = feedback(&config, None, &state);
+        assert!(out.iter().any(|m| m.address == "/masterchain/volumekeys/volume" && m.args == vec![Arg::Float(0.25)]));
+        assert!(out.iter().any(|m| m.address == "/masterchain/volumekeys/name" && m.args == vec![Arg::Str("Monitors".into())]));
         let set = Message::new("/masterchain/group/1/mute", vec![Arg::Int(1)]);
         assert_eq!(command(&config, &set), Some(Command::MuteGroup { group: 1, on: Some(true) }));
         let red = Strip { color: "#FF3B30".into(), ..Default::default() };

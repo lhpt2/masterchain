@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Mute button for the chosen fader in two more sizes (two cells wide, two cells high), with the name large.
 - Lists show MasterChain's names next to the numbers.
 - The master controls everything ticked for the volume keys in MasterChain (MasterChain from this version on).
 - One Touch: mute button for the chosen fader.

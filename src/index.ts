@@ -144,7 +144,8 @@ const plugin: PluginStartup = (configuration, store, log) => {
   const groupButtons = new Map<string, Instance>();
   const selectButtons = new Map<string, Instance>();
   const selectLights = new Map<string, Instance>();
-  const muteButtons = new Map<string, Instance>(); // mute of the chosen fader // LEDs of fader select keys (Click and others)
+  const muteButtons = new Map<string, Instance>(); // mute of the chosen fader
+  const muteEvents = new Map<string, string>(); // their tap event, by instance (one per size) // LEDs of fader select keys (Click and others)
   let stopped = false;
 
   /** What Slide moves when it follows the screen. */
@@ -239,8 +240,9 @@ const plugin: PluginStartup = (configuration, store, log) => {
     const name = values.get(nameAddress(a));
     const title = typeof name === 'string' && name ? name : label(a);
     return {
-      event: 'masterchain-mute-selected',
-      items: [{ id: m, label: `Mute ${title}`, color: String(config(instance).color || '#ff3b30'), on: (number(m) ?? 0) >= 0.5 }],
+      event: muteEvents.get(instance.id) ?? 'masterchain-mute-selected',
+      // the bigger buttons: the name large, "Mute" over it
+      items: [{ id: m, label: title, caption: 'Mute', color: String(config(instance).color || '#ff3b30'), on: (number(m) ?? 0) >= 0.5 }],
     };
   };
 
@@ -502,26 +504,35 @@ const plugin: PluginStartup = (configuration, store, log) => {
 
   // ---- One Touch: mute group buttons, fader select buttons ------------------------------------
 
-  configuration
-    .registerDisplay({ name: 'MasterChain mute (chosen fader)' })
-    .setSize(1, 1)
-    .setUI(buttonsUI, { items: [] })
-    .addColor({ key: 'color', name: 'Colour when muted', defaultValue: '#ff3b30' })
-    .registerOnInitializeHandler((instance) => {
-      muteButtons.set(instance.id, instance as unknown as Instance);
-      instance.updateProps?.(muteProps(instance as unknown as Instance));
-      listen();
-    })
-    .registerOnDeactivateHandler((id) => {
-      muteButtons.delete(id);
-      changes.delete(id);
-    })
-    .registerOnConfigurationChangeHandler((p, instance) => {
-      remember(p, instance);
-      instance.updateProps?.(muteProps(instance as unknown as Instance));
-    })
-    // the mute of the fader chosen now
-    .registerEventHandler('masterchain-mute-selected', () => toggle(muteAddress(selected())));
+  // In three sizes (rows × columns): one cell, two cells wide, two cells high.
+  for (const [rows, columns, size] of [
+    [1, 1, ''],
+    [1, 2, ' (wide)'],
+    [2, 1, ' (tall)'],
+  ] as const) {
+    configuration
+      .registerDisplay({ name: `MasterChain mute (chosen fader)${size}` })
+      .setSize(rows, columns)
+      .setUI(buttonsUI, { items: [] })
+      .addColor({ key: 'color', name: 'Colour when muted', defaultValue: '#ff3b30' })
+      .registerOnInitializeHandler((instance) => {
+        muteButtons.set(instance.id, instance as unknown as Instance);
+        muteEvents.set(instance.id, `masterchain-mute-selected-${rows}x${columns}`);
+        instance.updateProps?.(muteProps(instance as unknown as Instance));
+        listen();
+      })
+      .registerOnDeactivateHandler((id) => {
+        muteButtons.delete(id);
+        muteEvents.delete(id);
+        changes.delete(id);
+      })
+      .registerOnConfigurationChangeHandler((p, instance) => {
+        remember(p, instance);
+        instance.updateProps?.(muteProps(instance as unknown as Instance));
+      })
+      // the mute of the fader chosen now
+      .registerEventHandler(`masterchain-mute-selected-${rows}x${columns}`, () => toggle(muteAddress(selected())));
+  }
 
   configuration
     .registerDisplay({ name: 'MasterChain mute group' })

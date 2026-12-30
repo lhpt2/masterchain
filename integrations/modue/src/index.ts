@@ -105,6 +105,8 @@ const faderOptions = [
 ];
 const slideOptions = [{ label: 'Chosen on the screen (fader select)', value: SELECTED }, ...faderOptions];
 const toggleOptions = [
+  { label: 'Mute of the chosen fader', value: `${SELECTED}/mute` },
+  { label: 'Solo of the chosen fader (outputs and master: mute)', value: `${SELECTED}/solo` },
   ...range(16).map((n) => ({ label: `Mute group ${n}`, value: `/masterchain/group/${n}/mute` })),
   ...range(32).map((n) => ({ label: `Mute track ${n}`, value: `/track/${n}/mute` })),
   ...range(32).map((n) => ({ label: `Solo track ${n}`, value: `/track/${n}/solo` })),
@@ -175,6 +177,9 @@ const plugin: PluginStartup = (configuration, store, log) => {
     const c = config(instance);
     const a = String(c.custom || c.target || '');
     const fader = !!instance.id && (faders.has(instance.id) || fills.has(instance.id));
+    // the mute or solo of the fader chosen now (outputs and the master have no solo: their mute)
+    if (a === `${SELECTED}/mute`) return muteAddress(selected());
+    if (a === `${SELECTED}/solo`) return soloAddress(selected()) ?? muteAddress(selected());
     return a === SELECTED || (!a && fader) ? selected() : a;
   };
   /** A list with the names MasterChain sent (feedback) after the numbers: "Track 2 · Mic". */
@@ -310,8 +315,10 @@ const plugin: PluginStartup = (configuration, store, log) => {
     }
     for (const instance of lights.values()) {
       const a = address(instance);
-      if (instance.set && number(a) !== undefined && affected(a)) {
-        instance.set(Array(instance.numberOfLeds ?? 1).fill(ledColor(number(a)! >= 0.5)));
+      // following the chosen fader: off while its state isn't known yet
+      const follows = String(config(instance).target ?? '').startsWith(SELECTED);
+      if (instance.set && (number(a) !== undefined || follows) && affected(a)) {
+        instance.set(Array(instance.numberOfLeds ?? 1).fill(ledColor((number(a) ?? 0) >= 0.5)));
       }
     }
     for (const instance of fills.values()) if (affected(address(instance))) fill(instance);

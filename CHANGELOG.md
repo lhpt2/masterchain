@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- `make dist`: the release downloads, build/dist/MasterChain-<version>.dmg (the app and a link to Applications) and .zip, universal, with SHA256SUMS.txt; `DIST_EDITIONS="full basic minimal"` for each edition.
 - README: screenshots (overview, mixer, effects, matrix, menu bar), sized for the web.
 - SECURITY.md (private reporting) and issue templates for bug reports and ideas.
 - A LICENSE (MIT) for the modue plugin.

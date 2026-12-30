@@ -74,6 +74,7 @@ tags=(
   "v8.1 bbd4ed9 MasterChain 8.1: Multichannel strips, seamless audio restarts, strip marking"
   "v8.2 1c62b2a MasterChain 8.2: Multichannel: stereo-output mixes, channels into other mixes"
   "v8.3 29d4622 MasterChain 8.3: Minimal edition and compile-time switches for single parts"
+  "v8.4 be63123 MasterChain 8.4: modue control decks (plugin 1.0.0), OSC and URL remote control extensions"
 )
 
 names=()

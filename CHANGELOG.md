@@ -11,8 +11,10 @@ version uses too.
 
 ## Unreleased
 
+- Build: the release makes its machine code on every core (`SWIFT_THREADS`, -num-threads), about 6 % faster from clean.
 - A multichannel source in a stereo mix: "Into stereo" chooses which two channels it plays (Channels 1 + 2, 3 + 4, …) or mixes all down; "Only the first two channels" saved before is Channels 1 + 2.
 - Versions 4.1 … 8.3 get release branches (`release/4.1` … `release/8.3`) with a commit setting their version in Info.plist (builds 39 … 50), Cargo.toml, Cargo.lock and config.mk; their tags point there (the commits they were set from said 4.0). 8.4 is build 51.
+
 ## 8.4 – 2026-12-30
 
 - modue plugin 1.0.0 (`integrations/modue`): its first release, for MasterChain 8.4 and later.

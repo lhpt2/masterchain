@@ -51,6 +51,9 @@ SWIFT_BUILD_SYSTEM ?=
 # changed (54 s from clean); needs SwiftPM's native build system, chosen for it then (deprecated
 # by SwiftPM, still working). Quick builds while working: `make debug` (incremental, unoptimized).
 SWIFT_WMO ?= 1
+# The whole-module release: its machine code made on this many threads (the optimization itself
+# stays on one core); empty: as SwiftPM does. Default: every core (about 6 % faster from clean).
+SWIFT_THREADS ?= $(shell sysctl -n hw.ncpu 2>/dev/null)
 # Extra flags, e.g. SWIFTFLAGS = -Xswiftc -warnings-as-errors
 SWIFTFLAGS ?=
 CARGOFLAGS ?=

@@ -9,7 +9,7 @@ A plugin for the [modue](https://modue.com) app that puts MasterChain on a modue
 - **MasterChain window** (a key) and **MasterChain window button** (One Touch, one cell): opens a MasterChain window – the overview, the mixer window at a tab (Mixer, Matrix, Effects, Graph, Rules), the effects window, the settings – or runs any `masterchain://` command typed in (e.g. `scene?name=Live`). This goes through macOS's `open`, not OSC.
 - **MasterChain mute group** (One Touch, one cell): a button for a mute group, lit while it is muted; a tap switches it.
 - **MasterChain knob** (Spin): the same faders, in steps.
-- **MasterChain switch** (keys), and **MasterChain switch with lights** (a key between two LEDs): a mute group, the mute or solo of the fader Slide moves (it follows the choice), a track's mute or solo, an output pair's mute, or the safety mute. The LEDs light while it is on.
+- **MasterChain switch** (keys), and **MasterChain switch with lights** (a key between two LEDs): a mute group, the master's mute (everything ticked for the volume keys), the mute or solo of the fader Slide moves (it follows the choice), a track's mute or solo, an output pair's mute, or the safety mute. The LEDs light while it is on.
 
 Each widget can also take any of MasterChain's OSC addresses (e.g. `/track/3/pan`) instead of the list. Tracks are numbered as in MasterChain's OSC: each mix, then its sources; mute groups as the mixer lists them. Once MasterChain sends feedback, the lists show its names next to the numbers ("Track 2 · Mic").
 

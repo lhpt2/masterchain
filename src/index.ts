@@ -107,6 +107,7 @@ const slideOptions = [{ label: 'Chosen on the screen (fader select)', value: SEL
 const toggleOptions = [
   { label: 'Mute of the chosen fader', value: `${SELECTED}/mute` },
   { label: 'Solo of the chosen fader (outputs and master: mute)', value: `${SELECTED}/solo` },
+  { label: 'Mute of the master (everything ticked for the volume keys)', value: '/masterchain/volumekeys/mute' },
   ...range(16).map((n) => ({ label: `Mute group ${n}`, value: `/masterchain/group/${n}/mute` })),
   ...range(32).map((n) => ({ label: `Mute track ${n}`, value: `/track/${n}/mute` })),
   ...range(32).map((n) => ({ label: `Solo track ${n}`, value: `/track/${n}/solo` })),

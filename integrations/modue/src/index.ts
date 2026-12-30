@@ -109,7 +109,19 @@ interface Instance {
   set?: (value: unknown) => void;
   updateProps?: (props: Record<string, unknown>) => void;
 }
-const config = (instance: { configuration?: unknown }) => (instance.configuration ?? {}) as Record<string, unknown>;
+// A widget's settings: as it started, then each change (the change handler gets the new value;
+// instance.configuration can still hold the old one).
+const changes = new Map<string, Record<string, unknown>>();
+const config = (instance: { id?: string; configuration?: unknown }) => ({
+  ...((instance.configuration ?? {}) as Record<string, unknown>),
+  ...(changes.get(instance.id ?? '') ?? {}),
+});
+const remember = ({ key, value }: { key: string; value: unknown }, instance: { id: string }) =>
+  changes.set(instance.id, {
+    ...(changes.get(instance.id) ?? {}),
+    // a dropdown's choice may come as { label, value }
+    [key]: value && typeof value === 'object' && 'value' in value ? (value as { value: unknown }).value : value,
+  });
 
 const plugin: PluginStartup = (configuration, store, log) => {
   const commands = configuration.useCommands();
@@ -129,10 +141,13 @@ const plugin: PluginStartup = (configuration, store, log) => {
   const colors = () => (store.get('colors') ?? {}) as Record<string, string>;
 
   // The address a widget controls: typed in, chosen from the list, or the screen's choice.
-  const address = (instance: { configuration?: unknown }) => {
+  // The address a widget controls: typed in, chosen from the list, or the screen's choice (also
+  // when a fader or its LEDs have no setting yet).
+  const address = (instance: { id?: string; configuration?: unknown }) => {
     const c = config(instance);
     const a = String(c.custom || c.target || '');
-    return a === SELECTED ? selected() : a;
+    const fader = !!instance.id && (faders.has(instance.id) || fills.has(instance.id));
+    return a === SELECTED || (!a && fader) ? selected() : a;
   };
   const number = (a: string) => (typeof values.get(a) === 'number' ? (values.get(a) as number) : undefined);
 
@@ -190,13 +205,16 @@ const plugin: PluginStartup = (configuration, store, log) => {
     const n = Number(c.group || 1);
     const a = `/masterchain/group/${n}/mute`;
     return {
+      event: 'masterchain-mute',
       items: [{ id: a, label: String(c.label || `Mute group ${n}`), color: String(c.color || '#ff3b30'), on: (number(a) ?? 0) >= 0.5 }],
     };
   };
   const selectProps = (instance: Instance) => {
-    const a = String(config(instance).custom || config(instance).target || '/master/volume');
+    const c = config(instance);
+    const a = String(c.custom || c.target || '/master/volume');
     const name = values.get(nameAddress(a));
     return {
+      event: 'masterchain-select',
       items: [{ id: a, label: typeof name === 'string' && name ? name : label(a), color: colors()[a] || '#0a84ff', on: a === selected() }],
     };
   };
@@ -275,8 +293,12 @@ const plugin: PluginStartup = (configuration, store, log) => {
       listen();
     })
     .registerOnDeactivateHandler((id) => faders.delete(id))
-    .registerOnConfigurationChangeHandler(() => show())
+    .registerOnConfigurationChangeHandler((p, instance) => {
+      remember(p, instance);
+      show();
+    })
     .registerOnChangeHandler((value, instance) => {
+      faders.set(instance.id, instance as unknown as Instance);
       const a = address(instance);
       if (!a) return;
       send(a, value / 100);
@@ -285,13 +307,26 @@ const plugin: PluginStartup = (configuration, store, log) => {
 
   configuration
     .registerLedCluster({ name: 'MasterChain fader light' })
+    .addDropdown({ key: 'target', name: 'Follows', defaultValue: SELECTED, source: async () => slideOptions })
+    .addDropdown({
+      key: 'ledMode',
+      name: 'LED colour',
+      defaultValue: 'level',
+      source: async () => [
+        { label: 'By level (green, yellow, red)', value: 'level' },
+        { label: 'The fader\'s colour', value: 'color' },
+      ],
+    })
     .registerOnInitializeHandler((instance) => {
       fills.set(instance.id, instance as unknown as Instance);
       fill(instance as unknown as Instance);
       listen();
     })
     .registerOnDeactivateHandler((id) => fills.delete(id))
-    .registerOnConfigurationChangeHandler((_p, instance) => fill(instance as unknown as Instance));
+    .registerOnConfigurationChangeHandler((p, instance) => {
+      remember(p, instance);
+      fill(instance as unknown as Instance);
+    });
 
   // Slide with its LEDs: the set's settings reach all three.
   configuration.registerLedSlideLedGroup({
@@ -355,7 +390,10 @@ const plugin: PluginStartup = (configuration, store, log) => {
       listen();
     })
     .registerOnDeactivateHandler((id) => lights.delete(id))
-    .registerOnConfigurationChangeHandler(() => show());
+    .registerOnConfigurationChangeHandler((p, instance) => {
+      remember(p, instance);
+      show();
+    });
 
   configuration.registerLedKeyLedGroup({
     name: 'MasterChain switch with lights',
@@ -385,9 +423,16 @@ const plugin: PluginStartup = (configuration, store, log) => {
       instance.updateProps?.(groupProps(instance as unknown as Instance));
       listen();
     })
-    .registerOnDeactivateHandler((id) => groupButtons.delete(id))
-    .registerOnConfigurationChangeHandler((_p, instance) => instance.updateProps?.(groupProps(instance as unknown as Instance)))
-    .registerEventHandler('tap', (id) => toggle(String(id)));
+    .registerOnDeactivateHandler((id) => {
+      groupButtons.delete(id);
+      changes.delete(id);
+    })
+    .registerOnConfigurationChangeHandler((p, instance) => {
+      remember(p, instance);
+      instance.updateProps?.(groupProps(instance as unknown as Instance));
+    })
+    // the button's own address comes with the tap (events reach every widget of the plugin)
+    .registerEventHandler('masterchain-mute', (id) => toggle(String(id)));
 
   configuration
     .registerDisplay({ name: 'MasterChain fader select' })
@@ -404,14 +449,18 @@ const plugin: PluginStartup = (configuration, store, log) => {
       instance.updateProps?.(selectProps(instance as unknown as Instance));
       listen();
     })
-    .registerOnDeactivateHandler((id) => selectButtons.delete(id))
-    .registerOnConfigurationChangeHandler((_p, instance) => {
+    .registerOnDeactivateHandler((id) => {
+      selectButtons.delete(id);
+      changes.delete(id);
+    })
+    .registerOnConfigurationChangeHandler((p, instance) => {
+      remember(p, instance);
       const c = config(instance);
       const a = String(c.custom || c.target || '/master/volume');
       store.set('colors', { ...colors(), [a]: String(c.color || '#0a84ff') });
       show();
     })
-    .registerEventHandler('tap', (id) => select(String(id)));
+    .registerEventHandler('masterchain-select', (id) => select(String(id)));
 
   // The plugin's own settings: MasterChain's OSC ports, the switch LEDs' colour.
   configuration

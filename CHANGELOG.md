@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- modue plugin: fader select buttons show and choose the fader set in their settings (they all showed the master), mute group and select buttons no longer answer each other's taps, buttons light up while touched, and Slide's LEDs follow the fader without further settings (they stayed dark).
 - OSC: `/masterchain/refresh` sends all feedback again; the modue plugin asks for it when it starts and when a fader without a known level is chosen, so motor faders and LEDs show MasterChain's levels right away.
 - modue plugin: no feedback is lost any more (its listeners overlap), and motor faders follow MasterChain within about half a second.
 - modue plugin: mute group buttons and fader select buttons (what Slide moves) on One Touch's screen; Slide's LEDs light as high as the fader, coloured by level or in the fader's colour.

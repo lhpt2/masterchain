@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: touch buttons kept the last state's colours.
 - Key for the master's mute (everything ticked for the volume keys).
 - Keys for the mute or solo of the chosen fader, with LEDs.
 - Window buttons (keys and One Touch): the overview, the mixer window at a tab, the effects window, the settings, or any masterchain:// command.

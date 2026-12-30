@@ -242,20 +242,15 @@ const plugin: PluginStartup = (configuration, store, log) => {
     const a = selected();
     const name = values.get(nameAddress(a));
     const title = typeof name === 'string' && name ? name : label(a);
-    const button = (id: string | undefined, caption: string, color: string) => ({
-      // no solo on outputs and the master: shown, but does nothing
-      id: id ?? '',
-      label: title,
-      caption: id ? caption : `${caption} –`,
-      color,
-      on: id ? (number(id) ?? 0) >= 0.5 : false,
-    });
+    const button = (id: string, caption: string, color: string) => ({ id, label: title, caption, color, on: (number(id) ?? 0) >= 0.5 });
     const mute = button(muteAddress(a), 'Mute', String(c.color || '#ff3b30'));
-    const solo = button(soloAddress(a), 'Solo', String(c.soloColor || '#ffcc00'));
+    const soloID = soloAddress(a);
+    const solo = soloID && button(soloID, 'Solo', String(c.soloColor || '#ffcc00'));
     const kind = String(c.kind || 'mute');
     return {
       event: muteEvents.get(instance.id) ?? 'masterchain-mute-selected',
-      items: kind === 'solo' ? [solo] : kind === 'both' ? [mute, solo] : [mute],
+      // outputs and the master have no solo: the whole button mutes
+      items: !solo ? [mute] : kind === 'solo' ? [solo] : kind === 'both' ? [mute, solo] : [mute],
     };
   };
 

@@ -161,6 +161,13 @@ const plugin: PluginStartup = (configuration, store, log) => {
     const fader = !!instance.id && (faders.has(instance.id) || fills.has(instance.id));
     return a === SELECTED || (!a && fader) ? selected() : a;
   };
+  /** A list with the names MasterChain sent (feedback) after the numbers: "Track 2 · Mic". */
+  const named = (options: { label: string; value: string }[]) =>
+    options.map((o) => {
+      const name = values.get(o.value.replace(/\/(volume|mute|solo)$/, '/name'));
+      return typeof name === 'string' && name && o.value !== MASTER ? { label: `${o.label} · ${name}`, value: o.value } : o;
+    });
+
   /** The fader a select button or key chooses. */
   const selectTarget = (instance: Instance) => {
     const c = config(instance);
@@ -330,7 +337,7 @@ const plugin: PluginStartup = (configuration, store, log) => {
 
   configuration
     .registerSlider({ name: 'MasterChain fader', modules: ['slide'] })
-    .addDropdown({ key: 'target', name: 'MasterChain fader', defaultValue: SELECTED, source: async () => slideOptions })
+    .addDropdown({ key: 'target', name: 'MasterChain fader', defaultValue: SELECTED, source: async () => named(slideOptions), refreshSourceSeconds: 5 })
     .addInput(customField)
     .registerOnInitializeHandler((instance) => {
       faders.set(instance.id, instance as unknown as Instance);
@@ -352,7 +359,7 @@ const plugin: PluginStartup = (configuration, store, log) => {
 
   configuration
     .registerLedCluster({ name: 'MasterChain fader light' })
-    .addDropdown({ key: 'target', name: 'Follows', defaultValue: SELECTED, source: async () => slideOptions })
+    .addDropdown({ key: 'target', name: 'Follows', defaultValue: SELECTED, source: async () => named(slideOptions), refreshSourceSeconds: 5 })
     .addDropdown({
       key: 'ledMode',
       name: 'LED colour',
@@ -382,7 +389,7 @@ const plugin: PluginStartup = (configuration, store, log) => {
     default: true,
     fields: (set) =>
       set
-        .addDropdown({ key: 'target', name: 'MasterChain fader', defaultValue: SELECTED, source: async () => slideOptions })
+        .addDropdown({ key: 'target', name: 'MasterChain fader', defaultValue: SELECTED, source: async () => named(slideOptions), refreshSourceSeconds: 5 })
         .addDropdown({
           key: 'ledMode',
           name: 'LED colour',
@@ -408,7 +415,7 @@ const plugin: PluginStartup = (configuration, store, log) => {
 
   configuration
     .registerKnob({ name: 'MasterChain knob', modules: ['spin'] })
-    .addDropdown({ key: 'target', name: 'MasterChain fader', source: async () => slideOptions })
+    .addDropdown({ key: 'target', name: 'MasterChain fader', source: async () => named(slideOptions), refreshSourceSeconds: 5 })
     .addInput(customField)
     .registerOnChangeHandler((value, instance) => {
       const a = address(instance);
@@ -418,7 +425,7 @@ const plugin: PluginStartup = (configuration, store, log) => {
 
   configuration
     .registerKey({ name: 'MasterChain switch' })
-    .addDropdown({ key: 'target', name: 'MasterChain switch', source: async () => toggleOptions })
+    .addDropdown({ key: 'target', name: 'MasterChain switch', source: async () => named(toggleOptions), refreshSourceSeconds: 5 })
     .addInput(customField)
     .registerOnKeyDownHandler((instance) => {
       const a = address(instance);
@@ -427,7 +434,7 @@ const plugin: PluginStartup = (configuration, store, log) => {
 
   configuration
     .registerLedCluster({ name: 'MasterChain switch light' })
-    .addDropdown({ key: 'target', name: 'MasterChain switch', source: async () => toggleOptions })
+    .addDropdown({ key: 'target', name: 'MasterChain switch', source: async () => named(toggleOptions), refreshSourceSeconds: 5 })
     .addInput(customField)
     .registerOnInitializeHandler((instance) => {
       lights.set(instance.id, instance as unknown as Instance);
@@ -444,7 +451,7 @@ const plugin: PluginStartup = (configuration, store, log) => {
   // light in the fader's colour while it is chosen.
   const selectFields = (sdk: { addDropdown: Function; addInput: Function; addColor: Function }) =>
     sdk
-      .addDropdown({ key: 'target', name: 'Fader', description: 'What Slide moves after a press', source: async () => faderOptions })
+      .addDropdown({ key: 'target', name: 'Fader', description: 'What Slide moves after a press', source: async () => named(faderOptions), refreshSourceSeconds: 5 })
       .addInput(customField)
       .addColor({ key: 'color', name: 'Colour', description: 'Used until MasterChain sends the fader\'s own colour', defaultValue: '#0a84ff' });
   const keepColor = (instance: Instance) => {
@@ -549,7 +556,7 @@ const plugin: PluginStartup = (configuration, store, log) => {
     .registerDisplay({ name: 'MasterChain fader select' })
     .setSize(1, 1)
     .setUI(buttonsUI, { items: [] })
-    .addDropdown({ key: 'target', name: 'Fader', description: 'What Slide moves after a tap', source: async () => faderOptions })
+    .addDropdown({ key: 'target', name: 'Fader', description: 'What Slide moves after a tap', source: async () => named(faderOptions), refreshSourceSeconds: 5 })
     .addInput(customField)
     .addColor({ key: 'color', name: 'Colour', description: 'Used until MasterChain sends the fader\'s own colour', defaultValue: '#0a84ff' })
     .registerOnInitializeHandler((instance) => {

@@ -98,6 +98,11 @@ const toggleOptions = [
 ];
 /** The name MasterChain sends for a fader (feedback), else the list's label. */
 const nameAddress = (volume: string) => volume.replace(/\/volume$/, '/name');
+/** Where MasterChain sends a fader's colour (the master is outputs 1/2). */
+const colorAddress = (volume: string) =>
+  volume === '/master/volume'
+    ? '/masterchain/output/1/color'
+    : volume.replace(/^\/track\//, '/masterchain/track/').replace(/\/volume$/, '/color');
 const label = (address: string) =>
   [...faderOptions, ...toggleOptions].find((o) => o.value === address)?.label ?? address;
 
@@ -149,6 +154,11 @@ const plugin: PluginStartup = (configuration, store, log) => {
     const fader = !!instance.id && (faders.has(instance.id) || fills.has(instance.id));
     return a === SELECTED || (!a && fader) ? selected() : a;
   };
+  /** A fader's colour: MasterChain's, else the one set on its select button (or `fallback`). */
+  const colorOf = (a: string, fallback = '') => {
+    const sent = values.get(colorAddress(a));
+    return typeof sent === 'string' && /^#[0-9a-fA-F]{6}$/.test(sent) ? sent : fallback || colors()[a] || '';
+  };
   const number = (a: string) => (typeof values.get(a) === 'number' ? (values.get(a) as number) : undefined);
 
   // ---- Sending: one perl at a time; a fader's newest position wins ---------------------------
@@ -190,7 +200,7 @@ const plugin: PluginStartup = (configuration, store, log) => {
     const position = Math.min(Math.max(number(a) ?? 0, 0), 1);
     const lit = Math.round(position * n);
     const c = config(instance);
-    const own = colors()[a] || String(c.ledColor || '#30d158');
+    const own = colorOf(a) || String(c.ledColor || '#30d158');
     const leds = Array.from({ length: n }, (_, i) => {
       if (i >= lit) return '#000000';
       if (c.ledMode === 'color') return own;
@@ -215,12 +225,12 @@ const plugin: PluginStartup = (configuration, store, log) => {
     const name = values.get(nameAddress(a));
     return {
       event: 'masterchain-select',
-      items: [{ id: a, label: typeof name === 'string' && name ? name : label(a), color: colors()[a] || '#0a84ff', on: a === selected() }],
+      items: [{ id: a, label: typeof name === 'string' && name ? name : label(a), color: colorOf(a, String(c.color || '')) || '#0a84ff', on: a === selected() }],
     };
   };
 
   const show = (changed?: Set<string>) => {
-    const affected = (a: string) => !changed || changed.has(a) || changed.has(nameAddress(a));
+    const affected = (a: string) => !changed || changed.has(a) || changed.has(nameAddress(a)) || changed.has(colorAddress(a));
     for (const instance of faders.values()) {
       const a = address(instance);
       if (instance.set && number(a) !== undefined && affected(a)) instance.set(Math.round(number(a)! * 100));
@@ -440,7 +450,7 @@ const plugin: PluginStartup = (configuration, store, log) => {
     .setUI(buttonsUI, { items: [] })
     .addDropdown({ key: 'target', name: 'Fader', description: 'What Slide moves after a tap', source: async () => faderOptions })
     .addInput(customField)
-    .addColor({ key: 'color', name: 'Colour', description: 'The button\'s, and Slide\'s LEDs when they show the fader\'s colour', defaultValue: '#0a84ff' })
+    .addColor({ key: 'color', name: 'Colour', description: 'Used until MasterChain sends the fader\'s own colour', defaultValue: '#0a84ff' })
     .registerOnInitializeHandler((instance) => {
       selectButtons.set(instance.id, instance as unknown as Instance);
       const c = config(instance);

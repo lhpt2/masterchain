@@ -103,6 +103,8 @@ const nameAddress = (volume: string) => volume.replace(/\/volume$/, '/name');
 /** A fader's mute (the master is outputs 1/2). */
 const muteAddress = (volume: string) =>
   volume === '/master/volume' ? '/masterchain/output/1/mute' : volume.replace(/\/volume$/, '/mute');
+/** A fader's solo: tracks only (outputs and the master have none). */
+const soloAddress = (volume: string) => (/^\/track\/\d+\/volume$/.test(volume) ? volume.replace(/\/volume$/, '/solo') : undefined);
 /** Where MasterChain sends a fader's colour (the master is outputs 1/2). */
 const colorAddress = (volume: string) =>
   volume === '/master/volume'
@@ -234,15 +236,26 @@ const plugin: PluginStartup = (configuration, store, log) => {
   };
 
   /** The mute button for the fader Slide moves: its name, lit while muted. */
+  /** The button(s) for the fader Slide moves: mute, solo, or both (mute left, solo right). */
   const muteProps = (instance: Instance) => {
+    const c = config(instance);
     const a = selected();
-    const m = muteAddress(a);
     const name = values.get(nameAddress(a));
     const title = typeof name === 'string' && name ? name : label(a);
+    const button = (id: string | undefined, caption: string, color: string) => ({
+      // no solo on outputs and the master: shown, but does nothing
+      id: id ?? '',
+      label: title,
+      caption: id ? caption : `${caption} –`,
+      color,
+      on: id ? (number(id) ?? 0) >= 0.5 : false,
+    });
+    const mute = button(muteAddress(a), 'Mute', String(c.color || '#ff3b30'));
+    const solo = button(soloAddress(a), 'Solo', String(c.soloColor || '#ffcc00'));
+    const kind = String(c.kind || 'mute');
     return {
       event: muteEvents.get(instance.id) ?? 'masterchain-mute-selected',
-      // the bigger buttons: the name large, "Mute" over it
-      items: [{ id: m, label: title, caption: 'Mute', color: String(config(instance).color || '#ff3b30'), on: (number(m) ?? 0) >= 0.5 }],
+      items: kind === 'solo' ? [solo] : kind === 'both' ? [mute, solo] : [mute],
     };
   };
 
@@ -514,7 +527,18 @@ const plugin: PluginStartup = (configuration, store, log) => {
       .registerDisplay({ name: `MasterChain mute (chosen fader)${size}` })
       .setSize(rows, columns)
       .setUI(buttonsUI, { items: [] })
+      .addDropdown({
+        key: 'kind',
+        name: 'Button',
+        defaultValue: 'mute',
+        source: async () => [
+          { label: 'Mute', value: 'mute' },
+          { label: 'Solo', value: 'solo' },
+          { label: 'Mute and solo (left: mute, right: solo)', value: 'both' },
+        ],
+      })
       .addColor({ key: 'color', name: 'Colour when muted', defaultValue: '#ff3b30' })
+      .addColor({ key: 'soloColor', name: 'Colour when soloed', defaultValue: '#ffcc00' })
       .registerOnInitializeHandler((instance) => {
         muteButtons.set(instance.id, instance as unknown as Instance);
         muteEvents.set(instance.id, `masterchain-mute-selected-${rows}x${columns}`);
@@ -531,7 +555,10 @@ const plugin: PluginStartup = (configuration, store, log) => {
         instance.updateProps?.(muteProps(instance as unknown as Instance));
       })
       // the mute of the fader chosen now
-      .registerEventHandler(`masterchain-mute-selected-${rows}x${columns}`, () => toggle(muteAddress(selected())));
+      // the tapped half's address (mute or solo of the chosen fader)
+      .registerEventHandler(`masterchain-mute-selected-${rows}x${columns}`, (id) => {
+        if (id) toggle(String(id));
+      });
   }
 
   configuration

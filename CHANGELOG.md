@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Keys for the mute or solo of the chosen fader, with LEDs.
 - Window buttons (keys and One Touch): the overview, the mixer window at a tab, the effects window, the settings, or any masterchain:// command.
 - Button for the chosen fader: mute, solo, or both side by side.
 - Mute button for the chosen fader in two more sizes (two cells wide, two cells high), with the name large.

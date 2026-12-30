@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+## 8.5.1 – 2026-12-30
+
 - About: a link to MasterChain's Ko-fi page (as in .github/FUNDING.yml).
 
 ## 8.5 – 2026-12-30

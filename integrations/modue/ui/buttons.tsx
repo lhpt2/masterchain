@@ -7,6 +7,8 @@ import './buttons.css';
 interface Item {
   id: string;
   label: string;
+  /** A small line over the label ("Mute"). */
+  caption?: string;
   color: string;
   on: boolean;
 }
@@ -47,7 +49,8 @@ export default function mount(root: HTMLElement, emit: Emit): (props: Props) => 
             style={item.on ? { background: item.color, borderColor: item.color } : { borderColor: item.color }}
             onClick={() => emit(props.event, item.id)}
           >
-            {item.label}
+            {item.caption ? <span className="masterchain-caption">{item.caption}</span> : null}
+            <span className="masterchain-label">{item.label}</span>
           </button>
         ))}
       </div>,

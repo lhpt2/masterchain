@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- modue plugin: the mute button for the chosen fader also comes two cells wide or two cells high, showing the name of the mix, output or source large with "Mute" over it.
 - OSC: feedback goes to every track, not just the first 8; Settings → Remote control → OSC → "Feedback for tracks" limits it (for controllers with fewer channels). A pattern file's DEVICE_TRACK_COUNT still limits it too; MasterChain's own pattern file no longer sets one.
 - modue plugin: the lists of faders and switches show the names MasterChain sends ("Track 2 · Mic", "Outputs 3/4 · Monitors").
 - OSC: `/masterchain/volumekeys/volume` and `…/mute` control everything the volume keys change (output pairs and mixes ticked for them) as one fader – each moves by the same amount, so their balance stays – with feedback (the loudest level, muted if all are, their names). The modue plugin's master uses it.

@@ -1,19 +1,13 @@
 // MasterChain for modue control decks, over MasterChain's OSC remote control (REAPER's addresses):
 // faders of tracks (each mix, then its sources, as in a REAPER project exported from the mixer),
-// outputs and the master on Slide (motor fader) and Spin (knobs); mutes, mute groups and the safety
-// mute on keys with their LEDs.
+// outputs and the master on Slide (motor fader, its LEDs showing the fader's height) and Spin
+// (knobs); mutes, mute groups and the safety mute on keys with their LEDs; on One Touch's screen
+// mute group buttons and buttons choosing what Slide moves.
 //
 // modue plugins can't open UDP sockets, so the OSC messages go out through perl (part of macOS),
 // and feedback (fader positions, mutes) comes back through a perl listener on the feedback port.
 import type { PluginStartup } from '@modue/plugin-types';
-
-// Any widget instance: only what is used here.
-interface Instance {
-  id: string;
-  configuration: Record<string, unknown>;
-  numberOfLeds?: number;
-  set?: (value: unknown) => void;
-}
+import buttonsUI from './ui-buttons'; // ui/buttons.tsx as a string (see tsup.config.ts)
 
 // ---- OSC ----------------------------------------------------------------------------------
 
@@ -38,7 +32,7 @@ function encode(address: string, value?: number): string {
 }
 
 /** OSC messages (or bundles) from a packet: address and first number. */
-function decode(packet: DataView, out: { address: string; value: number }[] = []) {
+function decode(packet: DataView, out: { address: string; value: number | string }[] = []) {
   const text = (at: number): [string, number] => {
     let s = '';
     let i = at;
@@ -62,6 +56,7 @@ function decode(packet: DataView, out: { address: string; value: number }[] = []
   if (kind === 'f' && room >= 4) out.push({ address, value: packet.getFloat32(at) });
   else if (kind === 'i' && room >= 4) out.push({ address, value: packet.getInt32(at) });
   else if (kind === 'd' && room >= 8) out.push({ address, value: packet.getFloat64(at) });
+  else if (kind === 's') out.push({ address, value: text(at)[0] });
   else if (kind === 'T' || kind === 'F') out.push({ address, value: kind === 'T' ? 1 : 0 });
   return out;
 }
@@ -82,11 +77,14 @@ const LISTEN =
 // ---- Targets ------------------------------------------------------------------------------
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
+/** What Slide moves when it follows the fader select buttons on the screen. */
+const SELECTED = '@selected';
 const faderOptions = [
   { label: 'Master (outputs 1/2)', value: '/master/volume' },
   ...range(8).map((n) => ({ label: `Outputs ${2 * n - 1}/${2 * n}`, value: `/masterchain/output/${n}/volume` })),
   ...range(32).map((n) => ({ label: `Track ${n}`, value: `/track/${n}/volume` })),
 ];
+const slideOptions = [{ label: 'Chosen on the screen (fader select)', value: SELECTED }, ...faderOptions];
 const toggleOptions = [
   ...range(16).map((n) => ({ label: `Mute group ${n}`, value: `/masterchain/group/${n}/mute` })),
   ...range(32).map((n) => ({ label: `Mute track ${n}`, value: `/track/${n}/mute` })),
@@ -94,21 +92,45 @@ const toggleOptions = [
   ...range(8).map((n) => ({ label: `Mute outputs ${2 * n - 1}/${2 * n}`, value: `/masterchain/output/${n}/mute` })),
   { label: 'Safety mute', value: '/masterchain/mute' },
 ];
+/** The name MasterChain sends for a fader (feedback), else the list's label. */
+const nameAddress = (volume: string) => volume.replace(/\/volume$/, '/name');
+const label = (address: string) =>
+  [...faderOptions, ...toggleOptions].find((o) => o.value === address)?.label ?? address;
+
+// Any widget instance: only what is used here.
+interface Instance {
+  id: string;
+  configuration?: unknown;
+  numberOfLeds?: number;
+  set?: (value: unknown) => void;
+  updateProps?: (props: Record<string, unknown>) => void;
+}
+const config = (instance: { configuration?: unknown }) => (instance.configuration ?? {}) as Record<string, unknown>;
 
 const plugin: PluginStartup = (configuration, store, log) => {
   const commands = configuration.useCommands();
   const port = () => Number(store.get('port') ?? 8000) || 8000;
   const feedbackPort = () => Number(store.get('feedbackPort') ?? 9000) || 0;
-  const values = new Map<string, number>();
+  const values = new Map<string, number | string>();
   const faders = new Map<string, Instance>();
   const lights = new Map<string, Instance>();
+  const fills = new Map<string, Instance>(); // Slide's LEDs: the fader's height
+  const groupButtons = new Map<string, Instance>();
+  const selectButtons = new Map<string, Instance>();
   let stopped = false;
 
-  // The address a widget controls: chosen from the list, or typed in.
+  /** What Slide moves when it follows the screen. */
+  const selected = () => String(store.get('selected') ?? '/master/volume');
+  /** Colours chosen on the select buttons, by address. */
+  const colors = () => (store.get('colors') ?? {}) as Record<string, string>;
+
+  // The address a widget controls: typed in, chosen from the list, or the screen's choice.
   const address = (instance: { configuration?: unknown }) => {
-    const c = instance.configuration as Record<string, unknown>;
-    return String(c.custom || c.target || '');
+    const c = config(instance);
+    const a = String(c.custom || c.target || '');
+    return a === SELECTED ? selected() : a;
   };
+  const number = (a: string) => (typeof values.get(a) === 'number' ? (values.get(a) as number) : undefined);
 
   // ---- Sending: one perl at a time; a fader's newest position wins ---------------------------
 
@@ -131,26 +153,72 @@ const plugin: PluginStartup = (configuration, store, log) => {
     if (value !== undefined) values.set(addr, value);
     flush();
   };
+  const toggle = (addr: string) => {
+    send(`${addr}/toggle`);
+    // shown at once; MasterChain's feedback confirms it
+    values.set(addr, (number(addr) ?? 0) >= 0.5 ? 0 : 1);
+    show();
+  };
 
-  // ---- Feedback: motor faders and LEDs follow MasterChain ------------------------------------
+  // ---- What the deck shows -------------------------------------------------------------------
 
   const ledColor = (on: boolean) => (on ? String(store.get('onColor') ?? '#ff3b30') : '#000000');
+
+  /** Slide's LEDs: as many lit as the fader is high, coloured by level or by the fader's colour. */
+  const fill = (instance: Instance) => {
+    const a = address(instance);
+    const n = instance.numberOfLeds ?? 1;
+    const position = Math.min(Math.max(number(a) ?? 0, 0), 1);
+    const lit = Math.round(position * n);
+    const c = config(instance);
+    const own = colors()[a] || String(c.ledColor || '#30d158');
+    const leds = Array.from({ length: n }, (_, i) => {
+      if (i >= lit) return '#000000';
+      if (c.ledMode === 'color') return own;
+      const height = (i + 1) / n; // green, then yellow, red near the top
+      return height > 0.9 ? '#ff3b30' : height > 0.7 ? '#ffcc00' : '#30d158';
+    });
+    instance.set?.(c.ledDirection === 'down' ? leds.reverse() : leds);
+  };
+
+  const groupProps = (instance: Instance) => {
+    const c = config(instance);
+    const n = Number(c.group || 1);
+    const a = `/masterchain/group/${n}/mute`;
+    return {
+      items: [{ id: a, label: String(c.label || `Mute group ${n}`), color: String(c.color || '#ff3b30'), on: (number(a) ?? 0) >= 0.5 }],
+    };
+  };
+  const selectProps = (instance: Instance) => {
+    const a = String(config(instance).custom || config(instance).target || '/master/volume');
+    const name = values.get(nameAddress(a));
+    return {
+      items: [{ id: a, label: typeof name === 'string' && name ? name : label(a), color: colors()[a] || '#0a84ff', on: a === selected() }],
+    };
+  };
+
   const show = (changed?: Set<string>) => {
+    const affected = (a: string) => !changed || changed.has(a) || changed.has(nameAddress(a));
     for (const instance of faders.values()) {
       const a = address(instance);
-      if (instance.set && values.has(a) && (!changed || changed.has(a))) instance.set(Math.round(values.get(a)! * 100));
+      if (instance.set && number(a) !== undefined && affected(a)) instance.set(Math.round(number(a)! * 100));
     }
     for (const instance of lights.values()) {
       const a = address(instance);
-      if (instance.set && values.has(a) && (!changed || changed.has(a))) {
-        instance.set(Array(instance.numberOfLeds ?? 1).fill(ledColor(values.get(a)! >= 0.5)));
+      if (instance.set && number(a) !== undefined && affected(a)) {
+        instance.set(Array(instance.numberOfLeds ?? 1).fill(ledColor(number(a)! >= 0.5)));
       }
     }
+    for (const instance of fills.values()) if (affected(address(instance))) fill(instance);
+    for (const instance of groupButtons.values()) instance.updateProps?.(groupProps(instance));
+    for (const instance of selectButtons.values()) instance.updateProps?.(selectProps(instance));
   };
+
+  // ---- Feedback: motor faders, LEDs and buttons follow MasterChain ---------------------------
 
   let listening = false;
   const listen = () => {
-    if (stopped || listening || !feedbackPort() || faders.size + lights.size === 0) return;
+    if (stopped || listening || !feedbackPort()) return;
     listening = true;
     commands.executeCommandWithResponse(`${LISTEN} ${feedbackPort()}`, ({ output }) => {
       listening = false;
@@ -167,6 +235,12 @@ const plugin: PluginStartup = (configuration, store, log) => {
     }, 3000);
   };
 
+  /** The screen chose another fader for Slide: the motor fader and its LEDs go there. */
+  const select = (a: string) => {
+    store.set('selected', a);
+    show();
+  };
+
   // ---- Widgets ------------------------------------------------------------------------------
 
   const customField = {
@@ -177,7 +251,7 @@ const plugin: PluginStartup = (configuration, store, log) => {
 
   configuration
     .registerSlider({ name: 'MasterChain fader', modules: ['slide'] })
-    .addDropdown({ key: 'target', name: 'MasterChain fader', source: async () => faderOptions })
+    .addDropdown({ key: 'target', name: 'MasterChain fader', defaultValue: SELECTED, source: async () => slideOptions })
     .addInput(customField)
     .registerOnInitializeHandler((instance) => {
       faders.set(instance.id, instance as unknown as Instance);
@@ -188,16 +262,62 @@ const plugin: PluginStartup = (configuration, store, log) => {
     .registerOnConfigurationChangeHandler(() => show())
     .registerOnChangeHandler((value, instance) => {
       const a = address(instance);
-      if (a) send(a, value / 100);
+      if (!a) return;
+      send(a, value / 100);
+      for (const led of fills.values()) if (address(led) === a) fill(led);
     });
 
   configuration
+    .registerLedCluster({ name: 'MasterChain fader light' })
+    .registerOnInitializeHandler((instance) => {
+      fills.set(instance.id, instance as unknown as Instance);
+      fill(instance as unknown as Instance);
+      listen();
+    })
+    .registerOnDeactivateHandler((id) => fills.delete(id))
+    .registerOnConfigurationChangeHandler((_p, instance) => fill(instance as unknown as Instance));
+
+  // Slide with its LEDs: the set's settings reach all three.
+  configuration.registerLedSlideLedGroup({
+    name: 'MasterChain fader with lights',
+    leftLedWidgetName: 'MasterChain fader light',
+    slideWidgetName: 'MasterChain fader',
+    rightLedWidgetName: 'MasterChain fader light',
+    default: true,
+    fields: (set) =>
+      set
+        .addDropdown({ key: 'target', name: 'MasterChain fader', defaultValue: SELECTED, source: async () => slideOptions })
+        .addDropdown({
+          key: 'ledMode',
+          name: 'LED colour',
+          section: 'LEDs',
+          defaultValue: 'level',
+          source: async () => [
+            { label: 'By level (green, yellow, red)', value: 'level' },
+            { label: 'The fader\'s colour', value: 'color' },
+          ],
+        })
+        .addColor({ key: 'ledColor', name: 'Colour (when no select button sets one)', section: 'LEDs', defaultValue: '#30d158' })
+        .addDropdown({
+          key: 'ledDirection',
+          name: 'LEDs fill',
+          section: 'LEDs',
+          defaultValue: 'up',
+          source: async () => [
+            { label: 'From the first LED', value: 'up' },
+            { label: 'From the last LED', value: 'down' },
+          ],
+        }),
+  });
+
+  configuration
     .registerKnob({ name: 'MasterChain knob', modules: ['spin'] })
-    .addDropdown({ key: 'target', name: 'MasterChain fader', source: async () => faderOptions })
+    .addDropdown({ key: 'target', name: 'MasterChain fader', source: async () => slideOptions })
     .addInput(customField)
     .registerOnChangeHandler((value, instance) => {
       const a = address(instance);
-      if (a) send(a, Math.min(1, Math.max(0, (values.get(a) ?? 0.75) + value * 0.02)));
+      if (a) send(a, Math.min(1, Math.max(0, (number(a) ?? 0.75) + value * 0.02)));
+      show(new Set([a]));
     });
 
   configuration
@@ -206,7 +326,7 @@ const plugin: PluginStartup = (configuration, store, log) => {
     .addInput(customField)
     .registerOnKeyDownHandler((instance) => {
       const a = address(instance);
-      if (a) send(`${a}/toggle`);
+      if (a) toggle(a);
     });
 
   configuration
@@ -229,7 +349,55 @@ const plugin: PluginStartup = (configuration, store, log) => {
     default: true,
   });
 
-  // The plugin's own settings: MasterChain's OSC ports, the LEDs' colour.
+  // ---- One Touch: mute group buttons, fader select buttons ------------------------------------
+
+  configuration
+    .registerDisplay({ name: 'MasterChain mute group' })
+    .setSize(1, 1)
+    .setUI(buttonsUI, { items: [] })
+    .addDropdown({
+      key: 'group',
+      name: 'Mute group',
+      description: 'As MasterChain\'s mixer lists its mute groups',
+      defaultValue: '1',
+      source: async () => range(16).map((n) => ({ label: `Mute group ${n}`, value: String(n) })),
+    })
+    .addInput({ key: 'label', name: 'Label', description: 'Shown on the button (empty: "Mute group n")' })
+    .addColor({ key: 'color', name: 'Colour when muted', defaultValue: '#ff3b30' })
+    .registerOnInitializeHandler((instance) => {
+      groupButtons.set(instance.id, instance as unknown as Instance);
+      instance.updateProps?.(groupProps(instance as unknown as Instance));
+      listen();
+    })
+    .registerOnDeactivateHandler((id) => groupButtons.delete(id))
+    .registerOnConfigurationChangeHandler((_p, instance) => instance.updateProps?.(groupProps(instance as unknown as Instance)))
+    .registerEventHandler('tap', (id) => toggle(String(id)));
+
+  configuration
+    .registerDisplay({ name: 'MasterChain fader select' })
+    .setSize(1, 1)
+    .setUI(buttonsUI, { items: [] })
+    .addDropdown({ key: 'target', name: 'Fader', description: 'What Slide moves after a tap', source: async () => faderOptions })
+    .addInput(customField)
+    .addColor({ key: 'color', name: 'Colour', description: 'The button\'s, and Slide\'s LEDs when they show the fader\'s colour', defaultValue: '#0a84ff' })
+    .registerOnInitializeHandler((instance) => {
+      selectButtons.set(instance.id, instance as unknown as Instance);
+      const c = config(instance);
+      const a = String(c.custom || c.target || '/master/volume');
+      store.set('colors', { ...colors(), [a]: String(c.color || '#0a84ff') });
+      instance.updateProps?.(selectProps(instance as unknown as Instance));
+      listen();
+    })
+    .registerOnDeactivateHandler((id) => selectButtons.delete(id))
+    .registerOnConfigurationChangeHandler((_p, instance) => {
+      const c = config(instance);
+      const a = String(c.custom || c.target || '/master/volume');
+      store.set('colors', { ...colors(), [a]: String(c.color || '#0a84ff') });
+      show();
+    })
+    .registerEventHandler('tap', (id) => select(String(id)));
+
+  // The plugin's own settings: MasterChain's OSC ports, the switch LEDs' colour.
   configuration
     .useConfiguration()
     .addInput({ key: 'port', name: 'MasterChain OSC port', description: 'As in MasterChain: Settings → Remote control → OSC → Port', defaultValue: 8000 }, 'number', { min: 1, max: 65535 })
@@ -238,12 +406,13 @@ const plugin: PluginStartup = (configuration, store, log) => {
       'number',
       { min: 0, max: 65535 },
     )
-    .addColor({ key: 'onColor', name: 'LED colour when on', defaultValue: '#ff3b30' })
+    .addColor({ key: 'onColor', name: 'Switch LED colour when on', defaultValue: '#ff3b30' })
     .registerOnConfigurationChangeHandler(({ key }) => {
       if (key === 'onColor') show();
       if (key === 'feedbackPort') listen();
     });
 
+  listen();
   log.info('MasterChain plugin started');
   return () => {
     stopped = true;

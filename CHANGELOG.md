@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- One Touch: mute group buttons, and fader select buttons choosing what Slide moves.
+- Slide's LEDs show the fader's height, coloured by level or in the fader's colour.
+
 ## 0.1.0
 
 - First version: MasterChain faders on Slide and Spin, switches (mutes, solos, mute groups, safety mute) on keys with their LEDs, over OSC.

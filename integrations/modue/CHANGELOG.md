@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Lists show MasterChain's names next to the numbers.
 - The master controls everything ticked for the volume keys in MasterChain (MasterChain from this version on).
 - One Touch: mute button for the chosen fader.
 - Fader select on keys (Click and others), with LEDs in the fader's colour.

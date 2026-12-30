@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- modue plugin: the lists of faders and switches show the names MasterChain sends ("Track 2 · Mic", "Outputs 3/4 · Monitors").
 - OSC: `/masterchain/volumekeys/volume` and `…/mute` control everything the volume keys change (output pairs and mixes ticked for them) as one fader – each moves by the same amount, so their balance stays – with feedback (the loudest level, muted if all are, their names). The modue plugin's master uses it.
 - modue plugin: a mute button on One Touch for the fader Slide moves: it shows that mix's, output's or source's name, lights while it is muted, and a tap mutes or unmutes it.
 - modue plugin: fader select keys (Click and other key modules, with their LEDs): a press makes Slide move that mix, output or fader; the chosen one's LEDs light in its colour, the others dimmed.

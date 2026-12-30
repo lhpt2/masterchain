@@ -81,20 +81,29 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
         setOverlayLook(false)
     }
 
-    /// The overlay's look: no title bar (only the content, on glass, with rounded corners and a
-    /// shadow), moved by its background; back: a normal window.
+    /// The overlay's look: no title bar (only the content – on glass if "Glass windows" is on,
+    /// else on the window's background –, with rounded corners and a shadow); back: a normal window.
     private func setOverlayLook(_ overlay: Bool) {
         guard let window else { return }
         window.titleVisibility = overlay ? .hidden : .visible
         for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
             window.standardWindowButton(button)?.isHidden = overlay
         }
+        let glass: Bool = model?.viewState.glassWindows ?? false
         if overlay {
             window.styleMask.insert(.fullSizeContentView)
-            WindowGlass.install(in: window, tint: nil)
+            if glass {
+                WindowGlass.install(in: window, tint: nil)
+            } else {
+                // Without "Glass windows": opaque, the window's own background, in the rounded
+                // corners of the content (the window itself stays clear so they show).
+                WindowGlass.remove(from: window)
+                window.isOpaque = false
+                window.backgroundColor = .clear
+                window.titlebarAppearsTransparent = true
+            }
         } else {
             window.styleMask.remove(.fullSizeContentView)
-            let glass: Bool = model?.viewState.glassWindows ?? false
             if !glass {
                 WindowGlass.remove(from: window)
                 window.backgroundColor = .windowBackgroundColor
@@ -108,6 +117,13 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
         if let layer = window.contentView?.layer ?? { window.contentView?.wantsLayer = true; return window.contentView?.layer }() {
             layer.cornerRadius = overlay ? 16 : 0
             layer.masksToBounds = overlay
+            var background: CGColor?
+            if overlay, !glass {
+                window.contentView?.effectiveAppearance.performAsCurrentDrawingAppearance {
+                    background = NSColor.windowBackgroundColor.cgColor
+                }
+            }
+            layer.backgroundColor = background
         }
         window.invalidateShadow()
     }

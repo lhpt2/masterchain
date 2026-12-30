@@ -12,7 +12,7 @@ A plugin for the [modue](https://modue.com) app that puts MasterChain on a modue
 
 Each widget can also take any of MasterChain's OSC addresses (e.g. `/track/3/pan`) instead of the list. Tracks are numbered as in MasterChain's OSC: each mix, then its sources; mute groups as the mixer lists them. Once MasterChain sends feedback, the lists show its names next to the numbers ("Track 2 · Mic").
 
-MasterChain sends feedback (names, levels, colours) for the first 8 tracks only. For more: in MasterChain, Settings → Remote control → OSC → *Save MasterChain's pattern file…*, change the line `DEVICE_TRACK_COUNT 8` in the saved file to the number you need (e.g. `DEVICE_TRACK_COUNT 64`), and choose the file with *Choose…* next to *Pattern file (.ReaperOSC)*.
+MasterChain sends feedback (names, levels, colours) for every track, unless *Feedback for tracks* in its OSC settings limits it.
 
 ## Setup
 

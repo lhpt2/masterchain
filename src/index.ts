@@ -80,11 +80,13 @@ const LISTEN =
 
 // ---- Targets ------------------------------------------------------------------------------
 
+/** The master: everything MasterChain's volume keys change, as one fader. */
+const MASTER = '/masterchain/volumekeys/volume';
 const range = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
 /** What Slide moves when it follows the fader select buttons on the screen. */
 const SELECTED = '@selected';
 const faderOptions = [
-  { label: 'Master (outputs 1/2)', value: '/master/volume' },
+  { label: 'Master (volume keys)', value: MASTER },
   ...range(8).map((n) => ({ label: `Outputs ${2 * n - 1}/${2 * n}`, value: `/masterchain/output/${n}/volume` })),
   ...range(32).map((n) => ({ label: `Track ${n}`, value: `/track/${n}/volume` })),
 ];
@@ -146,7 +148,7 @@ const plugin: PluginStartup = (configuration, store, log) => {
   let stopped = false;
 
   /** What Slide moves when it follows the screen. */
-  const selected = () => String(store.get('selected') ?? '/master/volume');
+  const selected = () => String(store.get('selected') ?? MASTER);
   /** Colours chosen on the select buttons, by address. */
   const colors = () => (store.get('colors') ?? {}) as Record<string, string>;
 
@@ -162,7 +164,7 @@ const plugin: PluginStartup = (configuration, store, log) => {
   /** The fader a select button or key chooses. */
   const selectTarget = (instance: Instance) => {
     const c = config(instance);
-    return String(c.custom || c.target || '/master/volume');
+    return String(c.custom || c.target || MASTER);
   };
   /** A colour at a tenth of its brightness. */
   const dim = (hex: string) =>
@@ -246,7 +248,7 @@ const plugin: PluginStartup = (configuration, store, log) => {
   };
   const selectProps = (instance: Instance) => {
     const c = config(instance);
-    const a = String(c.custom || c.target || '/master/volume');
+    const a = String(c.custom || c.target || MASTER);
     const name = values.get(nameAddress(a));
     return {
       event: 'masterchain-select',
@@ -553,7 +555,7 @@ const plugin: PluginStartup = (configuration, store, log) => {
     .registerOnInitializeHandler((instance) => {
       selectButtons.set(instance.id, instance as unknown as Instance);
       const c = config(instance);
-      const a = String(c.custom || c.target || '/master/volume');
+      const a = String(c.custom || c.target || MASTER);
       store.set('colors', { ...colors(), [a]: String(c.color || '#0a84ff') });
       instance.updateProps?.(selectProps(instance as unknown as Instance));
       listen();
@@ -565,7 +567,7 @@ const plugin: PluginStartup = (configuration, store, log) => {
     .registerOnConfigurationChangeHandler((p, instance) => {
       remember(p, instance);
       const c = config(instance);
-      const a = String(c.custom || c.target || '/master/volume');
+      const a = String(c.custom || c.target || MASTER);
       store.set('colors', { ...colors(), [a]: String(c.color || '#0a84ff') });
       show();
     })

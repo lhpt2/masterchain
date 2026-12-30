@@ -11,6 +11,9 @@ version uses too.
 
 ## Unreleased
 
+## 8.4 – 2026-12-30
+
+- modue plugin 1.0.0 (`integrations/modue`): its first release, for MasterChain 8.4 and later.
 - The overview overlay is on glass only with "Glass windows" on (Settings); without it, on the window's own background.
 - `masterchain://` mixer, matrix, rules, graph and settings take `action=toggle`: the window closes if it shows that already; `masterchain://overview?action=toggle` opens or closes the overview window. The modue plugin's window buttons use it, so a second press closes the window.
 - modue plugin: a double tap on a fader select button (or a double press on a select key) sets that fader to 0 dB; the motor fader follows.

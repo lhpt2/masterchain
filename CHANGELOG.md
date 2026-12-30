@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- modue plugin: after choosing another fader, its mute and solo buttons and keys show that fader's state (they could show the last one's: the choice was read back from modue's store, which may still give the old value).
 - modue plugin: touch buttons no longer keep showing the last state (a mute button lit for a fader that isn't muted after switching faders, or the other way round).
 - modue plugin: a key for the master's mute (everything ticked for the volume keys).
 - modue plugin: keys (Click and others) can mute or solo the chosen fader ("Mute of the chosen fader", "Solo of the chosen fader" in the switch list); their LEDs follow the choice.

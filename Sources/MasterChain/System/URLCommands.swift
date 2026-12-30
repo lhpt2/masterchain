@@ -16,6 +16,8 @@ import MasterChainCore
 ///     masterchain://mixer[?tab=mixer|matrix|effects|graph|rules]  (the mixer window at that tab;
 ///                                                                 no tab: the mixer)
 ///     masterchain://matrix   masterchain://rules   masterchain://graph   (the same, at that tab)
+///     …&action=toggle  (mixer, matrix, rules, graph, settings): closed if it shows that already
+///     masterchain://overview?action=toggle                         (the overview window, open or closed)
 ///     masterchain://settings                                      (the settings window)
 ///     masterchain://start   masterchain://stop   masterchain://toggle
 ///     masterchain://restart-audio                                 (audio set up anew)
@@ -120,18 +122,31 @@ extension RouterModel {
             case "overview":
                 switch value("action")?.lowercased() {
                 case "show": showOverview()
+                case "toggle": if overviewWindow.isOpenAsWindow {
+                        overviewWindow.close()
+                    } else {
+                        showOverview()
+                    }
                 default: toggleOverviewOverlay()
                 }
-            case "mixer":
-                guard let tab = MixerTab(rawValue: value("tab")?.lowercased() ?? "mixer") else {
+            case "mixer", "matrix", "rules", "graph":
+                let name = command == "mixer" ? value("tab")?.lowercased() ?? "mixer" : command
+                guard let tab = MixerTab(rawValue: name) else {
                     audioState.errorMessage = String(localized: "No mixer tab “\(value("tab") ?? "")”.")
                     return
                 }
-                showMixer(tab)
-            case "matrix": showRoutingMatrix()
-            case "rules": showRules()
-            case "graph": showGraph()
-            case "settings": showSettings()
+                // toggle: closed if it shows that tab already
+                if value("action")?.lowercased() == "toggle", mixerWindow.isVisible, mixerState.mixerTab == tab {
+                    mixerWindow.hide()
+                } else {
+                    showMixer(tab)
+                }
+            case "settings":
+                if value("action")?.lowercased() == "toggle", settingsWindow.isVisible {
+                    settingsWindow.hide()
+                } else {
+                    showSettings()
+                }
             case "rack":
                 // One chain per rack: without an output, 1/2's.
                 let pair = value("output").flatMap { self.pair(for: $0) } ?? (value("output") == nil ? 0 : nil)

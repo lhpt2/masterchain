@@ -146,6 +146,16 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
         show(model: model, overlay: false)
     }
 
+    /// Open as a normal window (not the overlay).
+    var isOpenAsWindow: Bool {
+        window?.isVisible == true && !isOverlay
+    }
+
+    /// Closed, as with its close button.
+    func close() {
+        window?.performClose(nil)
+    }
+
     private func show(model: RouterModel, overlay: Bool) {
         self.model = model
         // (Scrolling with the middle mouse button: in every window, see MiddleButtonScrolling.)

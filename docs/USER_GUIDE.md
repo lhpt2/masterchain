@@ -156,7 +156,9 @@ masterchain chain 3/4 "Vocal"
 - `masterchain overview [show]` shows the overview window (without `show`: toggles its overlay);
   `masterchain mixer [mixer|matrix|effects|graph|rules]` shows the mixer window at that tab
   (`masterchain matrix`, `rules`, `graph` for short);
-  `masterchain settings` the settings
+  `masterchain settings` the settings. As URLs, `&action=toggle` (`?action=toggle`) closes the
+  window again if it shows that already, e.g. `masterchain://mixer?tab=matrix&action=toggle`;
+  `masterchain://overview?action=toggle` opens or closes the overview window
 - `masterchain start`, `stop`, `toggle` switch the audio on or off; `restart-audio` sets it up
   anew; `quit` quits MasterChain, `restart` quits it and launches it again
 - `masterchain list scenes` or `list chains` lists what's saved

@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- `masterchain://` mixer, matrix, rules, graph and settings take `action=toggle`: the window closes if it shows that already; `masterchain://overview?action=toggle` opens or closes the overview window. The modue plugin's window buttons use it, so a second press closes the window.
 - modue plugin: a double tap on a fader select button (or a double press on a select key) sets that fader to 0 dB; the motor fader follows.
 - modue plugin: Slide's LEDs show when the fader stands at 0 dB (unity gain): the top lit LED, or all lit ones, in a colour of its own (white unless set; can be turned off). From MasterChain's feedback: a track's dB, an output's level as text.
 - `Tools/tag-releases.sh` takes origin's tags over local ones that differ (it stopped with "would clobber existing tag").

@@ -82,16 +82,17 @@ const LISTEN =
 
 /** MasterChain's windows, as masterchain:// commands (MasterChain's URLCommands.swift). */
 const windowOptions = [
-  { label: 'Overview (overlay, on/off)', value: 'overview' },
-  { label: 'Overview window', value: 'overview?action=show' },
-  { label: 'Mixer window: Mixer', value: 'mixer?tab=mixer' },
-  { label: 'Mixer window: Matrix', value: 'mixer?tab=matrix' },
-  { label: 'Mixer window: Effects', value: 'mixer?tab=effects' },
-  { label: 'Mixer window: Graph', value: 'mixer?tab=graph' },
-  { label: 'Mixer window: Rules', value: 'mixer?tab=rules' },
-  { label: 'Effects window (on/off)', value: 'effects' },
-  { label: 'Settings', value: 'settings' },
-  { label: 'Menu bar menu (on/off)', value: 'menu' },
+  // each one closes again if it is open (the mixer window: if it shows that tab)
+  { label: 'Overview (overlay)', value: 'overview' },
+  { label: 'Overview window', value: 'overview?action=toggle' },
+  { label: 'Mixer window: Mixer', value: 'mixer?tab=mixer&action=toggle' },
+  { label: 'Mixer window: Matrix', value: 'mixer?tab=matrix&action=toggle' },
+  { label: 'Mixer window: Effects', value: 'mixer?tab=effects&action=toggle' },
+  { label: 'Mixer window: Graph', value: 'mixer?tab=graph&action=toggle' },
+  { label: 'Mixer window: Rules', value: 'mixer?tab=rules&action=toggle' },
+  { label: 'Effects window', value: 'effects' },
+  { label: 'Settings', value: 'settings?action=toggle' },
+  { label: 'Menu bar menu', value: 'menu' },
 ];
 /** The master: everything MasterChain's volume keys change, as one fader. */
 const MASTER = '/masterchain/volumekeys/volume';
@@ -201,7 +202,11 @@ const plugin: PluginStartup = (configuration, store, log) => {
   /** Opens a MasterChain window: a masterchain:// command (a list entry or typed in). */
   const openWindow = (instance: Instance) => {
     const c = config(instance);
-    const command = String(c.command || c.window || 'overview').replace(/^masterchain:\/\//, '');
+    let command = String(c.command || c.window || 'overview').replace(/^masterchain:\/\//, '');
+    // windows close again when open (also for a choice saved before there was a toggle)
+    if (/^(mixer|matrix|rules|graph|settings)(\?|$)/.test(command) && !/[?&]action=/.test(command)) {
+      command += command.includes('?') ? '&action=toggle' : '?action=toggle';
+    }
     // only what a URL may hold: no quotes or shell characters
     if (!/^[A-Za-z0-9._~\-/?=&%]+$/.test(command)) return log.warn('not a MasterChain command:', command);
     commands.executeCommandWithResponse(`open 'masterchain://${command}'`, ({ success, error }) => {

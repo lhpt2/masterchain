@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- About: a link to MasterChain's Ko-fi page (as in .github/FUNDING.yml).
 - Build: the release is optimized for size (`SWIFT_OPT`, -Osize; still as a whole module), about 9 % faster from clean; `make SWIFT_OPT=` for -O.
 - Build: the release makes its machine code on every core (`SWIFT_THREADS`, -num-threads), about 6 % faster from clean.
 - .github/FUNDING.yml (Ko-fi) as in cson_edit.

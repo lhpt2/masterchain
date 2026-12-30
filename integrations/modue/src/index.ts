@@ -138,6 +138,7 @@ const plugin: PluginStartup = (configuration, store, log) => {
   const fills = new Map<string, Instance>(); // Slide's LEDs: the fader's height
   const groupButtons = new Map<string, Instance>();
   const selectButtons = new Map<string, Instance>();
+  const selectLights = new Map<string, Instance>(); // LEDs of fader select keys (Click and others)
   let stopped = false;
 
   /** What Slide moves when it follows the screen. */
@@ -154,6 +155,14 @@ const plugin: PluginStartup = (configuration, store, log) => {
     const fader = !!instance.id && (faders.has(instance.id) || fills.has(instance.id));
     return a === SELECTED || (!a && fader) ? selected() : a;
   };
+  /** The fader a select button or key chooses. */
+  const selectTarget = (instance: Instance) => {
+    const c = config(instance);
+    return String(c.custom || c.target || '/master/volume');
+  };
+  /** A colour at a tenth of its brightness. */
+  const dim = (hex: string) =>
+    '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.1).toString(16).padStart(2, '0')).join('');
   /** A fader's colour: MasterChain's, else the one set on its select button (or `fallback`). */
   const colorOf = (a: string, fallback = '') => {
     const sent = values.get(colorAddress(a));
@@ -244,6 +253,13 @@ const plugin: PluginStartup = (configuration, store, log) => {
     for (const instance of fills.values()) if (affected(address(instance))) fill(instance);
     for (const instance of groupButtons.values()) instance.updateProps?.(groupProps(instance));
     for (const instance of selectButtons.values()) instance.updateProps?.(selectProps(instance));
+    for (const instance of selectLights.values()) {
+      const a = selectTarget(instance);
+      const chosen = a === selected();
+      const color = colorOf(a, String(config(instance).color || '')) || '#0a84ff';
+      // the chosen fader's key lit in its colour, the others dimmed
+      instance.set?.(Array(instance.numberOfLeds ?? 1).fill(chosen ? color : dim(color)));
+    }
   };
 
   // ---- Feedback: motor faders, LEDs and buttons follow MasterChain ---------------------------
@@ -404,6 +420,51 @@ const plugin: PluginStartup = (configuration, store, log) => {
       remember(p, instance);
       show();
     });
+
+  // Fader select on keys (Click and others): a press makes Slide move this fader; its LEDs
+  // light in the fader's colour while it is chosen.
+  const selectFields = (sdk: { addDropdown: Function; addInput: Function; addColor: Function }) =>
+    sdk
+      .addDropdown({ key: 'target', name: 'Fader', description: 'What Slide moves after a press', source: async () => faderOptions })
+      .addInput(customField)
+      .addColor({ key: 'color', name: 'Colour', description: 'Used until MasterChain sends the fader\'s own colour', defaultValue: '#0a84ff' });
+  const keepColor = (instance: Instance) => {
+    const color = String(config(instance).color || '');
+    if (color) store.set('colors', { ...colors(), [selectTarget(instance)]: color });
+  };
+
+  selectFields(configuration.registerKey({ name: 'MasterChain fader select key' }))
+    .registerOnConfigurationChangeHandler((p: { key: string; value: unknown }, instance: Instance) => {
+      remember(p, instance);
+      keepColor(instance);
+      show();
+    })
+    .registerOnKeyDownHandler((instance: Instance) => select(selectTarget(instance)));
+
+  selectFields(configuration.registerLedCluster({ name: 'MasterChain fader select light' }))
+    .registerOnInitializeHandler((instance: Instance) => {
+      selectLights.set(instance.id, instance);
+      keepColor(instance);
+      show();
+      listen();
+    })
+    .registerOnDeactivateHandler((id: string) => {
+      selectLights.delete(id);
+      changes.delete(id);
+    })
+    .registerOnConfigurationChangeHandler((p: { key: string; value: unknown }, instance: Instance) => {
+      remember(p, instance);
+      keepColor(instance);
+      show();
+    });
+
+  configuration.registerLedKeyLedGroup({
+    name: 'MasterChain fader select with lights',
+    leftLedWidgetName: 'MasterChain fader select light',
+    keyWidgetName: 'MasterChain fader select key',
+    rightLedWidgetName: 'MasterChain fader select light',
+    fields: (set) => selectFields(set),
+  });
 
   configuration.registerLedKeyLedGroup({
     name: 'MasterChain switch with lights',

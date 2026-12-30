@@ -262,6 +262,25 @@ const plugin: PluginStartup = (configuration, store, log) => {
   const ledColor = (on: boolean) => (on ? String(store.get('onColor') ?? '#ff3b30') : '#000000');
 
   /** Slide's LEDs: as many lit as the fader is high, coloured by level or by the fader's colour. */
+  /**
+   * A fader's level in dB, from MasterChain's feedback: tracks send it (…/volume/db), outputs and
+   * the master as text (…/volume/str, "+0.0 dB"). The master of the volume keys: at the top.
+   */
+  const decibels = (a: string): number | undefined => {
+    const db = values.get(`${a}/db`);
+    if (typeof db === 'number') return db;
+    const text = values.get(`${a}/str`);
+    const parsed = typeof text === 'string' ? parseFloat(text.replace('−', '-')) : NaN;
+    if (!Number.isNaN(parsed)) return parsed;
+    if (a === MASTER && number(a) !== undefined) return number(a)! >= 0.999 ? 0 : -1;
+    return undefined;
+  };
+  /** Whether a fader stands at 0 dB (within half a dB). */
+  const isZeroDB = (a: string) => {
+    const db = decibels(a);
+    return db !== undefined && Math.abs(db) <= 0.5;
+  };
+
   const fill = (instance: Instance) => {
     const a = address(instance);
     const n = instance.numberOfLeds ?? 1;
@@ -269,8 +288,13 @@ const plugin: PluginStartup = (configuration, store, log) => {
     const lit = Math.round(position * n);
     const c = config(instance);
     const own = colorOf(a) || String(c.ledColor || '#30d158');
+    // At 0 dB (unity gain), the top lit LED – or all lit ones – in the marker's colour.
+    const marker = String(c.zeroMarker || 'top');
+    const atZero = marker !== 'off' && isZeroDB(a);
+    const markerColor = String(c.zeroColor || '#ffffff');
     const leds = Array.from({ length: n }, (_, i) => {
       if (i >= lit) return '#000000';
+      if (atZero && (marker === 'all' || i === lit - 1)) return markerColor;
       if (c.ledMode === 'color') return own;
       const height = (i + 1) / n; // green, then yellow, red near the top
       return height > 0.9 ? '#ff3b30' : height > 0.7 ? '#ffcc00' : '#30d158';
@@ -317,7 +341,8 @@ const plugin: PluginStartup = (configuration, store, log) => {
   };
 
   const show = (changed?: Set<string>) => {
-    const affected = (a: string) => !changed || changed.has(a) || changed.has(nameAddress(a)) || changed.has(colorAddress(a));
+    const affected = (a: string) =>
+      !changed || [a, nameAddress(a), colorAddress(a), `${a}/db`, `${a}/str`].some((x) => changed.has(x));
     for (const instance of faders.values()) {
       const a = address(instance);
       if (instance.set && number(a) !== undefined && affected(a)) instance.set(Math.round(number(a)! * 100));
@@ -425,6 +450,18 @@ const plugin: PluginStartup = (configuration, store, log) => {
         { label: 'The fader\'s colour', value: 'color' },
       ],
     })
+    .addDropdown({
+      key: 'zeroMarker',
+      name: '0 dB',
+            description: 'How the LEDs show that the fader stands at 0 dB (unity gain)',
+      defaultValue: 'top',
+      source: async () => [
+        { label: 'Top lit LED in the 0 dB colour', value: 'top' },
+        { label: 'All lit LEDs in the 0 dB colour', value: 'all' },
+        { label: 'Not shown', value: 'off' },
+      ],
+    })
+    .addColor({ key: 'zeroColor', name: '0 dB colour', defaultValue: '#ffffff' })
     .registerOnInitializeHandler((instance) => {
       fills.set(instance.id, instance as unknown as Instance);
       fill(instance as unknown as Instance);
@@ -466,7 +503,20 @@ const plugin: PluginStartup = (configuration, store, log) => {
             { label: 'From the first LED', value: 'up' },
             { label: 'From the last LED', value: 'down' },
           ],
-        }),
+        })
+        .addDropdown({
+          key: 'zeroMarker',
+          name: '0 dB',
+          section: 'LEDs',
+          description: 'How the LEDs show that the fader stands at 0 dB (unity gain)',
+          defaultValue: 'top',
+          source: async () => [
+            { label: 'Top lit LED in the 0 dB colour', value: 'top' },
+            { label: 'All lit LEDs in the 0 dB colour', value: 'all' },
+            { label: 'Not shown', value: 'off' },
+          ],
+        })
+        .addColor({ key: 'zeroColor', name: '0 dB colour', section: 'LEDs', defaultValue: '#ffffff' }),
   });
 
   configuration

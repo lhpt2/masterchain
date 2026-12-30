@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- modue plugin: mute group buttons and fader select buttons (what Slide moves) on One Touch's screen; Slide's LEDs light as high as the fader, coloured by level or in the fader's colour.
 - Remote control: a level set by OSC or MIDI shows the volume overlay, as the volume keys do; it can be turned off in Settings → Remote control ("Show the volume overlay").
 - modue control decks: a plugin for the modue app (`integrations/modue`) puts MasterChain's faders (tracks, outputs, master) on Slide (motor fader) and Spin, and mutes, solos, mute groups and the safety mute on keys with their LEDs. It talks to MasterChain's OSC remote control; with feedback on, motor faders and LEDs follow.
 - OSC: mute groups by number, `/masterchain/group/<n>/mute` (and `…/toggle`), with feedback.

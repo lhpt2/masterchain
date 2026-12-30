@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A LICENSE file (MIT).
 ## 1.0.0 – 2026-12-30
 
 Needs MasterChain 8.4 or later (OSC refresh, colours, the volume keys as one fader, window toggles).

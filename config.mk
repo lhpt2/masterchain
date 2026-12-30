@@ -39,6 +39,9 @@ BUILD  = build
 MACOSX_DEPLOYMENT_TARGET = 14.2
 # Empty: this Mac's architecture only (fast). 1: Apple silicon and Intel (a universal app).
 UNIVERSAL ?=
+# make dist: the editions it builds (full basic minimal), and universal (1) or this Mac only (empty).
+DIST_EDITIONS ?= full
+DIST_UNIVERSAL ?= 1
 
 # --- toolchain -----------------------------------------------------------------------------
 SWIFT ?= swift

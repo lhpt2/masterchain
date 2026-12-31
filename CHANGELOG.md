@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Code: the mixes' routing rules – on all outputs or one, everything else in one mix at least, where new applications arrive (and which ones get routed), what new outputs show in the menu – are in MasterChainCore (`MixRouting.swift`), with tests; the model stores and plays the result.
 - Code: the latency and delay arithmetic – ms and frames, an interface's latency at the engine's rate, which outputs are the delay reference, an output's latency and its parts – is in MasterChainCore (`DelayMath`, `OutputLatency`), with tests; the model asks Core Audio and shows the result.
 - Code: marking strips in the mixer and spreading a change over the marked ones are in MasterChainCore (`StripRef`, `StripSelection` for ⌘/⇧-clicks, `StripChange` – what changed on a source, mix or output, and doing it on another one, each within its own range), with tests; the model reads the keys and stores the result.
 - Code: the mixer groups' rules – finding a group member's strip, its fader in dB, setting faders with their links (each within its own range), what mute groups mute – are in MasterChainCore (`Faders`, `FaderStrip`, `OutputStripID`, `[MixerGroup].playing`), with tests; the model stores and plays the result.

@@ -18,27 +18,19 @@ extension RouterModel {
 
     /// The input mixes (indices) that play on a pair.
     package func mixes(onPair pair: Int) -> [Int] {
-        inputMixes.indices.filter { inputMixes[$0].outputPairs.contains(pair) }
+        inputMixes.indices(onPair: pair)
     }
 
     /// A mix on every output pair there is (its points as they are where it plays already),
     /// or – on all of them already – on none.
     package func setMixOnAllOutputs(_ id: UUID) {
-        let pairs = Array(0 ..< pairCount)
-        updateMix(id) { mix in
-            if Set(pairs).isSubset(of: mix.outputPairs) {
-                mix.outputs = []
-            } else {
-                mix.outputPairs = Array(Set(mix.outputPairs).union(pairs)).sorted()
-            }
-        }
+        let count = pairCount
+        updateMix(id) { $0.toggleOnAllPairs(count) }
     }
 
     /// A mix on a pair, or off it (with its points there) – the outputs menus' toggle.
     package func toggleMix(_ id: UUID, onPair pair: Int) {
-        updateMix(id) { mix in
-            mix.setPlaying(onPair: pair, !mix.outputPairs.contains(pair))
-        }
+        updateMix(id) { $0.toggle(onPair: pair) }
     }
 
     /// Lets an input mix play on a pair (through the pair's chain, with what it plays) or not.
@@ -137,9 +129,7 @@ extension RouterModel {
 
     /// A mix's name: its own, or "Mix n" by its place in the mixer.
     package func displayName(ofMix id: UUID) -> String {
-        let mix = inputMixes.first { $0.id == id }
-        let name = mix?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if !name.isEmpty {
+        if let name = inputMixes.first(where: { $0.id == id })?.ownName {
             return name
         }
         return String(localized: "Mix \((mixerOrder.firstIndex(of: id) ?? 0) + 1)")
@@ -166,9 +156,7 @@ extension RouterModel {
             // None: everything plays in the one sum.
             return []
         #else
-            let chosen = Set(mixerState.newAppMixIDs)
-            let valid = inputMixes.map(\.id).filter { chosen.contains($0) }
-            return valid.isEmpty ? inputMixes.first.map { [$0.id] } ?? [] : valid
+            return inputMixes.newAppMixes(chosen: mixerState.newAppMixIDs)
         #endif
     }
 
@@ -190,25 +178,19 @@ extension RouterModel {
 
     /// New applications into a mix too, or not any more (not out of the last one).
     package func setNewAppMix(_ id: UUID, _ on: Bool) {
-        var ids = Set(newAppMixes)
-        if on {
-            ids.insert(id)
-        } else {
-            guard ids.count > 1 else { return }
-            ids.remove(id)
-        }
-        mixerState.newAppMixIDs = inputMixes.map(\.id).filter { ids.contains($0) }
+        guard let ids = inputMixes.newAppMixes(newAppMixes, setting: id, on) else { return }
+        mixerState.newAppMixIDs = ids
     }
 
     /// The mixes that play everything else (what plays in no mix of its own, as it is: no strip,
     /// unity gain) – one at least; "Everything else" can be routed into several (input matrix, a
     /// mix's menu). Where new applications arrive is chosen apart (`newAppMixes`).
     package var everythingElseMixes: [UUID] {
-        inputMixes.filter { $0.sources.contains { $0.kind == .others } }.map(\.id)
+        inputMixes.everythingElseMixes
     }
 
     package func playsEverythingElse(_ id: UUID) -> Bool {
-        inputMixes.first { $0.id == id }?.sources.contains { $0.kind == .others } ?? false
+        inputMixes.first { $0.id == id }?.playsEverythingElse ?? false
     }
 
     /// Everything else into a mix, or out of it (not out of the last one).
@@ -217,7 +199,7 @@ extension RouterModel {
             guard !playsEverythingElse(id) else { return }
             updateMix(id) { $0.sources.insert(MixSource(kind: .others), at: 0) }
         } else {
-            guard playsEverythingElse(id), everythingElseMixes.count > 1 else { return }
+            guard inputMixes.canStopEverythingElse(id) else { return }
             updateMix(id) { $0.sources.removeAll { $0.kind == .others } }
         }
         ensureEverythingElse()
@@ -232,7 +214,7 @@ extension RouterModel {
         if inputMixes.isEmpty {
             inputMixes = [InputMix(name: "", outputPairs: Array(0 ..< pairCount))]
         }
-        if everythingElseMixes.isEmpty, let first = inputMixes.first?.id {
+        if let first = inputMixes.everythingElseMissing {
             updateMix(first) { $0.sources.insert(MixSource(kind: .others), at: 0) }
         }
     }
@@ -259,17 +241,11 @@ extension RouterModel {
         }
         guard count > seen else { return }
         let new = newItemDefaults
-        var hidden = Set((defaults.string(forKey: Keys.menuHiddenEffectPairs) ?? "").split(separator: ",").map(String.init))
+        let hidden = Set((defaults.string(forKey: Keys.menuHiddenEffectPairs) ?? "").split(separator: ",").map(String.init))
         for pair in seen ..< count {
             if let menuView = new.menuView {
                 viewState.menuEffectsModes[String(pair)] = menuView.rawValue
                 viewState.menuEffectsModes[String(postChain(pair))] = menuView.rawValue
-            }
-            // Shown in the menu: its chain (pre), its post-fader chain, both or neither.
-            for (token, shown) in [(String(pair), new.menuShows.shows(post: false)),
-                                   ("p\(pair)", new.menuShows.shows(post: true))]
-            {
-                if shown { hidden.remove(token) } else { hidden.insert(token) }
             }
             if let limit = new.limitDB {
                 updateVolume(for: pair) { $0.limitDB = limit }
@@ -279,7 +255,8 @@ extension RouterModel {
                 loadChain(url, into: index, append: false)
             }
         }
-        defaults.set(hidden.sorted().joined(separator: ","), forKey: Keys.menuHiddenEffectPairs)
+        // Shown in the menu: its chain (pre), its post-fader chain, both or neither.
+        defaults.set(new.menuHidden(hidden, newPairs: seen ..< count).sorted().joined(separator: ","), forKey: Keys.menuHiddenEffectPairs)
         defaults.set(count, forKey: Keys.outputPairsSeen)
     }
 
@@ -288,17 +265,16 @@ extension RouterModel {
     package func routeNewApps() {
         let targets = newAppMixes
         guard !targets.isEmpty else { return }
-        let ruled = Set(appRules.filter(\.enabled).map(\.bundleID))
-        for source in appsInNoMix() {
-            guard case let .app(bundleID, name) = source.kind, !ruled.contains(bundleID) else { continue }
-            let launch = launchKey(bundleID)
-            guard !appliedRuleLaunches.contains(launch) else { continue }
-            appliedRuleLaunches.insert(launch)
+        let apps = NewAppRouting.toRoute(appsInNoMix(), ruled: Set(appRules.filter(\.enabled).map(\.bundleID)),
+                                         routed: appliedRuleLaunches, launchKey: launchKey)
+        for app in apps {
+            appliedRuleLaunches.insert(app.launch)
+            let kind = MixSource.Kind.app(bundleID: app.bundleID, name: app.name)
             for target in targets {
-                addSource(.app(bundleID: bundleID, name: name), to: target)
+                addSource(kind, to: target)
                 // The chain chosen for all other applications (Rules), if its chain is empty.
                 if let chain = newAppChain,
-                   let added = inputMixes.first(where: { $0.id == target })?.sources.first(where: { $0.kind.key == source.kind.key }),
+                   let added = inputMixes.first(where: { $0.id == target })?.sources.first(where: { $0.kind.key == kind.key }),
                    let index = sourceChain(of: added), self.chain(for: index).isEmpty,
                    let url = chainFile(named: chain)
                 {

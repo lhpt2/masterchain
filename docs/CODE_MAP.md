@@ -301,6 +301,7 @@ No Core Audio, no AppKit: data types, file formats through Rust, rules. `swift t
 | [RustString.swift](../Sources/MasterChainCore/RustString.swift) | A string the Rust foundation handed over, freed here (`mc_string_free`); |  |
 | [SceneFade.swift](../Sources/MasterChainCore/SceneFade.swift) | A scene recalled softly: | `SceneFade`, `MasterChainScene` |
 | [SceneLibrary.swift](../Sources/MasterChainCore/SceneLibrary.swift) | The scene files in a folder: | `SceneLibrary` |
+| [SceneRecall.swift](../Sources/MasterChainCore/SceneRecall.swift) | Taking a scene: | `SceneRecall`, `InputMix`, `MasterChainScene`, `MasterChainScene.Mixer` |
 | [SetupSnapshot.swift](../Sources/MasterChainCore/SetupSnapshot.swift) | What undo and redo bring back: | `SetupSnapshot` |
 | [StatusText.swift](../Sources/MasterChainCore/StatusText.swift) | Human-readable text for a Core Audio status code, including the four-char code if printable (e.g. |  |
 | [StripSelection.swift](../Sources/MasterChainCore/StripSelection.swift) | A strip in the mixer: | `StripRef`, `StripSelection`, `StripChange` |
@@ -500,6 +501,7 @@ MasterChainCoreTests, RustFoundationTests.
 | [SceneLibraryTests.swift](../Tests/MasterChainCoreTests/SceneLibraryTests.swift) | *(no doc comment)* `folder`, `setUpWithError`, `tearDownWithError`, `testScenesByNameAndKind` | `SceneLibraryTests` |
 | [SceneMixerTests.swift](../Tests/MasterChainCoreTests/SceneMixerTests.swift) | *(no doc comment)* `music`, `mic`, `testSafeMixesStayInPlaceOrAreAdded`, `testInputGainsReplaceOnlyTheScenesSources`, `testWithoutUnitStates` | `SceneMixerTests` |
 | [ScenePartsTests.swift](../Tests/MasterChainCoreTests/ScenePartsTests.swift) | *(no doc comment)* `scene`, `testAllOfItFollowsTheDisplayAndWindowSettings`, `testChosenPartsAreTakenAsChosen`, `testWithoutRestartKeepsSettingsAndOtherCaptureOut` | `ScenePartsTests` |
+| [SceneRecallTests.swift](../Tests/MasterChainCoreTests/SceneRecallTests.swift) | *(no doc comment)* `testMerged`, `testMergedSafeWithoutCurrent`, `testUnavailable`, `testMixChainKeys`, `testMixerChoices` | `SceneRecallTests` |
 | [SceneTests.swift](../Tests/MasterChainCoreTests/SceneTests.swift) | *(no doc comment)* `scene`, `testCaptureIsSaved`, `testScenesOfEarlierVersionsHaveNoCapture` | `SceneTests` |
 | [SetupSnapshotTests.swift](../Tests/MasterChainCoreTests/SetupSnapshotTests.swift) | *(no doc comment)* `snapshot`, `testThePartThatChanged`, `testPluginsOwnStatesAreNoChange` | `SetupSnapshotTests` |
 | [StripSelectionTests.swift](../Tests/MasterChainCoreTests/StripSelectionTests.swift) | *(no doc comment)* `mic`, `others`, `guitar`, `testOrderLeavesOutOthers`, `testGroupMember`, `testPlainClickMarksOnlyItUnseen`, `testCommandClickAddsAndTakesOut`, `testShiftClickMarksTheRange` … | `StripSelectionTests` |

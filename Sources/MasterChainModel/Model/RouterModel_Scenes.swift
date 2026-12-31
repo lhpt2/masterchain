@@ -141,10 +141,7 @@ extension RouterModel {
     /// The input mixer for a scene: the mixes, the stereo mix, the chains their sources use.
     package func mixerSnapshot(windows: [UUID: any EffectWindow]) -> MasterChainScene.Mixer {
         // The sources' chains and the mixes' own.
-        let keys = Set(inputMixes.flatMap(\.sources).map(\.chainKey))
-            .union(inputMixes.map { Self.mixChainKey($0.id) })
-            .union(inputMixes.map { Self.mixPostChainKey($0.id) })
-            .union(postChainIndices.compactMap { chainKey(ofChain: $0) })
+        let keys = MasterChainScene.Mixer.chainKeys(of: inputMixes, others: postChainIndices.compactMap { chainKey(ofChain: $0) })
         let chains = sourceChains.filter { keys.contains($0.key) }.sorted { $0.key < $1.key }.map { chain in
             MasterChainScene.SourceChainPreset(
                 key: chain.key,
@@ -192,14 +189,14 @@ extension RouterModel {
         sourceInputGains = mixer.inputGains(over: sourceInputGains, replacing: keys)
         // Where new applications go, the docked mix, the sources' polarity (the others' stay).
         let mixIDs = Set(inputMixes.map(\.id))
-        if let ids = mixer.newApplicationsTo {
-            mixerState.newAppMixIDs = ids.filter { mixIDs.contains($0) }
+        if let ids = mixer.newAppMixes(among: mixIDs) {
+            mixerState.newAppMixIDs = ids
         }
-        if let docked = mixer.dockedMix {
-            mixerState.dockedMixID = UUID(uuidString: docked).flatMap { mixIDs.contains($0) ? $0 : nil }
+        if let docked = mixer.docked(among: mixIDs) {
+            mixerState.dockedMixID = docked
         }
-        if let inverted = mixer.invertedSources {
-            invertedSources = invertedSources.subtracting(keys).union(inverted)
+        if let inverted = mixer.invertedSources(over: invertedSources, replacing: keys) {
+            invertedSources = inverted
         }
         // The default chains for new mixes and outputs (Rules).
         if let chains = mixer.outputDefaultChains {
@@ -227,18 +224,16 @@ extension RouterModel {
     /// A note when a scene or chain was made with a bigger version of MasterChain: effects this
     /// version doesn't run (they pass audio through) or doesn't know (left out). `nil` if none.
     package func versionNotice(kind: String, slots: [EffectSlot], skipped: Int) -> String? {
-        let audioUnits = Features.audioUnits ? 0 : slots.filter { $0.audioUnit != nil }.count
-        let jsfx = Features.jsfx ? 0 : slots.filter { $0.jsfxPath != nil }.count
-        let claps = Features.clap ? 0 : slots.filter { $0.clapID != nil }.count
+        let missing = SceneRecall.Unavailable(slots, audioUnits: Features.audioUnits, clap: Features.clap, jsfx: Features.jsfx)
         var parts: [String] = []
-        if audioUnits > 0 {
-            parts.append(String(localized: "\(audioUnits) Audio Unit(s)"))
+        if missing.audioUnits > 0 {
+            parts.append(String(localized: "\(missing.audioUnits) Audio Unit(s)"))
         }
-        if claps > 0 {
-            parts.append(String(localized: "\(claps) CLAP effect(s)"))
+        if missing.claps > 0 {
+            parts.append(String(localized: "\(missing.claps) CLAP effect(s)"))
         }
-        if jsfx > 0 {
-            parts.append(String(localized: "\(jsfx) JSFX plugin(s)"))
+        if missing.jsfx > 0 {
+            parts.append(String(localized: "\(missing.jsfx) JSFX plugin(s)"))
         }
         var notes: [String] = []
         if !parts.isEmpty {
@@ -283,13 +278,11 @@ extension RouterModel {
         if parts.contains(.outputs) {
             // Recall Safe outputs keep their routing and volume.
             let current = routes
-            routes = (0 ..< channelCount).map { i in
-                if isRecallSafe(pair: i / 2), i < current.count { return current[i] }
-                return i < state.routes.count ? ChannelSource(rawValue: UInt8(clamping: state.routes[i])) ?? .off : .off
-            }
-            pairVolumes = (0 ..< count).map {
-                isRecallSafe(pair: $0) ? volume(for: $0) : ($0 < state.volumes.count ? state.volumes[$0] : PairVolume())
-            }
+            routes = SceneRecall.merged(count: channelCount, safe: { isRecallSafe(pair: $0 / 2) },
+                                        current: { $0 < current.count ? current[$0] : nil },
+                                        saved: state.routes.map { ChannelSource(rawValue: UInt8(clamping: $0)) ?? .off }, fallback: .off)
+            pairVolumes = SceneRecall.merged(count: count, safe: isRecallSafe(pair:), current: volume(for:),
+                                             saved: state.volumes, fallback: PairVolume())
         }
         // Chains: the old effects' windows close, each EQ gets its own copy of the settings.
         var chains: [[EffectSlot]] = []
@@ -316,8 +309,10 @@ extension RouterModel {
                 loadedChains[String(pair)] = nil
             }
             pairEffects = chains
-            chainBypassed = (0 ..< count).map { isRecallSafe(pair: $0) ? isChainBypassed($0) : ($0 < state.chainBypassed.count && state.chainBypassed[$0]) }
-            chainAutoGain = (0 ..< count).map { isRecallSafe(pair: $0) ? isAutoGainOn($0) : ($0 < state.autoGain.count && state.autoGain[$0]) }
+            chainBypassed = SceneRecall.merged(count: count, safe: isRecallSafe(pair:), current: isChainBypassed,
+                                               saved: state.chainBypassed, fallback: false)
+            chainAutoGain = SceneRecall.merged(count: count, safe: isRecallSafe(pair:), current: isAutoGainOn,
+                                               saved: state.autoGain, fallback: false)
         }
         if parts.contains(.colors) {
             audioState.colorCodePairs = state.colorCoding
@@ -382,8 +377,7 @@ extension RouterModel {
             }
         }
         if let notice = versionNotice(kind: String(localized: "scene"), slots: chains.flatMap(\.self) + mixerSlots,
-                                      skipped: (parts.contains(.chains) ? state.chains.reduce(0) { $0 + $1.skippedSlots } : 0)
-                                          + (parts.contains(.mixer) ? (state.mixer?.chains.reduce(0) { $0 + $1.chain.skippedSlots } ?? 0) : 0))
+                                      skipped: state.skippedSlots(chains: parts.contains(.chains), mixer: parts.contains(.mixer)))
         {
             audioState.errorMessage = notice
         }

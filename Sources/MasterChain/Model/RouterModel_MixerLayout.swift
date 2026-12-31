@@ -172,12 +172,12 @@ extension RouterModel {
 
     /// Columns of plugins with their graphics on top, the mixer below.
     func showOverview() {
-        overviewWindow.show(model: self)
+        ui?.showOverview()
     }
 
     /// The overview as an overlay over everything (like Spotlight), or hidden again.
     func toggleOverviewOverlay() {
-        overviewWindow.toggleOverlay(model: self)
+        ui?.toggleOverviewOverlay()
     }
 
     func updateOverviewHotKey() {
@@ -198,12 +198,12 @@ extension RouterModel {
     func showMixer(_ tab: MixerTab = .mixer) {
         mixerState.mixerTab = tab
         mixerState.mixerFitRequest += 1
-        mixerWindow.show(model: self)
+        ui?.showMixer()
     }
 
     /// All settings in one window, by category.
     func showSettings() {
-        settingsWindow.show(model: self)
+        ui?.showSettings()
     }
 
     /// The routing as a matrix (as in REAPER): sources down, output channels across.

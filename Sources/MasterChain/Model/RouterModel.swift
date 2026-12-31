@@ -234,7 +234,8 @@ final class RouterModel {
     let hud: VolumeHUD = VolumeHUD()
     var mediaKeyTap: MediaKeyTap?
     var permissionTimer: Timer?
-    lazy var effectsWindow = EffectsWindowController(model: self)
+    /// The app's windows (`AppUI`), handed in by the app at launch.
+    var ui: (any AppUI)?
 
     struct LoadedChain: Codable, Equatable {
         var name: String
@@ -462,20 +463,15 @@ final class RouterModel {
 
     var latencyTimer: Timer?
 
-    let mixerWindow: InputMixerWindow = InputMixerWindow()
-
     // MARK: Rules for applications (see AppRules.swift)
 
     /// Launches (bundle ID # process ID) a rule already acted on.
     var appliedRuleLaunches: Set<String> = []
     var appRulesTimer: Timer?
 
-    let overviewWindow: OverviewWindow = OverviewWindow()
     var overviewHotKey: GlobalHotKey?
     /// MasterChain opened again while it runs: the overview.
     var reopenObserver: NSObjectProtocol?
-
-    let settingsWindow: SettingsWindow = SettingsWindow()
 
     #if JSFX
 

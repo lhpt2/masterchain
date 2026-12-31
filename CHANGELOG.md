@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Tools: `tag-releases.sh` lists the commits under their new IDs (the history was rewritten so that all commits carry the GitHub account lhpt2).
 - Docs: BUILDING.md explains the build times (whole-module release, two architectures) and the quicker builds for every edition; `make help` names them.
 - ROADMAP: the architecture section as it is after 9.0 (the modules, the rules in Core) and what's left.
 - Code: the app's views (menu, routing matrix, color settings) and the model get a mix's chain index from `ChainLayout.mixChain` instead of adding the engine's base themselves.

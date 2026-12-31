@@ -60,6 +60,11 @@ public struct ChainLayout: Equatable, Sendable {
 
     /// The chain of the mix at `index`.
     public func mixChain(_ index: Int) -> Int {
+        Self.mixChain(index, bases: bases)
+    }
+
+    /// The chain of the mix at `index` (needs no counts: e.g. for its color).
+    public static func mixChain(_ index: Int, bases: Bases = .engine) -> Int {
         bases.mix + index
     }
 

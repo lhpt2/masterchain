@@ -226,7 +226,7 @@ struct RoutingView: View {
             ForEach(0 ..< mixCount, id: \.self) { index in
                 VStack(spacing: 1) {
                     HStack(spacing: 2) {
-                        if let color = model.pairColor(RouterModel.mixChainBase + index) {
+                        if let color = model.pairColor(ChainLayout.mixChain(index)) {
                             Circle().fill(color).frame(width: 7, height: 7)
                         }
                         FirstContactBadge(mix: model.inputMixes[index].id)
@@ -324,7 +324,7 @@ struct RoutingView: View {
         let bits = index < model.inputMixes.count ? model.inputMixes[index].routes(onPair: pair) : 0
         let on = bits != 0
         let swapped = bits == InputMix.RouteBit.swapped
-        let color = model.pairColor(RouterModel.mixChainBase + index) ?? Color.accentColor
+        let color = model.pairColor(ChainLayout.mixChain(index)) ?? Color.accentColor
         let name = model.mixName(index)
         return Button {
             model.setMixRoutes(index, onPair: pair, on ? 0 : InputMix.RouteBit.straight)

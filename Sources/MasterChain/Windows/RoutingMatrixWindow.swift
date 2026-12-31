@@ -179,7 +179,7 @@ struct InputMatrix: View {
             HStack(spacing: 0) {
                 Color.clear.frame(width: labelWidth, height: 1)
                 ForEach(model.inputMixes.indices, id: \.self) { index in
-                    column(model.mixName(index), color: model.pairColor(RouterModel.mixChainBase + index), mix: model.inputMixes[index].id)
+                    column(model.mixName(index), color: model.pairColor(ChainLayout.mixChain(index)), mix: model.inputMixes[index].id)
                 }
             }
             .padding(.bottom, 4)
@@ -206,7 +206,7 @@ struct InputMatrix: View {
                         let on = mix.sources.contains { $0.kind.key == kind.key }
                         // Everything else stays in one mix at least.
                         let lastMain = kind == .others && on && model.everythingElseMixes.count <= 1
-                        cellButton(on: on, color: feedback ? .orange : model.pairColor(RouterModel.mixChainBase + index),
+                        cellButton(on: on, color: feedback ? .orange : model.pairColor(ChainLayout.mixChain(index)),
                                    blocked: (feedback && !on) || lastMain)
                         {
                             if on {
@@ -252,7 +252,7 @@ struct InputMatrix: View {
                 let id = model.inputMixes[index].id
                 let on = model.isNewAppMix(id)
                 let last = on && model.newAppMixes.count <= 1
-                cellButton(on: on, color: model.pairColor(RouterModel.mixChainBase + index), blocked: last) {
+                cellButton(on: on, color: model.pairColor(ChainLayout.mixChain(index)), blocked: last) {
                     model.setNewAppMix(id, !on)
                 }
                 .help(last ? Text("New applications arrive in one mix at least – mark another mix first")
@@ -456,7 +456,7 @@ struct OutputMatrix: View {
     /// Channels down, sides across: a column pair per entity (its L and R) under its name.
     private var transposedBody: some View {
         let entities: [(title: String, color: Color?, mix: Int?, id: UUID)] =
-            mixes.filter { $0 < model.inputMixes.count }.map { (model.mixName($0), model.pairColor(RouterModel.mixChainBase + $0), $0, model.inputMixes[$0].id) }
+            mixes.filter { $0 < model.inputMixes.count }.map { (model.mixName($0), model.pairColor(ChainLayout.mixChain($0)), $0, model.inputMixes[$0].id) }
         return VStack(alignment: .leading, spacing: 0) {
             if showsHeader {
                 HStack(spacing: 0) {
@@ -541,7 +541,7 @@ struct OutputMatrix: View {
                 }
                 ForEach(targetMixes, id: \.self) { target in
                     HStack(spacing: 2) {
-                        if let color = model.pairColor(RouterModel.mixChainBase + target) {
+                        if let color = model.pairColor(ChainLayout.mixChain(target)) {
                             Circle().fill(color).frame(width: 7, height: 7)
                         }
                         Text(model.mixName(target)).font(.caption2.weight(.semibold)).lineLimit(1).truncationMode(.tail)
@@ -570,7 +570,7 @@ struct OutputMatrix: View {
 
     /// An input mix's left or right side: a cell per channel – its four points on each pair.
     private func mixRow(_ index: Int, right: Bool) -> some View {
-        let color = model.pairColor(RouterModel.mixChainBase + index)
+        let color = model.pairColor(ChainLayout.mixChain(index))
         let title = model.mixName(index) + (right ? " R" : " L")
         return HStack(spacing: 0) {
             HStack(spacing: 4) {
@@ -622,7 +622,7 @@ struct OutputMatrix: View {
             let bits = mix.routes(intoMix: other.id)
             let on = bits & point != 0
             let loop = bits == 0 && mixes.wouldNest(mix.id, into: other.id)
-            matrixCell(on: on, color: model.pairColor(RouterModel.mixChainBase + target), pairStart: !toRight) {
+            matrixCell(on: on, color: model.pairColor(ChainLayout.mixChain(target)), pairStart: !toRight) {
                 let new: Int
                 if singlePoints {
                     new = bits ^ point
@@ -658,7 +658,7 @@ struct OutputMatrix: View {
 
     private func liveMixCell(_ index: Int, right: Bool, channel: Int, groupStart: Bool) -> some View {
         let mix = model.inputMixes[index]
-        let color = model.pairColor(RouterModel.mixChainBase + index)
+        let color = model.pairColor(ChainLayout.mixChain(index))
         let title = model.mixName(index) + (right ? " R" : " L")
         let pair = channel / 2
         let point = Self.point(right: right, toRight: channel % 2 == 1)

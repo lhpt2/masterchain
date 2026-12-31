@@ -17,6 +17,8 @@ final class ChainLayoutTests: XCTestCase {
     /// Mixes beyond what the engine takes have no chain.
     func testMixes() {
         XCTAssertEqual(layout.mixChains, [200, 201, 202, 203])
+        XCTAssertEqual(ChainLayout.mixChain(2, bases: bases), 202)
+        XCTAssertEqual(ChainLayout.mixChain(0), ChainLayout.Bases.engine.mix)
         XCTAssertEqual(layout.mix(ofChain: 203), 3)
         XCTAssertNil(layout.mix(ofChain: 204))
         XCTAssertEqual(layout.mixPostChains, [310, 311, 312, 313])

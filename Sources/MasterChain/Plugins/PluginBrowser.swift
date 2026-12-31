@@ -1,5 +1,6 @@
 import AppKit
 import MasterChainCore
+import MasterChainFoundation
 import SwiftUI
 #if AUDIO_UNITS
     import AVFoundation

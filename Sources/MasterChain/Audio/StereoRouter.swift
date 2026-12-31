@@ -3,6 +3,7 @@ import AudioToolbox
 import CoreAudio
 import Foundation
 import MasterChainCore
+import MasterChainFoundation
 import MasterChainRust
 
 /// Captures the stereo mix of all apps via a Core Audio process tap and writes it

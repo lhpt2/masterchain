@@ -73,12 +73,13 @@ IOProc through `ffi`. Linux calls it from its JACK process callback directly.
 
 ```text
 MasterChain/                         repository root
-├── Package.swift                    Swift package: targets MasterChainRust, MasterChainCore, MasterChain, tests
+├── Package.swift                    Swift package: targets MasterChainRust, MasterChainFoundation, MasterChainCore, MasterChain, tests
 ├── Cargo.toml                       Rust workspace: core, engine, ysfx, lv2, clap, app, ffi
 ├── Makefile                         make app = rust (libmasterchain.a) + swift build + bundle
 │
 ├── Sources/
 │   ├── MasterChainRust/             C module: include/masterchain.h (the mc_* API Swift sees)
+│   ├── MasterChainFoundation/       Swift: settings keys and storage, app folders, log, model observation, main thread
 │   ├── MasterChainCore/             Swift, UI-free, tested (Tests/MasterChainCoreTests)
 │   │     InputMix, MasterChainScene, ChainPreset, EffectSlot, Volume, Routing …   data types
 │   │     SceneLibrary, ChainLibrary, SceneFade, SetupSnapshot, Failover, DelayMath,
@@ -293,7 +294,7 @@ it goes out. `engine.rs` `Process::process` calls the shared engine in between.
 | how a window looks | the window's folder: `Mixer/`, `Effects/`, `MenuBar/`, `Overview/`, `Settings/`, `Windows/`, `Plugins/*Window*.swift` |
 | what a button does | the view calls a `RouterModel` method. Search for its name in `Model/RouterModel_<subject>.swift` |
 | a rule with no UI and no Core Audio (merging, deciding, computing) | `Sources/MasterChainCore/`, and add a test in `Tests/MasterChainCoreTests/` |
-| a setting | `Model/Keys.swift` (key), `Model/RouterState.swift` `settingFields` (where it is stored), the view in `Settings/` (`scripts/check_setting_keys.py` checks the key) |
+| a setting | `MasterChainFoundation/Keys.swift` (key), `Model/RouterState.swift` `settingFields` (where it is stored), the view in `Settings/` (`scripts/check_setting_keys.py` checks the key) |
 | what a scene holds or loads | `MasterChainCore/MasterChainScene.swift`, `Model/RouterModel_Scenes.swift`, `RouterModel_SceneFade.swift`, `RouterModel_CurrentScene.swift`. The Rust side is `core/src/scene.rs` |
 | a file format (CSON, chains, presets, REAPER) | `core/src/` (`json.rs`, `chain.rs`, `reaper.rs`, `rpl.rs`, `reaper_presets.rs`, `readable.rs`) and its `ffi/src` wrapper |
 | the audio processing itself | `engine/src/lib.rs`, with a test in `engine/src/tests.rs` |

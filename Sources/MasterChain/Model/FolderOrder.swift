@@ -1,5 +1,6 @@
 import Foundation
 import MasterChainCore
+import MasterChainFoundation
 
 /// Where chains or presets are saved and read from, in an order set in Settings: REAPER's folder
 /// (if REAPER is installed), MasterChain's own (always there) and folders you added. Files are

@@ -2,6 +2,7 @@ import AppKit
 import CryptoKit
 import Foundation
 import MasterChainCore
+import MasterChainFoundation
 
 /// What plays now as a scene: ~/Library/Application Support/MasterChain/current.mcscene – the
 /// outputs' routing and volumes, the chains, the mixer, the colors, windows, overview and channel

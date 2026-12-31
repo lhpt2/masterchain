@@ -1,5 +1,6 @@
 import AppKit
 import MasterChainCore
+import MasterChainFoundation
 import SwiftUI
 
 /// Volume slider, mute and "follows volume keys" switch per output pair.

@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Code: a module of its own, MasterChainFoundation, for what every part of the app uses (the settings' keys and storage, the app's folders, the log, following the model from AppKit code, the main thread) – the first step of splitting the app into modules. The files that use it import it.
 - Tests: `make test` no longer hangs on macOS in the FFI's CLAP test (looking for an installed plugin waits for the main queue, which a test never serves; that part runs on Linux only).
 - Code: the faders' curve and dB conversions in one place (`FaderCurve`, `Decibels` in MasterChainCore, with tests) instead of copies in the fader, the meters and remote control (which no longer reaches into a view for it); the two channel name fields share one field that saves as typed; the FFI's four copies of writing text into a C buffer are one function (with a test); the RPL parser reads its two kinds of preset libraries with one loop.
 - Homebrew cask: `depends_on macos: :sonoma` (Homebrew deprecated the ">= :sonoma" form).

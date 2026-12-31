@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import MasterChainFoundation
 
 /// The audio device's inputs reach MasterChain only with the microphone permission (macOS
 /// delivers silence without it). Asked for when a route first plays an input.

@@ -1,6 +1,7 @@
 import CoreAudio
 import Foundation
 import MasterChainCore
+import MasterChainFoundation
 
 /// Output volume: on the interface's own level control where it has one, else in MasterChain.
 extension RouterModel {

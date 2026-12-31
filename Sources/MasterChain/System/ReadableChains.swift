@@ -1,5 +1,6 @@
 import Foundation
 import MasterChainCore
+import MasterChainFoundation
 import MasterChainRust
 
 /// Effect chains as MasterChain's files hold them (current.mcscene, scenes): readable where they

@@ -1,5 +1,6 @@
 import AppKit
 import MasterChainCore
+import MasterChainFoundation
 import SwiftUI
 
 /// Switches a pair's whole effect chain on or off (bypass), keeping each effect's own setting.

@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import MasterChainCore
+import MasterChainFoundation
 import SwiftUI
 
 /// Whether a click in the routing routes a stereo pair (left and right together) or one point:

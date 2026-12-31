@@ -1,4 +1,5 @@
 import Foundation
+import MasterChainFoundation
 
 /// "Reduce graphics load" (menu): plugin graphics, meters and previews refresh less often, to
 /// keep the Mac responsive with many plugins on screen. Audio is not affected.

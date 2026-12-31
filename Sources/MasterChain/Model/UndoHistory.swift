@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import MasterChainCore
+import MasterChainFoundation
 
 /// Undo and redo (⌘Z, ⇧⌘Z) of what the user changes in the setup: routing, volumes, chains
 /// and their effects' settings, EQs, mixes and their sources, input gains.

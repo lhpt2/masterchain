@@ -268,8 +268,8 @@ extension RouterModel {
             effectState.appliedCLAPParams = effectState.appliedCLAPParams.filter { slotIDs.contains($0.key) }
             // A CLAP window shows one instance: another one (other plugin, sample rate) closes it.
             for (id, window) in viewState.jsfxGraphicsWindows {
-                if let clapWindow = window as? CLAPWindowController, nodes[id] !== clapWindow.node {
-                    clapWindow.close()
+                if case let .clap(shown) = window.shows, nodes[id] !== shown {
+                    window.close()
                 }
             }
         #endif
@@ -281,7 +281,7 @@ extension RouterModel {
             })
             // Interfaces of units that are gone close (out of the parking window, if there).
             for (id, kept) in auInterfaces.controllers where liveUnits[id] != kept.unit {
-                AUViewParking.release(kept.controller.view)
+                ui?.releaseParkedView(kept.controller.view)
             }
             auInterfaces.controllers = auInterfaces.controllers.filter { liveUnits[$0.key] == $0.value.unit }
             auInterfaces.handedOut = auInterfaces.handedOut.filter { auInterfaces.controllers[$0] != nil }
@@ -298,8 +298,8 @@ extension RouterModel {
             // An Audio Unit window shows one unit; when the slot got another one (other plugin,
             // sample rate change), it closes.
             for (id, window) in viewState.jsfxGraphicsWindows {
-                if let auWindow = window as? AUWindowController, (nodes[id] as? AUNode)?.unit !== auWindow.unit {
-                    auWindow.close()
+                if case let .audioUnit(shown) = window.shows, (nodes[id] as? AUNode)?.unit !== shown {
+                    window.close()
                     // Loaded anew for its interface: the window opens again with the new unit.
                     if effectState.auReopenWindows.remove(id) != nil, nodes[id] is AUNode {
                         // The new interface is for the window (the other places show a preview).

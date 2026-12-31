@@ -133,76 +133,61 @@ extension RouterModel {
                 forgetOpenWindow(slotID)
             }
         }
-        var made: (any EffectWindow)?
+        var kind: PluginWindowRequest.Kind?
+        var closing = onClose
         #if JSFX && !MINIMAL
-            if let renderer = graphicsRenderer(slotID) {
-                made = JSFXGraphicsWindowController(
-                    title: pluginWindowTitle(slotID), renderer: renderer, slotID: slotID, model: self,
-                    placement: pluginWindowPlacement(slotID),
-                    showPlacementControls: showPlacementInPluginWindows,
-                    showGainStaging: viewState.pluginWindowGainStaging.contains(slotID),
-                    reflow: viewState.pluginWindowReflow.contains(slotID),
-                    onPlacementChange: onPlacementChange, onGainStagingChange: onGainStagingChange,
-                    onReflowChange: { [weak self] on in
-                        if on {
-                            self?.viewState.pluginWindowReflow.insert(slotID)
-                        } else {
-                            self?.viewState.pluginWindowReflow.remove(slotID)
-                        }
-                    },
-                    onHidePlacementControls: onHide, onClose: onClose,
-                )
+            if (effectState.effectNodes[slotID] as? JSFXNode)?.info.hasGraphics == true {
+                kind = .jsfx
             }
         #endif
-        if made == nil, locateSlot(slotID)?.slot.eqProfileID != nil {
-            made = EQWindowController(
-                title: pluginWindowTitle(slotID), slotID: slotID, model: self,
-                placement: pluginWindowPlacement(slotID),
-                showPlacementControls: showPlacementInPluginWindows,
-                showGainStaging: viewState.pluginWindowGainStaging.contains(slotID),
-                onPlacementChange: onPlacementChange, onGainStagingChange: onGainStagingChange,
-                onHidePlacementControls: onHide, onClose: onClose,
-            )
+        if kind == nil, locateSlot(slotID)?.slot.eqProfileID != nil {
+            kind = .eq
         }
         #if AUDIO_UNITS
-            if made == nil, let unit = (effectState.effectNodes[slotID] as? AUNode)?.unit {
-                made = AUWindowController(
-                    title: pluginWindowTitle(slotID), unit: unit, slotID: slotID, model: self,
-                    placement: pluginWindowPlacement(slotID),
-                    showPlacementControls: showPlacementInPluginWindows,
-                    showGainStaging: viewState.pluginWindowGainStaging.contains(slotID),
-                    onPlacementChange: onPlacementChange, onGainStagingChange: onGainStagingChange,
-                    onHidePlacementControls: onHide,
-                    onClose: { [weak self] in
-                        onClose()
-                        self?.captureAudioUnitStates()
-                    },
-                )
+            if kind == nil, let unit = (effectState.effectNodes[slotID] as? AUNode)?.unit {
+                kind = .audioUnit(unit)
+                closing = { [weak self] in
+                    onClose()
+                    self?.captureAudioUnitStates()
+                }
             }
         #endif
         #if CLAP
-            if made == nil, let node = clapNode(slotID), node.hasGUI {
+            if kind == nil, let node = clapNode(slotID), node.hasGUI {
                 // The window takes the interface over (the place that showed it shows a note).
                 claimCLAPInterface(slotID, place: "window")
-                var error: String?
-                made = CLAPWindowController(
-                    title: pluginWindowTitle(slotID), node: node, slotID: slotID, model: self,
-                    placement: pluginWindowPlacement(slotID),
-                    showPlacementControls: showPlacementInPluginWindows,
-                    showGainStaging: viewState.pluginWindowGainStaging.contains(slotID),
-                    onPlacementChange: onPlacementChange, onGainStagingChange: onGainStagingChange,
-                    onHidePlacementControls: onHide,
-                    onClose: { [weak self] in
-                        onClose()
-                        self?.releaseCLAPInterface(slotID, place: "window")
-                        self?.captureAudioUnitStates() // its settings into the slot
-                    }, error: &error,
-                )
-                if made == nil {
-                    releaseCLAPInterface(slotID, place: "window")
-                    if let error {
-                        audioState.errorMessage = error
-                    }
+                kind = .clap(node)
+                closing = { [weak self] in
+                    onClose()
+                    self?.releaseCLAPInterface(slotID, place: "window")
+                    self?.captureAudioUnitStates() // its settings into the slot
+                }
+            }
+        #endif
+        guard let kind else { return }
+        let request = PluginWindowRequest(
+            kind: kind, title: pluginWindowTitle(slotID), slotID: slotID,
+            placement: pluginWindowPlacement(slotID),
+            showPlacementControls: showPlacementInPluginWindows,
+            showGainStaging: viewState.pluginWindowGainStaging.contains(slotID),
+            reflow: viewState.pluginWindowReflow.contains(slotID),
+            onPlacementChange: onPlacementChange, onGainStagingChange: onGainStagingChange,
+            onReflowChange: { [weak self] on in
+                if on {
+                    self?.viewState.pluginWindowReflow.insert(slotID)
+                } else {
+                    self?.viewState.pluginWindowReflow.remove(slotID)
+                }
+            },
+            onHidePlacementControls: onHide, onClose: closing,
+        )
+        var error: String?
+        let made = ui?.makePluginWindow(request, error: &error)
+        #if CLAP
+            if made == nil, case .clap = kind {
+                releaseCLAPInterface(slotID, place: "window")
+                if let error {
+                    audioState.errorMessage = error
                 }
             }
         #endif

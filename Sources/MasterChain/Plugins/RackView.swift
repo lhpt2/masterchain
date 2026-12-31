@@ -8,7 +8,7 @@ import SwiftUI
 /// A rack window: all chains side by side, the chain of one pair, or the chain of one mixer
 /// source (its strip).
 @MainActor
-final class RackWindowController: NSObject, NSWindowDelegate {
+final class RackWindowController: NSObject, NSWindowDelegate, RackWindow {
     private let window: NSWindow
     private let onClose: () -> Void
     private var placement: RackPlacement = .normal

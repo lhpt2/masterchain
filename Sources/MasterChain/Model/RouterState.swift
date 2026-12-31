@@ -475,7 +475,7 @@ final class ViewState {
     }
 
     #if !MINIMAL
-        var rackWindows: [String: RackWindowController] = [:]
+        var rackWindows: [String: any RackWindow] = [:]
     #endif
     var singleViews: [String: OverviewColumn] = (Stored.defaults.data(forKey: Keys.singleViews)
         .flatMap { try? JSONDecoder().decode([String: OverviewColumn].self, from: $0) }) ?? [:]

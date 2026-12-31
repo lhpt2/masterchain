@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 /// What the model asks of the app's UI: its windows and the app itself. The app hands it in at
@@ -24,6 +25,18 @@ protocol AppUI: AnyObject {
     func clickMenuBarMenu()
 
     func quit()
+
+    #if !MINIMAL
+        /// A rack window: a pair's chains, a source's chain (`sourceChain`), or all of them.
+        func makeRackWindow(pair: Int?, sourceChain: String?, onClose: @escaping () -> Void) -> any RackWindow
+    #endif
+
+    /// An effect's own window (nil if it can't be made; `error` may say why).
+    func makePluginWindow(_ request: PluginWindowRequest, error: inout String?) -> (any EffectWindow)?
+    #if AUDIO_UNITS
+        /// An Audio Unit's interface that is gone: out of the window it waits in, if there.
+        func releaseParkedView(_ view: NSView)
+    #endif
 
     #if JSFX && !MINIMAL
         /// A JSFX slot's graphics: their size (made if needed; nil without graphics), and the

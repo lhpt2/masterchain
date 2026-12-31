@@ -160,11 +160,11 @@ extension RouterModel {
             if let sourceChain, chainIndex(ofSourceChain: sourceChain) == nil {
                 return
             }
-            let rack = viewState.rackWindows[key] ?? RackWindowController(model: self, pair: pair, sourceChain: sourceChain) { [weak self] in
+            guard let rack = viewState.rackWindows[key] ?? ui?.makeRackWindow(pair: pair, sourceChain: sourceChain, onClose: { [weak self] in
                 guard let self else { return }
                 viewState.rackWindows[key] = nil
                 saveOpenRacks()
-            }
+            }) else { return }
             viewState.rackWindows[key] = rack
             rack.show(placement: rackPlacement(key: key), activate: activate)
             saveOpenRacks()
@@ -207,7 +207,7 @@ extension RouterModel {
     /// Position, size and placement of the open rack windows, by rack key (none in Minimal).
     func openRackStates() -> [String: ChainPreset.RackWindowState] {
         #if !MINIMAL
-            viewState.rackWindows.mapValues(\.rackState)
+            viewState.rackWindows.mapValues { $0.rackState }
         #else
             [:]
         #endif

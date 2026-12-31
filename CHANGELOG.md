@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Code: the model makes effect windows (JSFX graphics, EQ, Audio Unit, CLAP) and rack windows through `AppUI` (`makePluginWindow`, `makeRackWindow`) and knows them by `EffectWindow` and `RackWindow` (`Model/EffectWindow.swift`); a window says which plugin instance it shows (`shows`), so ones showing a replaced instance close as before. Parked Audio Unit interfaces are released through it too. The model needs none of the UI's types any more.
 - Code: the JSFX graphics renderers are the app's (`Plugins/JSFXRenderers.swift`, held by `AppWindows`); the model asks `AppUI` for a slot's graphics size and to drop the renderers of removed slots (their windows close, as before).
 - Code: the model opens the app's main windows (mixer, settings, overview, effects) and the menu bar menu through `AppUI` (`Model/AppUI.swift`); the app hands in its `AppWindows` at launch, which own them now. The model knows none of their types any more.
 - Code: the AppKit helpers the model drives (the open/save/question dialogs, the volume HUD, middle-button scrolling) are with the services in `System/`; the colour panel's target is with the model's colours; the minimal title bars' key is in `Keys`. What the model still needs of the UI is its windows only.

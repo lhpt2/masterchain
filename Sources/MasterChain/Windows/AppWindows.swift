@@ -63,6 +63,61 @@ final class AppWindows: AppUI {
         AppDelegate.quit()
     }
 
+    #if !MINIMAL
+        func makeRackWindow(pair: Int?, sourceChain: String?, onClose: @escaping () -> Void) -> any RackWindow {
+            RackWindowController(model: model, pair: pair, sourceChain: sourceChain, onClose: onClose)
+        }
+    #endif
+
+    func makePluginWindow(_ request: PluginWindowRequest, error: inout String?) -> (any EffectWindow)? {
+        let r = request
+        switch r.kind {
+        case .jsfx:
+            #if JSFX && !MINIMAL
+                guard let renderer = model.graphicsRenderer(r.slotID) else { return nil }
+                return JSFXGraphicsWindowController(
+                    title: r.title, renderer: renderer, slotID: r.slotID, model: model, placement: r.placement,
+                    showPlacementControls: r.showPlacementControls, showGainStaging: r.showGainStaging, reflow: r.reflow,
+                    onPlacementChange: r.onPlacementChange, onGainStagingChange: r.onGainStagingChange,
+                    onReflowChange: r.onReflowChange, onHidePlacementControls: r.onHidePlacementControls, onClose: r.onClose,
+                )
+            #else
+                return nil
+            #endif
+        case .eq:
+            return EQWindowController(
+                title: r.title, slotID: r.slotID, model: model, placement: r.placement,
+                showPlacementControls: r.showPlacementControls, showGainStaging: r.showGainStaging,
+                onPlacementChange: r.onPlacementChange, onGainStagingChange: r.onGainStagingChange,
+                onHidePlacementControls: r.onHidePlacementControls, onClose: r.onClose,
+            )
+        #if AUDIO_UNITS
+            case let .audioUnit(unit):
+                return AUWindowController(
+                    title: r.title, unit: unit, slotID: r.slotID, model: model, placement: r.placement,
+                    showPlacementControls: r.showPlacementControls, showGainStaging: r.showGainStaging,
+                    onPlacementChange: r.onPlacementChange, onGainStagingChange: r.onGainStagingChange,
+                    onHidePlacementControls: r.onHidePlacementControls, onClose: r.onClose,
+                )
+        #endif
+        #if CLAP
+            case let .clap(node):
+                return CLAPWindowController(
+                    title: r.title, node: node, slotID: r.slotID, model: model, placement: r.placement,
+                    showPlacementControls: r.showPlacementControls, showGainStaging: r.showGainStaging,
+                    onPlacementChange: r.onPlacementChange, onGainStagingChange: r.onGainStagingChange,
+                    onHidePlacementControls: r.onHidePlacementControls, onClose: r.onClose, error: &error,
+                )
+        #endif
+        }
+    }
+
+    #if AUDIO_UNITS
+        func releaseParkedView(_ view: NSView) {
+            AUViewParking.release(view)
+        }
+    #endif
+
     #if JSFX && !MINIMAL
         func graphicsSize(_ slotID: UUID) -> CGSize? {
             jsfxRenderers.renderer(slotID, model: model, embedded: false)?.size

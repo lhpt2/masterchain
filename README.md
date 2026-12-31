@@ -90,8 +90,28 @@ This builds MasterChain from source and installs it in `/Applications`:
 curl -fsSL https://raw.githubusercontent.com/lhpt2/masterchain/main/install.sh | bash
 ```
 
-Another edition: append `-s -- --variant basic` (or `minimal`). In a checkout, run
-`make install`. All build options are in [docs/BUILDING.md](docs/BUILDING.md).
+Another edition: append `-s -- --variant basic` (or `minimal`).
+
+Or clone it and build with `make` (it needs the Command Line Tools and
+[Rust](https://rustup.rs); the submodules are fetched by the build):
+
+```bash
+git clone https://github.com/lhpt2/masterchain.git
+cd masterchain
+make install
+```
+
+| Command | What it does |
+|---|---|
+| `make` | builds `build/MasterChain.app` |
+| `make install` / `make uninstall` | installs it in `/Applications` with the `masterchain` command, or removes both |
+| `make run` | builds and opens the app |
+| `make test` | runs the Rust and Swift tests |
+| `make EDITION=basic` | another edition (`full`, `basic`, `minimal`; also with `install`) |
+| `make DEBUG=1` | a quicker debug build |
+| `make help` | all targets and options |
+
+All build options are in [docs/BUILDING.md](docs/BUILDING.md).
 
 On first launch, allow **System Audio Recording** (otherwise MasterChain receives silence). The
 volume-key feature also needs **Accessibility**. Ad-hoc signed builds may need these permissions

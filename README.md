@@ -10,7 +10,7 @@
 ![Platform: macOS 14.2+](https://img.shields.io/badge/platform-macOS%2014.2%2B-lightgrey.svg)
 
 **Play your Mac's audio on several outputs of an audio interface at once – with mixes, routing
-and effect chains.** *Formerly MultiStereo.*
+and effect chains.**
 
 MasterChain is a macOS menu bar app. It takes everything your Mac plays (music, browser, videos,
 system sounds) and routes it freely to the outputs of an audio interface – for example the same

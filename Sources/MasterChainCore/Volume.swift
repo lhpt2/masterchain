@@ -51,6 +51,20 @@ public enum Volume {
         mc_volume_gain(level)
     }
 
+    /// The output faders' scale in dB: up to +1 for room on the meters above 0 dB (the level
+    /// stops at 0 dB, a gain of 1).
+    public static let decibelRange: ClosedRange<Double> = -60 ... 1
+
+    /// A level in dB (the gain is its square: 40·log10), at least the bottom of `decibelRange`.
+    public static func decibels(forLevel level: Double) -> Double {
+        level <= 0 ? decibelRange.lowerBound : max(40 * log10(level), decibelRange.lowerBound)
+    }
+
+    /// The level for a value in dB: 0 at the bottom of `decibelRange`, at most 1.
+    public static func level(forDecibels db: Double) -> Double {
+        db <= decibelRange.lowerBound + 0.01 ? 0 : min(pow(10, db / 40), 1)
+    }
+
     public static func pairCount(channelCount: Int) -> Int {
         (max(0, channelCount) + 1) / 2
     }

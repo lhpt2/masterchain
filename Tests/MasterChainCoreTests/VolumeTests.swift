@@ -10,6 +10,19 @@ final class VolumeTests: XCTestCase {
         XCTAssertEqual(Volume.gain(forLevel: 2), 1)
     }
 
+    /// Output faders' dB: 40·log10 of the level (its gain is the square), 0 at the bottom.
+    func testDecibelsOfLevel() {
+        XCTAssertEqual(Volume.decibels(forLevel: 1), 0, accuracy: 1e-12)
+        XCTAssertEqual(Volume.decibels(forLevel: 0.5), 40 * log10(0.5), accuracy: 1e-12)
+        XCTAssertEqual(Volume.decibels(forLevel: 0), -60)
+        XCTAssertEqual(Volume.decibels(forLevel: 1e-9), -60)
+        XCTAssertEqual(Volume.level(forDecibels: -60), 0)
+        XCTAssertEqual(Volume.level(forDecibels: 6), 1)
+        for level in [0.05, 0.2, 0.5, 0.9, 1] { // above the bottom (0.05: -52 dB)
+            XCTAssertEqual(Volume.level(forDecibels: Volume.decibels(forLevel: level)), level, accuracy: 1e-12)
+        }
+    }
+
     func testPairCountAndLabels() {
         XCTAssertEqual(Volume.pairCount(channelCount: 4), 2)
         XCTAssertEqual(Volume.pairCount(channelCount: 5), 3)

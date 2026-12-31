@@ -75,7 +75,7 @@ struct ChainEntityFader: View {
         if let pair = model.outputPair(ofChain: chain) {
             // As in the mixer's output strip.
             OutputControls(pair: pair)
-            labeled(String(format: "%.1f dB", OutputFader.db(model.volume(for: pair).level))) {
+            labeled(String(format: "%.1f dB", Volume.decibels(forLevel: model.volume(for: pair).level))) {
                 OutputFader(pair: pair)
             }
         } else if let mix = model.mix(ofChain: chain), let index = model.inputMixes.firstIndex(where: { $0.id == mix.id }) {

@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Code: an output pair's name from its channels' names ("Main L", "Main R": "Main L/R") and swapping a mix's points on a pair are in MasterChainCore (`OutputNames`, `InputMix.RouteBit.mirrored`), with tests.
 - Tests: a scene recall test compares the docked mix (a double optional) without a compiler warning.
 - Code: taking a scene – what Recall Safe keeps of routing, volumes, bypass and auto gain, the mixer's choices (new applications, docked mix, polarity), the chains it takes along, effects this version can't run or doesn't know – is in MasterChainCore (`SceneRecall.swift`), with tests; the model loads and applies the result.
 - Code: the mixes' routing rules – on all outputs or one, everything else in one mix at least, where new applications arrive (and which ones get routed), what new outputs show in the menu – are in MasterChainCore (`MixRouting.swift`), with tests; the model stores and plays the result.

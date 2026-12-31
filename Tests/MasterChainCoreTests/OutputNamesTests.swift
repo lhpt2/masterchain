@@ -1,0 +1,40 @@
+@testable import MasterChainCore
+import XCTest
+
+final class OutputNamesTests: XCTestCase {
+    private func name(_ pair: Int, _ names: [String]) -> String? {
+        OutputNames.pairName(pair, channelNames: names) { "Output \($0)" }
+    }
+
+    /// Only numbered: no name.
+    func testNumberedOnly() {
+        XCTAssertNil(name(0, ["Output 1", "Output 2"]))
+        XCTAssertNil(name(0, []))
+    }
+
+    /// A shared beginning up to a word's end: once.
+    func testSharedBeginning() {
+        XCTAssertEqual(name(0, ["1: Main L", "2: Main R"]), "Main L/R")
+        XCTAssertEqual(name(1, ["1: a", "2: b", "3: Monitor Left", "4: Monitor Right"]), "Monitor Left/Right")
+    }
+
+    /// Not cut inside a word, nor after a beginning too short.
+    func testNoSharedWord() {
+        XCTAssertEqual(name(0, ["Left", "Lefty"]), "Left / Lefty")
+        XCTAssertEqual(name(0, ["A L", "A R"]), "A L / A R")
+    }
+
+    /// One named, the other by its number; an odd last channel alone.
+    func testPartlyNamedAndOdd() {
+        XCTAssertEqual(name(0, ["1: Sub", "Output 2"]), "Sub / 2")
+        XCTAssertEqual(name(1, ["Output 1", "Output 2", "3: Center"]), "Center")
+    }
+
+    func testMirroredPoints() {
+        typealias Bit = InputMix.RouteBit
+        XCTAssertEqual(Bit.mirrored(Bit.straight), Bit.swapped)
+        XCTAssertEqual(Bit.mirrored(Bit.swapped), Bit.straight)
+        XCTAssertEqual(Bit.mirrored(Bit.leftToLeft | Bit.rightToLeft), Bit.leftToRight | Bit.rightToRight)
+        XCTAssertEqual(Bit.mirrored(0), 0)
+    }
+}

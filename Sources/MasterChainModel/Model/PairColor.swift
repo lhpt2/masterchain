@@ -1,4 +1,5 @@
 import AppKit
+import MasterChainCore
 import MasterChainFoundation
 import SwiftUI
 
@@ -38,22 +39,17 @@ package enum PairColor: String, CaseIterable, Identifiable {
 
     /// Default color of a pair: a different one for each pair.
     package static func standard(for pair: Int) -> PairColor {
-        allCases[pair % allCases.count]
+        PairColor(rawValue: PairColoring.standard(for: pair)) ?? .blue
     }
 
     /// "#RRGGBB" of a color (sRGB).
     package static func hex(_ color: NSColor) -> String {
         let c = color.usingColorSpace(.sRGB) ?? color
-        let r = Int((c.redComponent * 255).rounded()), g = Int((c.greenComponent * 255).rounded()), b = Int((c.blueComponent * 255).rounded())
-        return String(format: "#%02X%02X%02X", max(0, min(r, 255)), max(0, min(g, 255)), max(0, min(b, 255)))
+        return PairColoring.hex(red: c.redComponent, green: c.greenComponent, blue: c.blueComponent)
     }
 
     /// The color of "#RRGGBB", or `nil` for anything else.
     package static func color(hex: String) -> Color? {
-        guard hex.hasPrefix("#"), hex.count == 7, let value = UInt32(hex.dropFirst(), radix: 16) else { return nil }
-        return Color(.sRGB,
-                     red: Double((value >> 16) & 0xFF) / 255,
-                     green: Double((value >> 8) & 0xFF) / 255,
-                     blue: Double(value & 0xFF) / 255)
+        PairColoring.rgb(hex: hex).map { Color(.sRGB, red: $0.red, green: $0.green, blue: $0.blue) }
     }
 }

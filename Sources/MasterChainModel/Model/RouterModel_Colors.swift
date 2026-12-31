@@ -22,43 +22,30 @@ extension RouterModel {
         Array(0 ..< pairCount) + mixChainIndices
     }
 
-    /// An entity's color when none was chosen: the standard colors in turn, or (`audioState.distinctColors`)
-    /// evenly spread hues – a second, darker round after twelve, so neighbours differ too.
-    package func automaticColor(_ pair: Int) -> Color {
+    /// An entity's place among all colored entities, and how many there are.
+    private func colorPlace(_ pair: Int) -> (index: Int, count: Int) {
         let entities = colorEntities
-        let index = entities.firstIndex(of: pair) ?? pair
-        guard audioState.distinctColors else { return PairColor.standard(for: index).color }
-        let count = max(entities.count, 1)
-        // Every other one half a step further on, so that neighbours aren't next to each other on
-        // the color wheel.
-        let ordered = index % 2 == 0 ? index / 2 : (count + 1) / 2 + index / 2
-        let hue = Double(ordered) / Double(count)
-        let dark = count > 12 && index % 3 == 2
-        return Color(hue: hue, saturation: dark ? 0.85 : 0.7, brightness: dark ? 0.65 : 0.9)
+        return (entities.firstIndex(of: pair) ?? pair, entities.count)
+    }
+
+    /// An entity's color when none was chosen (`PairColoring.automatic`).
+    package func automaticColor(_ pair: Int) -> Color {
+        let place = colorPlace(pair)
+        return PairColoring.automatic(index: place.index, count: place.count, distinct: audioState.distinctColors).color
     }
 
     /// The preset color of a pair, or `nil` if it has a custom or an automatic distinct one.
     package func pairColorChoice(_ pair: Int) -> PairColor? {
-        guard let saved = audioState.pairColors[colorKey(pair)] else {
-            if audioState.distinctColors {
-                return nil
-            }
-            return .standard(for: colorEntities.firstIndex(of: pair) ?? pair)
-        }
-        return PairColor(rawValue: saved)
+        PairColoring.presetChoice(saved: audioState.pairColors[colorKey(pair)], index: colorPlace(pair).index,
+                                  distinct: audioState.distinctColors)
+            .flatMap(PairColor.init(rawValue:))
     }
 
     /// The entity's color (preset, custom or automatic), whether or not color coding is on.
     package func pairColorValue(_ pair: Int) -> Color {
-        if let saved = audioState.pairColors[colorKey(pair)] {
-            if let custom = PairColor.color(hex: saved) {
-                return custom
-            }
-            if let preset = PairColor(rawValue: saved) {
-                return preset.color
-            }
-        }
-        return automaticColor(pair)
+        let place = colorPlace(pair)
+        return PairColoring.shade(saved: audioState.pairColors[colorKey(pair)], index: place.index, count: place.count,
+                                  distinct: audioState.distinctColors).color
     }
 
     /// The pair's color, or `nil` if color coding is off.
@@ -92,6 +79,17 @@ extension RouterModel {
 
     package func resetPairColors() {
         audioState.pairColors = [:]
+    }
+}
+
+extension PairColoring.Shade {
+    /// The color to draw.
+    package var color: Color {
+        switch self {
+        case let .preset(name): (PairColor(rawValue: name) ?? .blue).color
+        case let .rgb(red, green, blue): Color(.sRGB, red: red, green: green, blue: blue)
+        case let .hsb(hue, saturation, brightness): Color(hue: hue, saturation: saturation, brightness: brightness)
+        }
     }
 }
 

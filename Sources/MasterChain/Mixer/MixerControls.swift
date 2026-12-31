@@ -145,7 +145,7 @@ struct VerticalFader: View {
     var body: some View {
         GeometryReader { geo in
             let travel = max(geo.size.height - thumbHeight, 1)
-            let position = Self.position(db, range: range)
+            let position = FaderCurve.position(db, range: range)
             HStack(spacing: 0) {
                 scale(height: geo.size.height, travel: travel)
                     .frame(width: scaleWidth)
@@ -158,7 +158,7 @@ struct VerticalFader: View {
                     Rectangle()
                         .fill(Color.secondary.opacity(0.6))
                         .frame(width: 16, height: 1)
-                        .offset(y: -(thumbHeight / 2 + travel * CGFloat(Self.position(0, range: range))))
+                        .offset(y: -(thumbHeight / 2 + travel * CGFloat(FaderCurve.position(0, range: range))))
                     thumb
                         .offset(y: -travel * position)
                     // While dragged: the value right above the knob, and how much it changed.
@@ -238,11 +238,11 @@ struct VerticalFader: View {
                 let moved = Double((anchorY - value.location.y) / travel) * (fine ? Self.fineFactor : 1)
                 let new = min(max(anchorPosition + moved, 0), 1)
                 // A detent at 0 dB.
-                let unity = Self.position(0, range: range)
+                let unity = FaderCurve.position(0, range: range)
                 if !fine, range.contains(0), abs(new - unity) < Self.detent {
                     onChange(0)
                 } else {
-                    onChange(Self.decibels(at: new, range: range))
+                    onChange(FaderCurve.decibels(at: new, range: range))
                 }
             }
             .onEnded { _ in drag = nil }
@@ -253,7 +253,7 @@ struct VerticalFader: View {
         let values = Self.marks.filter { range.contains($0) && $0 > range.lowerBound } + [range.lowerBound]
         return ZStack(alignment: .topTrailing) {
             ForEach(values, id: \.self) { value in
-                let y = height - thumbHeight / 2 - travel * Self.position(value, range: range)
+                let y = height - thumbHeight / 2 - travel * FaderCurve.position(value, range: range)
                 HStack(spacing: 1) {
                     Text(Self.scaleText(value, range: range))
                         .font(.system(size: 8).monospacedDigit())
@@ -307,21 +307,6 @@ struct VerticalFader: View {
         db <= range.lowerBound ? "-∞" : String(format: "%+.1f", db)
     }
 
-    /// 0…1 on the fader: the gain's fourth root (as faders go), relative to the top.
-    static func position(_ db: Double, range: ClosedRange<Double>) -> Double {
-        let top = pow(10, range.upperBound / 20)
-        let gain = pow(10, min(max(db, range.lowerBound), range.upperBound) / 20)
-        let bottom = pow(pow(10, range.lowerBound / 20) / top, 0.25)
-        return max(0, (pow(gain / top, 0.25) - bottom) / (1 - bottom))
-    }
-
-    static func decibels(at position: Double, range: ClosedRange<Double>) -> Double {
-        let top = pow(10, range.upperBound / 20)
-        let bottom = pow(pow(10, range.lowerBound / 20) / top, 0.25)
-        let root = bottom + position * (1 - bottom)
-        let db = 20 * log10(max(pow(root, 4) * top, 1e-9))
-        return (min(max(db, range.lowerBound), range.upperBound) * 10).rounded() / 10
-    }
 }
 
 /// A strip's value row: its level in dB and, when shown (Settings → Mixer), its loudness –

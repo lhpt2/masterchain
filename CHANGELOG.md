@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Code: the faders' curve and dB conversions in one place (`FaderCurve`, `Decibels` in MasterChainCore, with tests) instead of copies in the fader, the meters and remote control (which no longer reaches into a view for it); the two channel name fields share one field that saves as typed; the FFI's four copies of writing text into a C buffer are one function (with a test); the RPL parser reads its two kinds of preset libraries with one loop.
 - Homebrew cask: `depends_on macos: :sonoma` (Homebrew deprecated the ">= :sonoma" form).
 - Homebrew cask for a tap of its own (`packaging/homebrew/masterchain.rb`) and `Tools/update-cask.sh`, which sets its version and SHA-256 from `make dist`.
 - `make dist`: the release downloads, build/dist/MasterChain-<version>.dmg (the app and a link to Applications) and .zip, universal, with SHA256SUMS.txt; `DIST_EDITIONS="full basic minimal"` for each edition.

@@ -48,6 +48,13 @@ pub fn parse(text: &str) -> Option<Bank> {
 /// Parses a preset library with all of its presets' data (the plugins' own data too): its name
 /// and presets; `None` if the text isn't one.
 pub fn parse_js(text: &str) -> Option<(String, Vec<JsPreset>)> {
+    library(text, |name, blob| Some(js_preset(&name, &blob.unwrap_or_default())))
+}
+
+/// A preset library's name and its presets, each made by `make` from its name and its decoded
+/// data (`None`: not base64); `make` returning `None` leaves a preset out. `None` if the text
+/// isn't a preset library.
+fn library<T>(text: &str, mut make: impl FnMut(String, Option<Vec<u8>>) -> Option<T>) -> Option<(String, Vec<T>)> {
     let tokens = tokenize(text);
     if tokens.first().map(String::as_str) != Some("<REAPER_PRESET_LIBRARY") || tokens.len() < 2 {
         return None;
@@ -62,13 +69,13 @@ pub fn parse_js(text: &str) -> Option<(String, Vec<JsPreset>)> {
         }
         let name = tokens[i].clone();
         i += 1;
-        let mut base64 = String::new();
+        let mut encoded = String::new();
         while i < tokens.len() && tokens[i] != ">" {
-            base64.push_str(&tokens[i]);
+            encoded.push_str(&tokens[i]);
             i += 1;
         }
         i += 1; // ">"
-        presets.push(js_preset(&name, &decode_base64(&base64).unwrap_or_default()));
+        presets.extend(make(name, decode_base64(&encoded)));
     }
     Some((tokens[1].clone(), presets))
 }
@@ -120,31 +127,7 @@ pub(crate) fn decode_base64(text: &str) -> Option<Vec<u8>> {
 /// A preset library of an Audio Unit or a CLAP effect: its name and presets (those without a
 /// state left out); `None` if the text isn't one.
 pub fn parse_states(kind: StateKind, text: &str) -> Option<(String, Vec<StatePreset>)> {
-    let tokens = tokenize(text);
-    if tokens.first().map(String::as_str) != Some("<REAPER_PRESET_LIBRARY") || tokens.len() < 2 {
-        return None;
-    }
-    let mut presets = Vec::new();
-    let mut i = 2;
-    while i < tokens.len() {
-        let token = &tokens[i];
-        i += 1;
-        if token != "<PRESET" || i >= tokens.len() {
-            continue;
-        }
-        let name = tokens[i].clone();
-        i += 1;
-        let mut encoded = String::new();
-        while i < tokens.len() && tokens[i] != ">" {
-            encoded.push_str(&tokens[i]);
-            i += 1;
-        }
-        i += 1;
-        if let Some(state) = decode_base64(&encoded).and_then(|blob| state_of(kind, &blob)) {
-            presets.push(StatePreset { name, state });
-        }
-    }
-    Some((tokens[1].clone(), presets))
+    library(text, |name, blob| blob.and_then(|blob| state_of(kind, &blob)).map(|state| StatePreset { name, state }))
 }
 
 /// A preset library of an Audio Unit or a CLAP effect, as REAPER exports one (its name, e.g.

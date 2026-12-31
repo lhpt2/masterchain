@@ -36,7 +36,7 @@ public enum GraphicEQ {
 
     /// Linear gain of a level in dB.
     public static func decibelsToGain(_ db: Double) -> Float {
-        Float(pow(10, db / 20))
+        Float(Decibels.gain(db))
     }
 }
 

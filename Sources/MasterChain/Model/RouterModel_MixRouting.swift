@@ -248,16 +248,13 @@ extension RouterModel {
         set { defaults.set(newValue.table, forKey: Keys.outputDefaultChains) }
     }
 
-    /// Output pairs seen so far (outputs from this one on are new: they get the default chains).
-    private static let outputPairsSeenKey = "outputPairsSeen"
-
     /// Outputs that are there for the first time get the default chains for new outputs (once;
     /// at the first launch with this, the outputs there are count as seen).
     func applyNewOutputDefaultChains() {
         let count = pairCount
         guard count > 0 else { return }
-        guard let seen = defaults.object(forKey: Self.outputPairsSeenKey) as? Int else {
-            defaults.set(count, forKey: Self.outputPairsSeenKey)
+        guard let seen = defaults.object(forKey: Keys.outputPairsSeen) as? Int else {
+            defaults.set(count, forKey: Keys.outputPairsSeen)
             return
         }
         guard count > seen else { return }
@@ -283,7 +280,7 @@ extension RouterModel {
             }
         }
         defaults.set(hidden.sorted().joined(separator: ","), forKey: Keys.menuHiddenEffectPairs)
-        defaults.set(count, forKey: Self.outputPairsSeenKey)
+        defaults.set(count, forKey: Keys.outputPairsSeen)
     }
 
     /// Applications that started playing (in no mix, without a rule) go to every mix chosen for

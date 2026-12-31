@@ -58,12 +58,10 @@ package enum DelayCompensation {
         return interface(uid) - set
     }
 
-    private static let excludedKey = "outputDelaysNotAligned"
-
     /// Interfaces ("uid") and outputs ("uid|out3") left out when aligning to the slowest.
     package static var notAligned: Set<String> {
-        get { Set(Stored.defaults.stringArray(forKey: excludedKey) ?? []) }
-        set { Stored.defaults.set(newValue.sorted(), forKey: excludedKey) }
+        get { Set(Stored.defaults.stringArray(forKey: Keys.outputDelaysNotAligned) ?? []) }
+        set { Stored.defaults.set(newValue.sorted(), forKey: Keys.outputDelaysNotAligned) }
     }
 
     package static func alignKey(_ uid: String, index: Int? = nil) -> String {

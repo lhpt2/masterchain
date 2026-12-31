@@ -55,8 +55,19 @@ in [docs/BUILDING.md](docs/BUILDING.md).
 
 ## Installation
 
-There is no prebuilt release yet. This builds MasterChain from source and installs it in
-`/Applications`:
+### Homebrew
+
+```bash
+brew install --cask lhpt2/tap/masterchain
+```
+
+This installs the release download (Apple silicon and Intel) in `/Applications` and the
+`masterchain` command. Later versions come with `brew upgrade --cask masterchain`;
+`brew uninstall --cask masterchain` removes the app (`--zap` its settings and caches too).
+
+### From source
+
+This builds MasterChain from source and installs it in `/Applications`:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/lhpt2/masterchain/main/install.sh | bash

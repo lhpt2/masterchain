@@ -35,7 +35,7 @@ Executable target. The SwiftUI/AppKit windows and views; `AppWindows` hands them
 |---|---|---|
 | [ABButton.swift](../Sources/MasterChain/Effects/ABButton.swift) | A/B: | `ABButton` |
 | [ChainLatencyBadge.swift](../Sources/MasterChain/Effects/ChainLatencyBadge.swift) | The delay a chain adds (its effects' lookahead, linear phase …), where the chain is: | `ChainLatencyBadge` |
-| [EQViews.swift](../Sources/MasterChain/Effects/EQViews.swift) | Presets of the 10-band EQ, like the JSFX plugins' menu (same RPL format): | `EQPresetsMenu`, `EQCurve`, `EQBandControls`, `EQProfileEditor`, `EQCurveView` |
+| [EQViews.swift](../Sources/MasterChain/Effects/EQViews.swift) | Presets of the 10-band EQ, like the JSFX plugins' menu (same RPL format): | `EQPresetsMenu`, `EQBandControls`, `EQProfileEditor`, `EQCurveView` |
 | [EffectDragDrop.swift](../Sources/MasterChain/Effects/EffectDragDrop.swift) | Dragging effects between places and chains (mixer strips, the effects window): | `EffectDrag`, `EffectDragSource`, `EffectDropTarget`, `EffectTransferMenus` |
 | [EffectsEditorView.swift](../Sources/MasterChain/Effects/EffectsEditorView.swift) | Chain editor for one output pair, plus the settings of the selected effect. | `EffectsEditorView`, `ChainsMenu`, `EnvironmentValues` |
 | [EffectsEntityViews.swift](../Sources/MasterChain/Effects/EffectsEntityViews.swift) | Under the chain's name: | `ChainInputsMenu`, `MixSourcesMenu`, `ChainEntityFader`, `PrePostToggle` |
@@ -157,7 +157,7 @@ Executable target. The SwiftUI/AppKit windows and views; `AppWindows` hands them
 | [RouterModel_AudioRun.swift](../Sources/MasterChainModel/Model/RouterModel_AudioRun.swift) | Audio started, stopped and set up anew. | `RouterModel` |
 | [RouterModel_AudioUnits.swift](../Sources/MasterChainModel/Model/RouterModel_AudioUnits.swift) | Audio Units: | `RouterModel` |
 | [RouterModel_CLAP.swift](../Sources/MasterChainModel/Model/RouterModel_CLAP.swift) | CLAP effects on the Mac (the Full edition): | `RouterModel` |
-| [RouterModel_Colors.swift](../Sources/MasterChainModel/Model/RouterModel_Colors.swift) | The colors of output pairs and mixes: | `RouterModel`, `ColorPanelTarget` |
+| [RouterModel_Colors.swift](../Sources/MasterChainModel/Model/RouterModel_Colors.swift) | The colors of output pairs and mixes: | `RouterModel`, `PairColoring.Shade`, `ColorPanelTarget` |
 | [RouterModel_Combination.swift](../Sources/MasterChainModel/Model/RouterModel_Combination.swift) | The combined interfaces as set up and edited (Settings → Audio). | `RouterModel` |
 | [RouterModel_CurrentScene.swift](../Sources/MasterChainModel/Model/RouterModel_CurrentScene.swift) | What plays now as a scene: | `CurrentSceneFile`, `RouterModel` |
 | [RouterModel_EQ.swift](../Sources/MasterChainModel/Model/RouterModel_EQ.swift) | The EQ profiles and their settings. | `RouterModel` |
@@ -175,7 +175,7 @@ Executable target. The SwiftUI/AppKit windows and views; `AppWindows` hands them
 | [RouterModel_MixerMeters.swift](../Sources/MasterChainModel/Model/RouterModel_MixerMeters.swift) | The mixer's meters: | `RouterModel` |
 | [RouterModel_Outputs.swift](../Sources/MasterChainModel/Model/RouterModel_Outputs.swift) |  | `RouterModel` |
 | [RouterModel_Plugins.swift](../Sources/MasterChainModel/Model/RouterModel_Plugins.swift) |  | `RouterModel` |
-| [RouterModel_Presets.swift](../Sources/MasterChainModel/Model/RouterModel_Presets.swift) |  | `RouterModel` |
+| [RouterModel_Presets.swift](../Sources/MasterChainModel/Model/RouterModel_Presets.swift) |  | `RouterModel`, `EQCurve` |
 | [RouterModel_Properties.swift](../Sources/MasterChainModel/Model/RouterModel_Properties.swift) | The model's settings and setup as properties: | `RouterModel` |
 | [RouterModel_Reaper.swift](../Sources/MasterChainModel/Model/RouterModel_Reaper.swift) | REAPER interoperability beyond the chain files (which are REAPER FX chains anyway): | `RouterModel` |
 | [RouterModel_RecallSafe.swift](../Sources/MasterChainModel/Model/RouterModel_RecallSafe.swift) | Recall Safe: | `RouterModel` |
@@ -290,6 +290,7 @@ No Core Audio, no AppKit: data types, file formats through Rust, rules. `swift t
 | [MixerCore.swift](../Sources/MasterChainCore/MixerCore.swift) | What the input mixer does to the mixes, by the Rust foundation (`masterchain_core::mixer`, the same for every system): | `MixerCore` |
 | [MixerGroup.swift](../Sources/MasterChainCore/MixerGroup.swift) | A group of mixes: | `MixerGroup` |
 | [NewItemDefaults.swift](../Sources/MasterChainCore/NewItemDefaults.swift) | How the menu shows each pair's effects (labels and symbols: | `MenuEffectsMode`, `NewItemDefaults` |
+| [PairColoring.swift](../Sources/MasterChainCore/PairColoring.swift) | The colors of output pairs and mixes, worked out without AppKit or SwiftUI: | `PairColoring` |
 | [PluginFormats.swift](../Sources/MasterChainCore/PluginFormats.swift) | The same plugin in another format (Audio Unit ↔ CLAP): | `PluginFormats` |
 | [RPL.swift](../Sources/MasterChainCore/RPL.swift) | REAPER's preset library format (`.rpl`): | `RPL` |
 | [Reaper.swift](../Sources/MasterChainCore/Reaper.swift) | REAPER's files: | `Reaper` |
@@ -480,6 +481,7 @@ MasterChainCoreTests, RustFoundationTests.
 | [MixerGroupTests.swift](../Tests/MasterChainCoreTests/MixerGroupTests.swift) | *(no doc comment)* `a`, `testLinksAndMutes`, `testShortName`, `testStoredGroupsOfAnOldKindAreLeftOut` | `MixerGroupTests` |
 | [MixerTests.swift](../Tests/MasterChainCoreTests/MixerTests.swift) | *(no doc comment)* `testDeviceInputsComeBeforeTheTap`, `testNoInput`, `testMonoInputFeedsBothSides`, `testTapOnly`, `testMultichannelTapUsesItsFirstTwoChannels`, `testMonoTapFeedsBothSides`, `testTapChannelCountLargerThanInputIsClamped`, `testTapComesAfterDeviceInputs` | `TapChannelIndexTests` |
 | [NewItemDefaultsTests.swift](../Tests/MasterChainCoreTests/NewItemDefaultsTests.swift) | *(no doc comment)* `testTypedFieldsKeepTheStoredTable`, `testEmptyAndClearedValues`, `testMenuShows` | `NewItemDefaultsTests` |
+| [PairColoringTests.swift](../Tests/MasterChainCoreTests/PairColoringTests.swift) | *(no doc comment)* `testStandardGoesRound`, `testAutomaticWithoutDistinctIsThePresetInTurn`, `testAutomaticDistinctSpreadsTheHues`, `testAutomaticDistinctDarkerRound`, `testAutomaticWithNoEntitiesDoesNotDivideByZero`, `testShadeCustomPresetOrAutomatic`, `testPresetChoice`, `testHexRoundTrip` … | `PairColoringTests` |
 | [PluginFormatsTests.swift](../Tests/MasterChainCoreTests/PluginFormatsTests.swift) | *(no doc comment)* `testSamePlugin`, `testJUCEStateBothWays`, `testParametersByNameAndShare` | `PluginFormatsTests` |
 | [RPLTests.swift](../Tests/MasterChainCoreTests/RPLTests.swift) | *(no doc comment)* `testRoundTrip`, `testValuesCrossToRust`, `testReadsREAPERStyleLibrary`, `testNotALibrary`, `testEQPresetSurvivesTheFile` | `RPLTests` |
 | [ReaperTests.swift](../Tests/MasterChainCoreTests/ReaperTests.swift) | REAPER's files through the Rust foundation: | `ReaperTests` |

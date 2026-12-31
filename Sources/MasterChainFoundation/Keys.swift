@@ -18,6 +18,9 @@ package enum Keys {
     package static let masterChainDeviceCount = "masterChainDeviceCount"
     /// MasterChain devices were made once (removed since: not made anew at launch).
     package static let masterChainDevicesMade = "masterChainDevicesMade"
+    /// "Minimal title bars": FX, EQ and rack windows hide their title and show a see-through
+    /// title bar (controls and dragging stay), to look more like widgets.
+    package static let minimalTitleBars = "minimalTitleBars"
     /// The saved chain applications without a rule get in their mixes (Rules).
     package static let newAppChain = "newAppChain"
     package static let outputDefaultChains = "outputDefaultChains"

@@ -459,7 +459,7 @@ final class ViewState {
     var pluginMinimalTitleBars: [UUID: Bool] = Dictionary(uniqueKeysWithValues:
         Stored.table(Keys.pluginMinimalTitleBars, of: Bool.self)
             .compactMap { key, value in UUID(uuidString: key).map { ($0, value) } })
-    var minimalTitleBars: Bool = Stored.bool(PairWindowTint.minimalTitleBarsKey)
+    var minimalTitleBars: Bool = Stored.bool(Keys.minimalTitleBars)
     /// Plugin windows that are open (or were open when the app quit), by slot. Saved.
     var openWindowStates: [UUID: ChainPreset.WindowState] = [:]
     /// The effect shown per pair in the menu's "one plugin" view.
@@ -645,7 +645,7 @@ extension ViewState {
         .at(Keys.menuEffectsMode, "display.menu_effects"),
         .at(Keys.menuHiddenEffectPairs, "display.menu_hidden_effect_outputs"),
         .at(Keys.glassWindows, "display.glass_windows"),
-        .at(PairWindowTint.minimalTitleBarsKey, "display.minimal_title_bars"),
+        .at(Keys.minimalTitleBars, "display.minimal_title_bars"),
         .at(Keys.reduceGraphics, "display.reduce_graphics"),
         .at(GraphicsLoad.meterRateKey, "display.meter_fps"),
         .at(GraphicsLoad.graphicsRateKey, "display.plugin_graphics_fps"),

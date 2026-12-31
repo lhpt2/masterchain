@@ -2,14 +2,6 @@ import AppKit
 import MasterChainFoundation
 import SwiftUI
 
-/// Receives the color panel's changes (it needs an Objective-C target).
-final class ColorPanelTarget: NSObject {
-    var onChange: ((NSColor) -> Void)?
-    @objc func colorChanged(_ sender: NSColorPanel) {
-        onChange?(sender.color)
-    }
-}
-
 /// A pair's color dot; a menu to change the color.
 struct PairColorDot: View {
     @Environment(RouterModel.self) private var model
@@ -168,17 +160,13 @@ enum PairWindowTint {
         }
     }
 
-    /// UserDefaults key of "Minimal title bars": FX, EQ and rack windows hide their title and
-    /// show a see-through title bar (controls and dragging stay), to look more like widgets.
-    static let minimalTitleBarsKey = "minimalTitleBars"
-
     /// `widget`: a window that follows "Minimal title bars" (not the effects window).
     /// `minimal`: this window's own choice (a plugin's), instead of the setting for all.
     static func apply(_ color: Color?, to window: NSWindow, style: Style, widget: Bool = true, minimal own: Bool? = nil) {
         guard let contentView = window.contentView else { return }
         contentView.wantsLayer = true
         defer {
-            let minimal = own ?? (widget && Stored.defaults.bool(forKey: minimalTitleBarsKey))
+            let minimal = own ?? (widget && Stored.defaults.bool(forKey: Keys.minimalTitleBars))
             window.titleVisibility = minimal ? .hidden : .visible
             // Only the close button stays.
             window.standardWindowButton(.miniaturizeButton)?.isHidden = minimal

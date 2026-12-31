@@ -94,3 +94,11 @@ extension RouterModel {
         audioState.pairColors = [:]
     }
 }
+
+/// Receives the color panel's changes (it needs an Objective-C target).
+final class ColorPanelTarget: NSObject {
+    var onChange: ((NSColor) -> Void)?
+    @objc func colorChanged(_ sender: NSColorPanel) {
+        onChange?(sender.color)
+    }
+}

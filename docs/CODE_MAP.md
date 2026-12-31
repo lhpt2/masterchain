@@ -87,7 +87,7 @@ Executable target. SwiftUI/AppKit windows, the model (`RouterModel`).
 | [RouterModel_AudioRun.swift](../Sources/MasterChain/Model/RouterModel_AudioRun.swift) | Audio started, stopped and set up anew. | `RouterModel` |
 | [RouterModel_AudioUnits.swift](../Sources/MasterChain/Model/RouterModel_AudioUnits.swift) | Audio Units: | `RouterModel` |
 | [RouterModel_CLAP.swift](../Sources/MasterChain/Model/RouterModel_CLAP.swift) | CLAP effects on the Mac (the Full edition): | `RouterModel` |
-| [RouterModel_Colors.swift](../Sources/MasterChain/Model/RouterModel_Colors.swift) | The colors of output pairs and mixes: | `RouterModel` |
+| [RouterModel_Colors.swift](../Sources/MasterChain/Model/RouterModel_Colors.swift) | The colors of output pairs and mixes: | `RouterModel`, `ColorPanelTarget` |
 | [RouterModel_Combination.swift](../Sources/MasterChain/Model/RouterModel_Combination.swift) | The combined interfaces as set up and edited (Settings → Audio). | `RouterModel` |
 | [RouterModel_CurrentScene.swift](../Sources/MasterChain/Model/RouterModel_CurrentScene.swift) | What plays now as a scene: | `CurrentSceneFile`, `RouterModel` |
 | [RouterModel_EQ.swift](../Sources/MasterChain/Model/RouterModel_EQ.swift) | The EQ profiles and their settings. | `RouterModel` |
@@ -172,13 +172,16 @@ Executable target. SwiftUI/AppKit windows, the model (`RouterModel`).
 | File | Holds | Types |
 |---|---|---|
 | [Backup.swift](../Sources/MasterChain/System/Backup.swift) | A whole MasterChain in one file, to bring it to another computer: | `Backup`, `RouterModel` |
+| [Dialogs.swift](../Sources/MasterChain/System/Dialogs.swift) | The app's modal dialogs in one place: | `Dialogs` |
 | [GlobalHotKey.swift](../Sources/MasterChain/System/GlobalHotKey.swift) | A keyboard shortcut that works in every application (Carbon's hot keys: | `GlobalHotKey`, `KeyShortcut` |
 | [MediaKeyTap.swift](../Sources/MasterChain/System/MediaKeyTap.swift) | Intercepts the keyboard volume keys (F10–F12 / media keys) with a CGEvent tap. | `MediaKeyTap` |
+| [MiddleButtonScrolling.swift](../Sources/MasterChain/System/MiddleButtonScrolling.swift) | The middle mouse button held and moved scrolls what is under it, in every window of MasterChain (mixer, overview, single views, effects, matrix, graph …), as if the content were dr… | `MiddleButtonScrolling`, `MiddleButtonPan` |
 | [ReadableChains.swift](../Sources/MasterChain/System/ReadableChains.swift) | Effect chains as MasterChain's files hold them (current.mcscene, scenes): | `ReadableChains`, `MasterChainScene` |
 | [RemoteControl.swift](../Sources/MasterChain/System/RemoteControl.swift) | Remote control: | `RemoteControl` |
 | [SettingField.swift](../Sources/MasterChain/System/SettingField.swift) | Where a setting is (settings.cson, or the current scene) and how it reads there. | `SettingField` |
 | [SettingsFile.swift](../Sources/MasterChain/System/SettingsFile.swift) | MasterChain's settings as a CSON file people can read and edit, ~/Library/Application Support/MasterChain/settings.cson: | `SettingsFile` |
 | [URLCommands.swift](../Sources/MasterChain/System/URLCommands.swift) | Commands from outside MasterChain as `masterchain://` URLs – from Terminal (`open` or the `masterchain` command-line tool), the Shortcuts app, Raycast, Alfred … (hotkeys come from … | `URLCommandHandler`, `RouterModel` |
+| [VolumeHUD.swift](../Sources/MasterChain/System/VolumeHUD.swift) | Small on-screen volume display, shown when the volume keys are used (macOS doesn't show its own one when MasterChain swallows the keys). | `VolumeHUD` |
 
 **`Sources/MasterChain/Windows/`**
 
@@ -188,15 +191,12 @@ Executable target. SwiftUI/AppKit windows, the model (`RouterModel`).
 | [AppWindow.swift](../Sources/MasterChain/Windows/AppWindow.swift) | A window of MasterChain's own (settings, the mixer with its matrix, graph and rules): | `AppWindow` |
 | [AudioGraphWindow.swift](../Sources/MasterChain/Windows/AudioGraphWindow.swift) | Where each node is drawn (by its ID), for the connections between them. | `NodeBoundsKey`, `GraphSource`, `GraphEdge`, `AudioGraphView`, `NodeBox`, `RouterModel` |
 | [Controls.swift](../Sources/MasterChain/Windows/Controls.swift) | Native vertical slider (`NSSlider` with `isVertical`). | `VerticalSlider`, `Knob`, `HeightResizeBar`, `ScrollWheelCatcher` |
-| [Dialogs.swift](../Sources/MasterChain/Windows/Dialogs.swift) | The app's modal dialogs in one place: | `Dialogs` |
 | [InfoBadge.swift](../Sources/MasterChain/Windows/InfoBadge.swift) | An (i) that explains something: | `InfoBadge` |
 | [MessageBanner.swift](../Sources/MasterChain/Windows/MessageBanner.swift) | A message to read (a scene that didn't load, a plugin that failed …), with × to close it. | `MessageBanner` |
 | [MeterClock.swift](../Sources/MasterChain/Windows/MeterClock.swift) | One clock for all meters and live values (mixer, effects window, gain staging): | `MeterClock`, `Ticking` |
-| [MiddleButtonScrolling.swift](../Sources/MasterChain/Windows/MiddleButtonScrolling.swift) | The middle mouse button held and moved scrolls what is under it, in every window of MasterChain (mixer, overview, single views, effects, matrix, graph …), as if the content were dr… | `MiddleButtonScrolling`, `MiddleButtonPan` |
-| [PairColors.swift](../Sources/MasterChain/Windows/PairColors.swift) | Receives the color panel's changes (it needs an Objective-C target). | `ColorPanelTarget`, `PairColorDot`, `PairColorPicker`, `PairColorBar`, `PluginPairBadge`, `PairWindowTint` |
+| [PairColors.swift](../Sources/MasterChain/Windows/PairColors.swift) | A pair's color dot; | `PairColorDot`, `PairColorPicker`, `PairColorBar`, `PluginPairBadge`, `PairWindowTint` |
 | [RoutingMatrixWindow.swift](../Sources/MasterChain/Windows/RoutingMatrixWindow.swift) | Whether a click in the routing routes a stereo pair (left and right together) or one point: | `StereoLinkButton`, `RoutingMatrixView`, `InputMatrix`, `GroupMatrix`, `SourceGroupList`, `OutputMatrix` |
 | [SafetyMuteBanner.swift](../Sources/MasterChain/Windows/SafetyMuteBanner.swift) | Outputs the safety mute silenced (a level far too high – feedback, a plugin gone wild): | `SafetyMuteBanner` |
-| [VolumeHUD.swift](../Sources/MasterChain/Windows/VolumeHUD.swift) | Small on-screen volume display, shown when the volume keys are used (macOS doesn't show its own one when MasterChain swallows the keys). | `VolumeHUD` |
 | [WindowGlass.swift](../Sources/MasterChain/Windows/WindowGlass.swift) | Translucent window backgrounds ("Glass windows" in the menu): | `WindowGlass`, `AppearanceBacking`, `GlassBackgroundView` |
 | [WindowSizing.swift](../Sources/MasterChain/Windows/WindowSizing.swift) | *(no doc comment)* `fitsWindowToContent`, `size`, `makeNSView`, `updateNSView` | `View`, `WindowContentSizer` |
 

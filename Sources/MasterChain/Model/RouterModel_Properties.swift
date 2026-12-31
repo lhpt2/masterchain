@@ -258,13 +258,13 @@ extension RouterModel {
         }
     }
 
-    /// See `PairWindowTint.minimalTitleBarsKey`; open windows follow on model changes.
+    /// See `Keys.minimalTitleBars`; open windows follow on model changes.
     var minimalTitleBars: Bool {
         get { viewState.minimalTitleBars }
         set {
             let oldValue = viewState.minimalTitleBars
             viewState.minimalTitleBars = newValue
-            defaults.set(viewState.minimalTitleBars, forKey: PairWindowTint.minimalTitleBarsKey)
+            defaults.set(viewState.minimalTitleBars, forKey: Keys.minimalTitleBars)
             // Switched for all: every plugin window follows (their own choices go).
             if viewState.minimalTitleBars != oldValue, !pluginMinimalTitleBars.isEmpty {
                 pluginMinimalTitleBars = [:]

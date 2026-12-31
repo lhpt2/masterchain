@@ -95,15 +95,6 @@ final class EffectsWindowController: NSObject, NSWindowDelegate {
     }
 }
 
-/// Which pair and which slot the editor shows.
-@MainActor
-final class EffectsSelection: ObservableObject {
-    @Published var pair = 0
-    @Published var slotID: UUID?
-    /// Open plugin browser, if any.
-    @Published var jsfxBrowser: JSFXBrowserMode?
-}
-
 /// Category filter of the plugin browser.
 enum BrowserCategory: Hashable {
     /// The plugins marked as favorites (any format).
@@ -118,17 +109,4 @@ enum BrowserCategory: Hashable {
     case auManufacturer(String)
     case clapAll
     case clapVendor(String)
-}
-
-/// What the plugin browser is used for.
-enum JSFXBrowserMode: Identifiable, Equatable {
-    case add
-    case replace(slotID: UUID)
-
-    var id: String {
-        switch self {
-        case .add: "add"
-        case let .replace(slotID): slotID.uuidString
-        }
-    }
 }

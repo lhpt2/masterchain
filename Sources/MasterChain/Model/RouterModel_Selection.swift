@@ -101,7 +101,7 @@ extension RouterModel {
             case let .source(mix, source):
                 updateSource(source, in: mix) { $0.gainDB = db }
             case let .mix(id): updateMix(id) { $0.volumeDB = db }
-            case let .output(pair): updateVolume(for: pair) { $0.level = OutputFader.level(min(db, OutputFader.range.upperBound)) }
+            case let .output(pair): updateVolume(for: pair) { $0.level = Volume.level(forDecibels: min(db, Volume.decibelRange.upperBound)) }
             }
         }
     }
@@ -128,7 +128,7 @@ extension RouterModel {
         case let .output(pair):
             updateVolume(for: pair) { volume in
                 if let db = change.db {
-                    volume.level = OutputFader.level(clamped(OutputFader.db(volume.level) + db, OutputFader.range))
+                    volume.level = Volume.level(forDecibels: clamped(Volume.decibels(forLevel: volume.level) + db, Volume.decibelRange))
                 }
                 if let mute = change.mute { volume.muted = mute }
                 if let mono = change.mono { volume.mono = mono }
@@ -161,7 +161,7 @@ extension RouterModel {
     /// An output pair's volume changed (`updateVolume`).
     func spreadOutputChange(_ pair: Int, before: PairVolume, after: PairVolume) {
         guard mixerState.selectedStrips.count > 1, !mixerState.spreading else { return }
-        let change = StripChange(db: after.level != before.level ? OutputFader.db(after.level) - OutputFader.db(before.level) : nil,
+        let change = StripChange(db: after.level != before.level ? Volume.decibels(forLevel: after.level) - Volume.decibels(forLevel: before.level) : nil,
                                  mute: after.muted != before.muted ? after.muted : nil,
                                  mono: after.mono != before.mono ? after.mono : nil)
         guard change.db != nil || change.mute != nil || change.mono != nil else { return }

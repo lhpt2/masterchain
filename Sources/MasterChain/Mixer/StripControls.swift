@@ -13,28 +13,16 @@ struct OutputFader: View {
     @Environment(RouterModel.self) private var model
     let pair: Int
 
-    /// The fader's scale in dB: up to +1 for room on the meters above 0 dB (the level stops at
-    /// 0 dB, a gain of 1).
-    static let range: ClosedRange<Double> = -60 ... 1
-
-    static func db(_ level: Double) -> Double {
-        level <= 0 ? range.lowerBound : max(40 * log10(level), range.lowerBound)
-    }
-
-    static func level(_ db: Double) -> Double {
-        db <= range.lowerBound + 0.01 ? 0 : min(pow(10, db / 40), 1)
-    }
-
     var body: some View {
         Group {
-            VerticalFader(db: Self.db(model.volume(for: pair).level), range: Self.range,
+            VerticalFader(db: Volume.decibels(forLevel: model.volume(for: pair).level), range: Volume.decibelRange,
                           help: model.pairUsesHardwareVolume(pair)
                               ? Text("Volume of the outputs – the interface's own level, in its driver (as the volume keys set it; double-click: 0 dB)")
                               : Text("Volume of the outputs (as the volume keys set it; double-click: 0 dB)"),
                           name: model.outputPairTitle(pair),
                           retroAccent: model.pairColor(pair) ?? .red)
             { db in
-                let new = Self.level(db)
+                let new = Volume.level(forDecibels: db)
                 model.updateVolume(for: pair) { $0.level = new }
             }
             .midiLearnable(.output(pair), .volume)
@@ -56,7 +44,7 @@ struct OutputFader: View {
             }
             .frame(minHeight: 120)
         }
-        .meterScale(Self.range, retro: true)
+        .meterScale(Volume.decibelRange, retro: true)
     }
 }
 

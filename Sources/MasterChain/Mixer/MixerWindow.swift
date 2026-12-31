@@ -32,59 +32,6 @@ final class InputMixerWindow: AppWindow {
     }
 }
 
-/// What the mixer window shows: the mixer, or the same routing as a matrix or a graph, or the
-/// rules for applications – one window for all of them.
-enum MixerTab: String, CaseIterable, Identifiable {
-    case mixer, matrix, effects, graph, rules
-
-    var id: String {
-        rawValue
-    }
-
-    var title: LocalizedStringKey {
-        switch self {
-        case .mixer: "Mixer"
-        case .matrix: "Matrix"
-        case .effects: "Effects"
-        case .graph: "Graph"
-        case .rules: "Rules"
-        }
-    }
-
-    /// The window's title on the tab.
-    var windowTitle: String {
-        switch self {
-        case .mixer: String(localized: "Mixer")
-        case .matrix: String(localized: "Matrix")
-        case .effects: String(localized: "Effects")
-        case .graph: String(localized: "Graph")
-        case .rules: String(localized: "Rules")
-        }
-    }
-
-    /// The window's content never smaller than this on the tab (tab bar included): smaller, its
-    /// content would stick out at both sides.
-    var minimumContentSize: CGSize {
-        switch self {
-        case .mixer: CGSize(width: 560, height: 500)
-        case .matrix: CGSize(width: 470, height: 360)
-        case .effects: CGSize(width: 760, height: 460)
-        case .graph: CGSize(width: 480, height: 360)
-        case .rules: CGSize(width: 680, height: 330)
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .mixer: "slider.vertical.3"
-        case .matrix: "square.grid.3x3"
-        case .effects: "slider.horizontal.3"
-        case .graph: "point.3.connected.trianglepath.dotted"
-        case .rules: "list.bullet.rectangle"
-        }
-    }
-}
-
 /// How much a scroll view's content is larger than the scroll view (the largest of those in
 /// a tab): what the window would need to show all of it.
 struct ScrollFitKey: PreferenceKey {

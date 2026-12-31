@@ -11,7 +11,7 @@ version uses too.
 
 ## Unreleased
 
-## 8.6 – 2026-12-31
+## 9.0 – 2026-12-31
 
 - Code: the app's views (menu, routing matrix, color settings) and the model get a mix's chain index from `ChainLayout.mixChain` instead of adding the engine's base themselves.
 - Code: which chain index is whose – output pairs, mix sources, mixes, post-fader chains, before and after the fader – is `ChainLayout` in MasterChainCore (with the engine's bases), with tests; the model's chain functions ask it.

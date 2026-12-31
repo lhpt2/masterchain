@@ -3,7 +3,7 @@ members = ["core", "engine", "ysfx", "lv2", "clap", "app", "ffi"]
 resolver = "2"
 
 [workspace.package]
-version = "8.6.0"
+version = "9.0.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 

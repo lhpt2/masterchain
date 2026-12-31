@@ -9,6 +9,9 @@ final class AppWindows: AppUI {
     let overview = OverviewWindow()
     let settings = SettingsWindow()
     let effects: EffectsWindowController
+    #if JSFX && !MINIMAL
+        let jsfxRenderers = JSFXRenderers()
+    #endif
     private unowned let model: RouterModel
 
     init(model: RouterModel) {
@@ -59,6 +62,16 @@ final class AppWindows: AppUI {
     func quit() {
         AppDelegate.quit()
     }
+
+    #if JSFX && !MINIMAL
+        func graphicsSize(_ slotID: UUID) -> CGSize? {
+            jsfxRenderers.renderer(slotID, model: model, embedded: false)?.size
+        }
+
+        func dropGraphics(where drop: (UUID) -> Bool) -> [UUID] {
+            jsfxRenderers.drop(where: drop)
+        }
+    #endif
 }
 
 extension RouterModel {

@@ -319,16 +319,11 @@ extension RouterModel {
             window.close()
         }
         #if JSFX && !MINIMAL
-            for (id, renderer) in jsfxRenderers where !slotIDs.contains(id) || (effectState.effectNodes[id] as? JSFXNode)?.info.hasGraphics != true {
-                if let window = viewState.jsfxGraphicsWindows[id] {
-                    window.close()
-                }
-                renderer.stop()
-                jsfxRenderers[id] = nil
-            }
-            for (id, renderer) in jsfxEmbeddedRenderers where !slotIDs.contains(id) || (effectState.effectNodes[id] as? JSFXNode)?.info.hasGraphics != true {
-                renderer.stop()
-                jsfxEmbeddedRenderers[id] = nil
+            let dropped = ui?.dropGraphics { [self] id in
+                !slotIDs.contains(id) || (effectState.effectNodes[id] as? JSFXNode)?.info.hasGraphics != true
+            } ?? []
+            for id in dropped {
+                viewState.jsfxGraphicsWindows[id]?.close()
             }
         #endif
         router.effects.setChains(chains)

@@ -102,33 +102,6 @@ extension RouterModel {
         }
     }
 
-    #if JSFX && !MINIMAL
-        func graphicsRenderer(_ slotID: UUID) -> JSFXGraphicsRenderer? {
-            if let renderer = jsfxRenderers[slotID] {
-                return renderer
-            }
-            guard let node = effectState.effectNodes[slotID] as? JSFXNode, node.info.hasGraphics else { return nil }
-            // The node changes on reload or sample rate changes; the renderer follows it.
-            let renderer = JSFXGraphicsRenderer(nodeProvider: { [weak self] in self?.effectState.effectNodes[slotID] as? JSFXNode })
-            jsfxRenderers[slotID] = renderer
-            return renderer
-        }
-    #endif
-    #if JSFX && !MINIMAL
-
-        /// The renderer of a JSFX slot's embedded view (mixer slots): the plugin draws at the
-        /// slot's size with `gfx_ext_flags & 1` set, like in REAPER's track and mixer panels.
-        func embeddedGraphicsRenderer(_ slotID: UUID) -> JSFXGraphicsRenderer? {
-            if let renderer = jsfxEmbeddedRenderers[slotID] {
-                return renderer
-            }
-            guard let node = effectState.effectNodes[slotID] as? JSFXNode, node.info.hasGraphics else { return nil }
-            let renderer = JSFXGraphicsRenderer(embedded: true) { [weak self] in self?.effectState.effectNodes[slotID] as? JSFXNode }
-            jsfxEmbeddedRenderers[slotID] = renderer
-            return renderer
-        }
-    #endif
-
     /// Whether an effect has its own window: plugins with graphics, and the 10-band EQ.
     func canOpenWindow(_ slotID: UUID) -> Bool {
         if jsfxInfo(slotID)?.hasGraphics == true || isRunningAudioUnit(slotID) || clapHasWindow(slotID) {

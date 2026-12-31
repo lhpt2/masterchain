@@ -24,6 +24,14 @@ protocol AppUI: AnyObject {
     func clickMenuBarMenu()
 
     func quit()
+
+    #if JSFX && !MINIMAL
+        /// A JSFX slot's graphics: their size (made if needed; nil without graphics), and the
+        /// renderers of the slots `drop` names stopped and forgotten (returns those of the
+        /// shared ones – their windows close).
+        func graphicsSize(_ slotID: UUID) -> CGSize?
+        func dropGraphics(where drop: (UUID) -> Bool) -> [UUID]
+    #endif
 }
 
 extension Notification.Name {

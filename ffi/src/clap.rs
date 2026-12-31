@@ -473,13 +473,20 @@ mod tests {
             mc_clap_state_free(std::ptr::null_mut(), 0);
             // Extra folders are looked in after the usual ones.
             let folder = CString::new("/tmp/masterchain-clap-test").unwrap();
+            // Setting them looks for plugins again: on macOS (main queue, see above) only set.
+            #[cfg(not(target_os = "macos"))]
             mc_clap_set_folders([folder.as_ptr()].as_ptr(), 1);
+            #[cfg(target_os = "macos")]
+            masterchain_clap::set_extra_paths(vec![folder.to_string_lossy().into_owned().into()]);
             let mut buffer = [0 as c_char; 512];
             let last = mc_clap_search_path_count() - 1;
             assert!(mc_clap_search_path(last, buffer.as_mut_ptr(), buffer.len()));
             assert_eq!(CStr::from_ptr(buffer.as_ptr()).to_str().unwrap(), "/tmp/masterchain-clap-test");
             assert!(!mc_clap_search_path(last + 1, buffer.as_mut_ptr(), buffer.len()));
+            #[cfg(not(target_os = "macos"))]
             mc_clap_set_folders(std::ptr::null(), 0);
+            #[cfg(target_os = "macos")]
+            masterchain_clap::set_extra_paths(Vec::new());
         }
     }
 }

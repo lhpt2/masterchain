@@ -2,16 +2,26 @@
 # Sets the release tags (annotated) and pushes them. Run in a clone of the repository.
 # From 1.9 on, a release is a branch release/<version> with a commit that sets the version
 # (Cargo.toml, Info.plist, CHANGELOG); the tag is on that commit.
-# Tags that exist on the right commit are left as they are; a tag on another commit is
+# Tags that exist on the right commit are left as they are (RETAG=1: set anew); a tag on another commit is
 # deleted (locally and on origin) and set anew on the commit listed here.
 # From 4.1 on, the versions follow the history of the branch multichannel (each tag on its
 # first-parent line), so some of their commits are merges into it.
 set -euo pipefail
+# RETAG=1: set every tag anew, also those on the right commit (e.g. after changing the tagger:
+# git config user.name / user.email).
+RETAG=${RETAG:-}
+echo "tagger: $(git config user.name) <$(git config user.email)>"
 
 # --force: local tags that differ from origin's (older ones, set by hand) are replaced, not refused
 git fetch --tags --force origin
 
 tags=(
+  "v0.1.0-linux b39b7bb MasterChain for Linux 0.1.0"
+  "v1.0-au_support 8e5a233 MasterChain 1.0 (Full)"
+  "v1.0-basic_jsfx b5aa8f1 MasterChain 1.0 (Basic)"
+  "v1.0-jsfx-graphics 7b321b0 MasterChain 1.0 (Graphics)"
+  "v1.0-minimal b49d9c1 MasterChain 1.0 (Minimal)"
+  "v1.1-swift-fallback 8e2df9d MasterChain 1.1: Rust foundation with the Swift fallback"
   "v1.0.1-jsfx-graphics c44758a MasterChain 1.0.1 (Graphics)"
   "v1.0.1-main bd3db9a MasterChain 1.0.1 (Basic)"
   "v1.0.1-minimal 6a876ba MasterChain 1.0.1 (Minimal)"
@@ -88,7 +98,7 @@ for entry in "${tags[@]}"; do
     commit=$(git rev-parse --short "$tip")
   fi
   if git rev-parse -q --verify "refs/tags/$name" >/dev/null; then
-    if [ "$(git rev-parse "$name^{commit}")" = "$(git rev-parse "$commit^{commit}")" ]; then
+    if [ -z "$RETAG" ] && [ "$(git rev-parse "$name^{commit}")" = "$(git rev-parse "$commit^{commit}")" ]; then
       echo "exists:  $name ($(git rev-parse --short "$name^{commit}"))"
     else
       old=$(git rev-parse --short "$name^{commit}")

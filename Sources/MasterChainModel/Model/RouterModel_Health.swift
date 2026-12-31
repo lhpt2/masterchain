@@ -94,6 +94,7 @@ extension RouterModel {
         let engineRate = router.sampleRate
         for uid in uids {
             guard let id = CA.deviceID(forUID: uid) else { continue }
+<<<<<<< HEAD
             var frames = Double(Self.latency(of: id, scope: kAudioObjectPropertyScopeOutput))
             if own {
                 frames += Double(CA.uint32(id, kAudioDevicePropertyBufferFrameSize))
@@ -104,6 +105,11 @@ extension RouterModel {
                 frames *= engineRate / rate
             }
             latencies[uid] = DeviceLatency(output: Int(frames.rounded()))
+=======
+            let frames = Double(Self.latency(of: id, scope: kAudioObjectPropertyScopeOutput))
+            latencies[uid] = DeviceLatency(output: DelayMath.engineFrames(frames, interfaceRate: CA.double(id, kAudioDevicePropertyNominalSampleRate),
+                                                                          engineRate: engineRate))
+>>>>>>> no-migrations
         }
         audioState.deviceLatencies = latencies
         audioState.inputLatency = Self.latency(of: router.aggregateID, scope: kAudioObjectPropertyScopeInput)
@@ -129,7 +135,7 @@ extension RouterModel {
         let rate = router.sampleRate > 0 ? router.sampleRate : 48000
         router.outputDelays.set(frames: outputPlaces().map { place in
             guard let place else { return 0 }
-            return Int((DelayCompensation.total(place.uid, index: place.index) / 1000 * rate).rounded())
+            return DelayMath.frames(ms: DelayCompensation.total(place.uid, index: place.index), rate: rate)
         })
     }
 
@@ -198,23 +204,15 @@ extension RouterModel {
 
     /// The output(s) with the smallest delay now – the reference the others are delayed to.
     package func delayReferenceName() -> String? {
-        let places = outputPlaces().compactMap(\.self)
-        guard let lowest = places.map({ DelayCompensation.total($0.uid, index: $0.index) }).min() else { return nil }
-        let latest = places.filter { DelayCompensation.total($0.uid, index: $0.index) == lowest }
-        let devices = Set(latest.map(\.uid))
+        let outputs = outputPlaces().compactMap(\.self).map { DelayMath.Output($0.uid, $0.index) }
+        let references = DelayMath.references(outputs) { DelayCompensation.total($0.uid, index: $0.index) }
+        guard !references.isEmpty else { return nil }
         // A whole interface, or its outputs by name.
-        return devices.map { uid in
-            let device = audioState.devices.first { $0.uid == uid }
-            let name = device?.name ?? uid
-            let all = places.filter { $0.uid == uid }.count
-            let these = latest.filter { $0.uid == uid }
-            if these.count == all {
-                return name
-            }
-            let outputs = these.map { place in
-                device.flatMap { place.index < $0.channelNames.count ? $0.channelNames[place.index] : nil }.map { $0.hasPrefix("\(place.index + 1)") ? $0 : "\(place.index + 1) \($0)" } ?? "\(place.index + 1)"
-            }
-            return "\(name): " + outputs.joined(separator: ", ")
+        return references.map { reference in
+            let device = audioState.devices.first { $0.uid == reference.uid }
+            let name = device?.name ?? reference.uid
+            guard let indices = reference.indices else { return name }
+            return "\(name): " + indices.map { DelayMath.outputName($0, channelNames: device?.channelNames ?? []) }.joined(separator: ", ")
         }.sorted().joined(separator: " · ")
     }
 
@@ -232,21 +230,25 @@ extension RouterModel {
     package func outputLatencyMS(_ pair: Int) -> Double? {
         let rate = router.sampleRate
         guard audioState.isRunning, rate > 0, let uid = interfaceUID(ofPair: pair) else { return nil }
-        let device = audioState.deviceLatencies[uid]?.output ?? 0
-        let buffers = 2 * max(runningBufferFrames, 0)
-        let frames = audioState.inputLatency + buffers + device
-        return Double(frames) / rate * 1000 + chainLatencyMS(pair) + outputDelayMS(pair)
+        return latency(ofPair: pair, uid: uid, rate: rate).totalMS
+    }
+
+    /// The parts of an output pair's latency now.
+    private func latency(ofPair pair: Int, uid: String, rate: Double) -> OutputLatency {
+        OutputLatency(rate: rate, inputFrames: audioState.inputLatency, bufferFrames: runningBufferFrames,
+                      interfaceFrames: audioState.deviceLatencies[uid]?.output ?? 0, pluginsMS: chainLatencyMS(pair),
+                      delayMS: outputDelayMS(pair))
     }
 
     /// The parts of `outputLatencyMS`, for its tooltip.
     package func outputLatencyParts(_ pair: Int) -> String {
         let rate = router.sampleRate
         guard rate > 0, let uid = interfaceUID(ofPair: pair) else { return "" }
-        func ms(_ frames: Int) -> String {
-            String(format: "%.1f ms", Double(frames) / rate * 1000)
+        func ms(_ value: Double) -> String {
+            String(format: "%.1f ms", value)
         }
-        let device = audioState.deviceLatencies[uid]?.output ?? 0
-        return String(localized: "In: \(ms(audioState.inputLatency)) · buffers: \(ms(2 * runningBufferFrames)) · plugins: \(String(format: "%.1f ms", chainLatencyMS(pair))) · delay: \(String(format: "%.1f ms", outputDelayMS(pair))) · interface out: \(ms(device))")
+        let parts = latency(ofPair: pair, uid: uid, rate: rate)
+        return String(localized: "In: \(ms(parts.inputMS)) · buffers: \(ms(parts.buffersMS)) · plugins: \(ms(parts.pluginsMS)) · delay: \(ms(parts.delayMS)) · interface out: \(ms(parts.interfaceMS))")
     }
 
     // MARK: When the interface goes

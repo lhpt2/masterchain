@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Code: which chain index is whose – output pairs, mix sources, mixes, post-fader chains, before and after the fader – is `ChainLayout` in MasterChainCore (with the engine's bases), with tests; the model's chain functions ask it.
 - Code: an output pair's name from its channels' names ("Main L", "Main R": "Main L/R") and swapping a mix's points on a pair are in MasterChainCore (`OutputNames`, `InputMix.RouteBit.mirrored`), with tests.
 - Tests: a scene recall test compares the docked mix (a double optional) without a compiler warning.
 - Code: taking a scene – what Recall Safe keeps of routing, volumes, bypass and auto gain, the mixer's choices (new applications, docked mix, polarity), the chains it takes along, effects this version can't run or doesn't know – is in MasterChainCore (`SceneRecall.swift`), with tests; the model loads and applies the result.

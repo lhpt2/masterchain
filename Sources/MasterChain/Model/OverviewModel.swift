@@ -230,10 +230,10 @@ extension RouterModel {
             }
         #endif
         #if JSFX && !MINIMAL
-            if case .jsfx = slot.kind, jsfxInfo(slot.id)?.hasGraphics == true, let renderer = graphicsRenderer(slot.id),
-               renderer.size.width > 0, renderer.size.height > 0
+            if case .jsfx = slot.kind, jsfxInfo(slot.id)?.hasGraphics == true, let size = ui?.graphicsSize(slot.id),
+               size.width > 0, size.height > 0
             {
-                return renderer.size
+                return size
             }
         #endif
         return nil

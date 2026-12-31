@@ -4,20 +4,6 @@ import MasterChainCore
 import MasterChainFoundation
 import SwiftUI
 
-/// What the model needs from an effect's own window (plugin graphics or EQ).
-@MainActor
-protocol EffectWindow: AnyObject {
-    /// Position, size and options, to remember open windows and save them with chains.
-    var windowState: ChainPreset.WindowState { get }
-    /// Called when position, size, placement or gain staging changed.
-    var onChange: (() -> Void)? { get set }
-    func show()
-    func close()
-    func setTitle(_ title: String)
-    func setPlacementControlsVisible(_ visible: Bool)
-    func restoreFrame(_ frame: NSRect)
-}
-
 /// What every effect's own window (JSFX graphics, EQ, Audio Unit) has in common: the window
 /// with its chrome (title bar buttons, badge, tint, placement), its frame and options to
 /// remember, a saved frame put back, gain staging switched. The subclasses bring the content
@@ -31,6 +17,10 @@ class PluginWindowController: NSObject, NSWindowDelegate, EffectWindow {
     var observers: [AnyCancellable] = []
     private let onClose: () -> Void
     var onChange: (() -> Void)?
+    /// Its own view; the Audio Unit and CLAP windows show an instance.
+    var shows: EffectWindowContent {
+        .own
+    }
 
     init(title: String, size: NSSize, minSize: NSSize, content: NSView, state: PluginWindowState,
          slotID: UUID, model: RouterModel, tint: PairWindowTint.Style = .strong,

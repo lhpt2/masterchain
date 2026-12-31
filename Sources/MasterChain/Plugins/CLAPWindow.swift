@@ -12,6 +12,9 @@
     final class CLAPWindowController: PluginWindowController {
         /// The instance it shows.
         let node: CLAPNode
+        override var shows: EffectWindowContent {
+            .clap(node)
+        }
         /// The plugin's interface in the middle, the gain staging strips left and right.
         private let host: FlippedView
         private let content: CLAPWindowContentView

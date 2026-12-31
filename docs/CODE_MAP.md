@@ -75,6 +75,7 @@ Executable target. SwiftUI/AppKit windows, the model (`RouterModel`).
 | [AppRules.swift](../Sources/MasterChain/Model/AppRules.swift) | *(no doc comment)* `excludedByRules`, `applyAppRules`, `startAppRules`, `appRulesChanged`, `loadAppRules`, `ruleCandidates`, `chooseRuleApplication` | `RouterModel` |
 | [AppUI.swift](../Sources/MasterChain/Model/AppUI.swift) | What the model asks of the app's UI: | `Notification.Name` |
 | [Debouncer.swift](../Sources/MasterChain/Model/Debouncer.swift) | Runs an action once, a moment after the last of a run of requests (a fader being dragged, several changes in a row); | `Debouncer` |
+| [EffectWindow.swift](../Sources/MasterChain/Model/EffectWindow.swift) | What the model needs from an effect's own window (plugin graphics or EQ). | `EffectWindowContent`, `PluginWindowRequest` |
 | [EffectsSelection.swift](../Sources/MasterChain/Model/EffectsSelection.swift) | Which pair and which slot the editor shows. | `EffectsSelection`, `JSFXBrowserMode` |
 | [FolderOrder.swift](../Sources/MasterChain/Model/FolderOrder.swift) | Where chains or presets are saved and read from, in an order set in Settings: | `FolderOrder` |
 | [GraphicsLoad.swift](../Sources/MasterChain/Model/GraphicsLoad.swift) | "Reduce graphics load" (menu): | `GraphicsLoad` |
@@ -148,10 +149,11 @@ Executable target. SwiftUI/AppKit windows, the model (`RouterModel`).
 | [JSFXInfo.swift](../Sources/MasterChain/Plugins/JSFXInfo.swift) | What the editor needs to know about a loaded JSFX plugin. | `JSFXInfo`, `JSFXLoadError` |
 | [JSFXNode.swift](../Sources/MasterChain/Plugins/JSFXNode.swift) | A JSFX plugin in a pair's effect chain: | `JSFXNode` |
 | [JSFXPresets.swift](../Sources/MasterChain/Plugins/JSFXPresets.swift) | Reading JSFX preset libraries (`.rpl`: | `JSFXPresets` |
+| [JSFXRenderers.swift](../Sources/MasterChain/Plugins/JSFXRenderers.swift) | The JSFX slots' graphics renderers (one per slot, shared by all places that show its graphics; |  |
 | [JSFXScan.swift](../Sources/MasterChain/Plugins/JSFXScan.swift) | *(no doc comment)* `scan` | `JSFXScanner` |
 | [JSFXViews.swift](../Sources/MasterChain/Plugins/JSFXViews.swift) | Lists the JSFX plugins found in the search folders, with search and folder settings. | `JSFXPresetsMenu`, `JSFXEditor`, `JSFXSliderControls`, `JSFXLoadErrorNote` |
 | [PluginBrowser.swift](../Sources/MasterChain/Plugins/PluginBrowser.swift) | What the plugin browser picked. | `PluginChoice`, `PluginRow`, `PluginBrowser` |
-| [PluginWindowController.swift](../Sources/MasterChain/Plugins/PluginWindowController.swift) | What the model needs from an effect's own window (plugin graphics or EQ). | `PluginWindowController`, `GainStagingFrameView` |
+| [PluginWindowController.swift](../Sources/MasterChain/Plugins/PluginWindowController.swift) | What every effect's own window (JSFX graphics, EQ, Audio Unit) has in common: | `PluginWindowController`, `GainStagingFrameView` |
 | [PluginWindowParts.swift](../Sources/MasterChain/Plugins/PluginWindowParts.swift) | What a plugin window shows: | `PluginWindowState`, `PluginWindowAccessory`, `PluginScaleToggle`, `PluginReloadButton`, `PluginRevealButton`, `CollapsibleControls` |
 | [PresetStorage.swift](../Sources/MasterChain/Plugins/PresetStorage.swift) | A JSFX preset: | `JSFXPreset`, `JSFXPresets`, `PluginStatePresets` |
 | [RackView.swift](../Sources/MasterChain/Plugins/RackView.swift) | A rack window: | `RackWindowController`, `RackTitleBarAccessory` |

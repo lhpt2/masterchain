@@ -279,12 +279,6 @@ final class RouterModel {
 
     #endif
 
-    #if JSFX && !MINIMAL
-        /// One graphics renderer per JSFX slot, shared by all places showing its graphics.
-        var jsfxRenderers: [UUID: JSFXGraphicsRenderer] = [:]
-        /// Renderers of the embedded views in the mixer's slots (own canvas size, `gfx_ext_flags` 1).
-        var jsfxEmbeddedRenderers: [UUID: JSFXGraphicsRenderer] = [:]
-    #endif
 
     #if AUDIO_UNITS
         /// The Audio Units' interfaces: kept, handed out, asked for (see `AUInterfaces`).

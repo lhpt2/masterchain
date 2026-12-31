@@ -16,6 +16,9 @@ final class AUWindowController: PluginWindowController {
     private var viewController: NSViewController?
     /// The unit whose interface this window shows.
     let unit: AUAudioUnit
+    override var shows: EffectWindowContent {
+        .audioUnit(unit)
+    }
 
     init(title: String, unit: AUAudioUnit, slotID: UUID, model: RouterModel,
          placement: RackPlacement, showPlacementControls: Bool = true, showGainStaging: Bool,

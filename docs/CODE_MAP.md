@@ -287,6 +287,7 @@ No Core Audio, no AppKit: data types, file formats through Rust, rules. `swift t
 | [LossyDecoding.swift](../Sources/MasterChainCore/LossyDecoding.swift) | An array that decodes the elements it can and skips the others – e.g. | `LossyArray` |
 | [MasterChainScene.swift](../Sources/MasterChainCore/MasterChainScene.swift) | The parts of a scene that can be saved and loaded on their own. | `ScenePart`, `MasterChainScene`, `MasterChainScene.Mixer`, `ChainPreset` |
 | [MixOperations.swift](../Sources/MasterChainCore/MixOperations.swift) | *(no doc comment)* `add`, `setPlaying`, `moving`, `ordered`, `order`, `followingLinkedGain`, `linkedGain`, `removingMix` | `InputMix` |
+| [MixRouting.swift](../Sources/MasterChainCore/MixRouting.swift) | Where the mixes play and what goes into them: | `InputMix`, `NewAppRouting`, `NewItemDefaults` |
 | [Mixer.swift](../Sources/MasterChainCore/Mixer.swift) | A source channel inside a (possibly interleaved) Float32 buffer. | `SourceChannel`, `Mixer` |
 | [MixerCore.swift](../Sources/MasterChainCore/MixerCore.swift) | What the input mixer does to the mixes, by the Rust foundation (`masterchain_core::mixer`, the same for every system): | `MixerCore` |
 | [MixerGroup.swift](../Sources/MasterChainCore/MixerGroup.swift) | A group of mixes: | `MixerGroup` |
@@ -482,6 +483,7 @@ MasterChainCoreTests, RustFoundationTests.
 | [JSFXScannerTests.swift](../Tests/MasterChainCoreTests/JSFXScannerTests.swift) | *(no doc comment)* `testEntriesFromScan`, `testNeedsGraphics`, `testReaperFolder`, `testFilter`, `testCategoriesAndFolders` | `JSFXScannerTests` |
 | [LoadSaveTests.swift](../Tests/MasterChainCoreTests/LoadSaveTests.swift) | Presets, chains and scenes through real files: | `LoadSaveTests` |
 | [MixOperationsTests.swift](../Tests/MasterChainCoreTests/MixOperationsTests.swift) | *(no doc comment)* `app`, `testAddKeepsSourcesUnique`, `testPlayingOnAPair`, `testMovingASource`, `testOrder`, `testLinkedGainFollows`, `testRemovingAMixShiftsTheRoutes` | `MixOperationsTests` |
+| [MixRoutingTests.swift](../Tests/MasterChainCoreTests/MixRoutingTests.swift) | *(no doc comment)* `testToggleOnAllPairs`, `testToggleOnPair`, `testIndicesOnPair`, `testOwnName`, `testEverythingElse`, `testNewAppMixes`, `testAppsToRoute`, `testMenuHiddenForNewPairs` | `MixRoutingTests` |
 | [MixerGroupTests.swift](../Tests/MasterChainCoreTests/MixerGroupTests.swift) | *(no doc comment)* `a`, `testLinksAndMutes`, `testShortName`, `testStoredGroupsOfAnOldKindAreLeftOut` | `MixerGroupTests` |
 | [MixerTests.swift](../Tests/MasterChainCoreTests/MixerTests.swift) | *(no doc comment)* `testDeviceInputsComeBeforeTheTap`, `testNoInput`, `testMonoInputFeedsBothSides`, `testTapOnly`, `testMultichannelTapUsesItsFirstTwoChannels`, `testMonoTapFeedsBothSides`, `testTapChannelCountLargerThanInputIsClamped`, `testTapComesAfterDeviceInputs` | `TapChannelIndexTests` |
 | [NewItemDefaultsTests.swift](../Tests/MasterChainCoreTests/NewItemDefaultsTests.swift) | *(no doc comment)* `testTypedFieldsKeepTheStoredTable`, `testEmptyAndClearedValues`, `testMenuShows` | `NewItemDefaultsTests` |

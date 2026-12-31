@@ -32,6 +32,30 @@ final class AppWindows: AppUI {
         overview.toggleOverlay(model: model)
     }
 
+    var isMixerVisible: Bool {
+        mixer.isVisible
+    }
+
+    var isSettingsVisible: Bool {
+        settings.isVisible
+    }
+
+    var isOverviewOpenAsWindow: Bool {
+        overview.isOpenAsWindow
+    }
+
+    func hideMixer() {
+        mixer.hide()
+    }
+
+    func hideSettings() {
+        settings.hide()
+    }
+
+    func closeOverview() {
+        overview.close()
+    }
+
     var isEffectsEditorVisible: Bool {
         effects.isVisible
     }

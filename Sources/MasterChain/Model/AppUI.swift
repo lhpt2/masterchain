@@ -12,6 +12,15 @@ protocol AppUI: AnyObject {
     func showOverview()
     func toggleOverviewOverlay()
 
+    /// For the toggles of remote control (open: closed again): whether a window is open, and
+    /// closing it. The overview counts as a window, not as the overlay.
+    var isMixerVisible: Bool { get }
+    var isSettingsVisible: Bool { get }
+    var isOverviewOpenAsWindow: Bool { get }
+    func hideMixer()
+    func hideSettings()
+    func closeOverview()
+
     /// The effects window: on a chain and slot (nil: what it showed last), with the plugin
     /// browser to add an effect or to replace `slotID`.
     var isEffectsEditorVisible: Bool { get }

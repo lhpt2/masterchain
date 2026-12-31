@@ -122,8 +122,8 @@ extension RouterModel {
             case "overview":
                 switch value("action")?.lowercased() {
                 case "show": showOverview()
-                case "toggle": if overviewWindow.isOpenAsWindow {
-                        overviewWindow.close()
+                case "toggle": if ui?.isOverviewOpenAsWindow == true {
+                        ui?.closeOverview()
                     } else {
                         showOverview()
                     }
@@ -136,14 +136,14 @@ extension RouterModel {
                     return
                 }
                 // toggle: closed if it shows that tab already
-                if value("action")?.lowercased() == "toggle", mixerWindow.isVisible, mixerState.mixerTab == tab {
-                    mixerWindow.hide()
+                if value("action")?.lowercased() == "toggle", ui?.isMixerVisible == true, mixerState.mixerTab == tab {
+                    ui?.hideMixer()
                 } else {
                     showMixer(tab)
                 }
             case "settings":
-                if value("action")?.lowercased() == "toggle", settingsWindow.isVisible {
-                    settingsWindow.hide()
+                if value("action")?.lowercased() == "toggle", ui?.isSettingsVisible == true {
+                    ui?.hideSettings()
                 } else {
                     showSettings()
                 }

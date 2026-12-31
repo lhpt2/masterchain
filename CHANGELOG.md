@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Code: the model opens the app's main windows (mixer, settings, overview, effects) and the menu bar menu through `AppUI` (`Model/AppUI.swift`); the app hands in its `AppWindows` at launch, which own them now. The model knows none of their types any more.
 - Code: the AppKit helpers the model drives (the open/save/question dialogs, the volume HUD, middle-button scrolling) are with the services in `System/`; the colour panel's target is with the model's colours; the minimal title bars' key is in `Keys`. What the model still needs of the UI is its windows only.
 - Code: the model's own data types out of the UI's files into `Model/` (the overview's columns and layouts, the rack interface modes and AU scaling, graphics load, pair colours, rack placement, the mixer window's tabs, the effects window's selection); the output faders' dB curve is `Volume.decibels(forLevel:)` / `level(forDecibels:)` in Core (with a test) instead of in the fader view. A step towards the model as a module of its own.
 - Settings file: the interfaces and outputs left out of delay alignment are saved too (`audio.delay_compensation_not_aligned`, with the delays themselves – this Mac's, not in a scene); restoring the settings lost them before. Two other keys are bookkeeping of this Mac and stay out on purpose (how many output pairs were seen, whether MasterChain set the interfaces' own levels) – all three are in `Keys` now, which the key check sees.

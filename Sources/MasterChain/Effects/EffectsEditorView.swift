@@ -145,7 +145,7 @@ struct EffectsEditorView: View {
             }
         #else
             if addsInWindow {
-                model.effectsWindow.showBrowser(pair: selection.pair)
+                model.addEffectWithBrowser(to: selection.pair)
             } else {
                 selection.jsfxBrowser = .add
             }
@@ -155,7 +155,7 @@ struct EffectsEditorView: View {
     /// The browser to replace an effect: here, or in the effects window (from the mixer's tab).
     private func replace(_ slotID: UUID) {
         if addsInWindow {
-            model.effectsWindow.showBrowser(pair: selection.pair, replacing: slotID)
+            model.replaceEffectWithBrowser(slotID, in: selection.pair)
         } else {
             selection.jsfxBrowser = .replace(slotID: slotID)
         }

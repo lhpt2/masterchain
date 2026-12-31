@@ -82,7 +82,7 @@ struct MixerWindowView: View {
             .help("The mixer, the routing as a matrix, the effects, the routing as a graph, the rules and defaults")
             // Named after the tab it shows.
             .onChange(of: model.mixerState.mixerTab, initial: true) { _, tab in
-                model.mixerWindow.window?.title = tab.windowTitle
+                model.windows?.mixer.window?.title = tab.windowTitle
             }
             // The effects tab shows the mix touched last in the mixer.
             .onChange(of: model.mixerState.mixerTab) { _, tab in
@@ -138,7 +138,7 @@ struct MixerWindowView: View {
     /// Larger for what the tab needs, and at least the tab's smallest size.
     private func fit() {
         fitsPending = false
-        model.mixerWindow.grow(by: CGSize(width: overflow.width == 0 ? 0 : overflow.width + 4,
+        model.windows?.mixer.grow(by: CGSize(width: overflow.width == 0 ? 0 : overflow.width + 4,
                                           height: overflow.height == 0 ? 0 : overflow.height + 4),
                                minimumContent: model.mixerState.mixerTab.minimumContentSize)
     }

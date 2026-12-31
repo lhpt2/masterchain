@@ -12,7 +12,10 @@ struct MasterChainApp: App {
     init() {
         // The settings file first: everything after reads the settings from it.
         SettingsFile.start()
-        _model = State(initialValue: RouterModel())
+        let model = RouterModel()
+        // Its windows: the model opens them through `ui` (it knows none of their types).
+        model.ui = AppWindows(model: model)
+        _model = State(initialValue: model)
     }
 
     var body: some Scene {
@@ -46,8 +49,6 @@ struct MasterChainApp: App {
 
 /// Opening MasterChain again while it runs (Finder, Spotlight, the Dock): the overview comes.
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    static let reopened = Notification.Name("MasterChainReopened")
-
     override init() {
         // Tooltips after 0.3 s instead of the system's 1.5 s (MasterChain explains much in them).
         Stored.defaults.register(defaults: ["NSInitialToolTipDelay": 300])
@@ -113,7 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
-        NotificationCenter.default.post(name: Self.reopened, object: nil)
+        NotificationCenter.default.post(name: .masterChainReopened, object: nil)
         return false
     }
 }

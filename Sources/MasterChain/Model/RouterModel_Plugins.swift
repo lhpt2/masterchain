@@ -241,11 +241,11 @@ extension RouterModel {
     }
 
     var isEffectsEditorVisible: Bool {
-        effectsWindow.isVisible
+        ui?.isEffectsEditorVisible ?? false
     }
 
     func hideEffectsEditor() {
-        effectsWindow.hide()
+        ui?.hideEffectsEditor()
     }
 
     /// Whether a rack window is open (`pair == nil`: the rack with all chains).
@@ -264,6 +264,6 @@ extension RouterModel {
     }
 
     func showEffectsEditor(pair: Int? = nil, slot: UUID? = nil) {
-        effectsWindow.show(pair: pair, slot: slot)
+        ui?.showEffectsEditor(pair: pair, slot: slot)
     }
 }

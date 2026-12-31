@@ -62,7 +62,7 @@ extension RouterModel {
         case "restart-audio":
             stop()
             start()
-        case "quit": AppDelegate.quit()
+        case "quit": ui?.quit()
         case "scene", "state":
             guard let name = value("name"), let scene = sceneLibrary.scene(named: name) else {
                 audioState.errorMessage = String(localized: "No scene named “\(value("name") ?? "")”.")
@@ -108,15 +108,15 @@ extension RouterModel {
                 }
             }
         case "menu":
-            let open = MenuBarMenu.isOpen
+            let open = ui?.isMenuBarMenuOpen ?? false
             switch value("action")?.lowercased() {
             case "show": if !open {
-                    MenuBarMenu.click()
+                    ui?.clickMenuBarMenu()
                 }
             case "hide": if open {
-                    MenuBarMenu.click()
+                    ui?.clickMenuBarMenu()
                 }
-            default: MenuBarMenu.click()
+            default: ui?.clickMenuBarMenu()
             }
         #if !MINIMAL
             case "overview":

@@ -112,12 +112,12 @@ extension RouterModel {
 
     /// Opens the effects window on a chain with the plugin browser, to add an effect.
     func addEffectWithBrowser(to pair: Int) {
-        effectsWindow.showBrowser(pair: pair)
+        ui?.showPluginBrowser(pair: pair, replacing: nil)
     }
 
     /// Opens the effects window with the plugin browser, to replace an effect.
     func replaceEffectWithBrowser(_ slotID: UUID, in pair: Int) {
-        effectsWindow.showBrowser(pair: pair, replacing: slotID)
+        ui?.showPluginBrowser(pair: pair, replacing: slotID)
     }
 
     func updateSlot(_ id: UUID, in pair: Int, _ change: (inout EffectSlot) -> Void) {

@@ -95,7 +95,7 @@ extension RouterModel {
             MainActor.assumeIsolated { self?.captureJSFXStates() }
         }
         #if !MINIMAL
-            reopenObserver = NotificationCenter.default.addObserver(forName: AppDelegate.reopened, object: nil, queue: .main) { [weak self] _ in
+            reopenObserver = NotificationCenter.default.addObserver(forName: .masterChainReopened, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.showOverview() }
             }
         #endif

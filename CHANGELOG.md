@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- README: building from a clone with `make` (clone, `make install`, the main make commands).
 - README: installing with Homebrew (`brew install --cask lhpt2/tap/masterchain`), upgrading and removing it.
 - Tools: `tag-releases.sh` also lists the six oldest tags, prints the tagger first and sets every tag anew with `RETAG=1` (e.g. after changing `git config user.email`).
 - Tools: `tag-releases.sh` lists the commits under their new IDs (the history was rewritten so that all commits carry the GitHub account lhpt2).

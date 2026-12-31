@@ -506,10 +506,11 @@ extension StereoRouter {
         #if MINIMAL
             _ = outputDeviceUID
             return nil
+        #else
+            guard Stored.bool(Keys.ownOutputStreams, true), InterfaceCombination.isCombined(outputDeviceUID),
+                  let combination = InterfaceCombination.current, !combination.members.isEmpty else { return nil }
+            return combination
         #endif
-        guard Stored.bool(Keys.ownOutputStreams, true), InterfaceCombination.isCombined(outputDeviceUID),
-              let combination = InterfaceCombination.current, !combination.members.isEmpty else { return nil }
-        return combination
     }
 
     /// `onlyTaps`: no interface in it – the engine runs on the taps' clock, the interfaces play

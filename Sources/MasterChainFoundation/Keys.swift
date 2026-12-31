@@ -8,6 +8,8 @@ package enum Keys {
     package static let auCrashedAtQuit = "auCrashedAtQuit"
     package static let auFolders = "auFolders"
     package static let clapFolders = "clapFolders"
+    /// Windows with the glass look (Settings → Display).
+    package static let glassWindows = "glassWindows"
     /// Whether the standard MasterChain devices (Tab 1, 2 …) are made by default, and how many.
     package static let masterChainDevicesByDefault = "masterChainDevicesByDefault"
     package static let masterChainDeviceCount = "masterChainDeviceCount"
@@ -16,6 +18,10 @@ package enum Keys {
     /// The saved chain applications without a rule get in their mixes (Rules).
     package static let newAppChain = "newAppChain"
     package static let outputDefaultChains = "outputDefaultChains"
+    /// Real-time mode (Settings → Audio): audio first – graphics refresh less often too.
+    package static let realtimeMode = "realtimeMode"
+    /// "Reduce graphics load" (menu): plugin graphics, meters and previews refresh less often.
+    package static let reduceGraphics = "reduceGraphics"
     package static let sceneLoadWithoutRestart = "scenes.load_without_restart"
     /// Seconds a recalled scene's levels take to arrive (0: at once).
     package static let sceneCrossfade = "scenes.crossfade"

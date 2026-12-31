@@ -12,7 +12,7 @@ extension StereoRouter {
     /// Returns the buffer size it runs with (frames). Setup queue: doesn't touch `bufferFrames`.
     func applyBufferSize() -> UInt32 {
         let defaults = Stored.defaults
-        if defaults.bool(forKey: GraphicsLoad.realtimeKey) {
+        if defaults.bool(forKey: Keys.realtimeMode) {
             let wanted = UInt32(clamping: max(defaults.integer(forKey: Keys.realtimeBufferFrames), 0))
             let frames = wanted > 0 ? wanted : 128
             let range = CA.bufferFrameRange(aggregateID) ?? frames ... frames

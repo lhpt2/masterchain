@@ -7,9 +7,6 @@ import MasterChainFoundation
 /// (also under the title bar); the content's own backgrounds stay as they are.
 /// Main thread only, like `PairWindowTint`.
 enum WindowGlass {
-    /// UserDefaults key of the setting (also read by views, e.g. the EQ curve's backing).
-    static let defaultsKey = "glassWindows"
-
     /// Puts glass behind the window's content (or updates its tint).
     static func install(in window: NSWindow, tint: NSColor?) {
         guard let content = window.contentView, let frame = content.superview else { return }

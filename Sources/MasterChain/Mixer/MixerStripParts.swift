@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import MasterChainCore
+import MasterChainModel
 import SwiftUI
 
 /// Below every strip's fader: the same height in all strips (a mix's outputs, the stereo mix's

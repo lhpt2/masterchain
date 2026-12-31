@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import MasterChainCore
+import MasterChainModel
 import SwiftUI
 
 /// The overview: columns of plugins with their graphics on top, the mixer below.

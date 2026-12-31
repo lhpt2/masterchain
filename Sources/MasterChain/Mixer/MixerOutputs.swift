@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import MasterChainCore
+import MasterChainModel
 import SwiftUI
 
 /// The outputs as strips (when shown): each pair with its effect chain, mute, volume and meters

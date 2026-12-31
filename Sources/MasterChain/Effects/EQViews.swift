@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import MasterChainCore
 import MasterChainFoundation
+import MasterChainModel
 import SwiftUI
 
 /// Presets of the 10-band EQ, like the JSFX plugins' menu (same RPL format): the built-in

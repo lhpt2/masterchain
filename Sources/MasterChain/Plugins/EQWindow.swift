@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import MasterChainCore
+import MasterChainModel
 import SwiftUI
 
 /// Contents of a 10-band EQ's own window: the curve, and – with the gain staging button – the

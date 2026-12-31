@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import MasterChainModel
 
 #if JSFX && !MINIMAL
     /// The JSFX slots' graphics renderers (one per slot, shared by all places that show its

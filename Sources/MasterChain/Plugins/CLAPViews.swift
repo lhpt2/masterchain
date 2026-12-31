@@ -1,5 +1,6 @@
 #if CLAP
     import MasterChainCore
+    import MasterChainModel
     import SwiftUI
 
     /// A CLAP effect in the effects window: name, a button to pick another one, its parameters.

@@ -1,5 +1,6 @@
 import AppKit
 import MasterChainCore
+import MasterChainModel
 import SwiftUI
 
 /// What a speaker's or headphones' own volume buttons change besides the outputs on it.

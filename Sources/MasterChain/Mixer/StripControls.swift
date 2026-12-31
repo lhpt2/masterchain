@@ -1,5 +1,6 @@
 import MasterChainAudio
 import MasterChainCore
+import MasterChainModel
 import SwiftUI
 
 // The strips' controls, the same in the mixer's strips and beside a chain in the effects window:

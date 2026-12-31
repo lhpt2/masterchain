@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import MasterChainAudio
 import MasterChainCore
+import MasterChainModel
 import SwiftUI
 
 /// What a dragged source looks like.

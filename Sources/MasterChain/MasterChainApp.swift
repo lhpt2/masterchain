@@ -2,6 +2,7 @@ import AppKit
 import MasterChainAudio
 import MasterChainCore
 import MasterChainFoundation
+import MasterChainModel
 import SwiftUI
 
 @main

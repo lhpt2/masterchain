@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import MasterChainCore
 import MasterChainFoundation
+import MasterChainModel
 import SwiftUI
 
 /// A mix as in REAPER's mixer: a strip per source, then the mix's own strip (folded: only that).

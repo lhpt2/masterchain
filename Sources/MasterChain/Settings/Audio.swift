@@ -441,72 +441,16 @@ struct ChannelNamesSection: View {
     }
 }
 
-/// One channel's own name; taken when the field is left or Return is pressed.
-struct ChannelNameField: View {
-    @Environment(RouterModel.self) private var model
-    let device: String
-    let channel: Int
-    let inputs: Bool
-    /// Shown while it has no name of its own (default: "Output n" / "Input n").
-    var placeholder: String?
-    @State private var text = ""
-    @State private var loaded = false
-    @State private var pendingSave: DispatchWorkItem?
-    @FocusState private var focused: Bool
-
-    private var stored: String {
-        ChannelNaming.name(device: device, channel: channel, inputs: inputs) ?? ""
-    }
-
-    var body: some View {
-        // No label (in a form it would push the text to the right): the default name as prompt,
-        // the text from the left.
-        TextField("", text: $text,
-                  prompt: Text(placeholder ?? (inputs ? String(localized: "Input \(channel)") : String(localized: "Output \(channel)"))))
-            .labelsHidden()
-            .multilineTextAlignment(.leading)
-            .frame(maxWidth: .infinity)
-            .focused($focused)
-            .onAppear {
-                text = stored
-                loaded = true
-            }
-            // Kept as it is typed (a moment after the last key), with Return, and when the field
-            // is left – whichever comes first.
-            .onChange(of: text) { _, new in
-                guard loaded, new != stored else { return }
-                pendingSave?.cancel()
-                let work = DispatchWorkItem { save() }
-                pendingSave = work
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
-            }
-            .onSubmit(save)
-            .onChange(of: focused) {
-                _, isFocused in if !isFocused {
-                    save()
-                }
-            }
-            .onDisappear(perform: save)
-    }
-
-    private func save() {
-        pendingSave?.cancel()
-        pendingSave = nil
-        guard loaded, text != stored else { return }
-        ChannelNaming.set(text, device: device, channel: channel, inputs: inputs)
-        ChannelNaming.writeToDevice(device)
-        model.refreshDevices()
-    }
-}
-
-/// Your name for one of MasterChain's channels (combination): taken as typed (a moment after
-/// the last key), with Return and when the field is left – at once, no new audio setup.
-struct CombinedChannelNameField: View {
-    @Environment(RouterModel.self) private var model
-    let number: Int
-    let inputs: Bool
+/// A name typed in, kept as it is typed (a moment after the last key), with Return and when the
+/// field is left – whichever comes first. No label (in a form it would push the text to the
+/// right): the default name as prompt, the text from the left. Follows `stored` while not being
+/// edited.
+struct SavedAsTypedField: View {
     let stored: String
     let placeholder: String
+    /// Whether the text is a change to `stored` (to be saved).
+    var isChange: (_ text: String, _ stored: String) -> Bool = { $0 != $1 }
+    let save: (String) -> Void
     @State private var text = ""
     @State private var loaded = false
     @State private var pendingSave: DispatchWorkItem?
@@ -522,32 +466,67 @@ struct CombinedChannelNameField: View {
                 text = stored
                 loaded = true
             }
-            .onChange(of: stored) {
-                _, new in if !focused {
+            .onChange(of: stored) { _, new in
+                if !focused {
                     text = new
                 }
             }
             .onChange(of: text) { _, new in
-                guard loaded, new != stored else { return }
+                guard loaded, isChange(new, stored) else { return }
                 pendingSave?.cancel()
-                let work = DispatchWorkItem { save() }
+                let work = DispatchWorkItem { commit() }
                 pendingSave = work
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
             }
-            .onSubmit(save)
-            .onChange(of: focused) {
-                _, isFocused in if !isFocused {
-                    save()
+            .onSubmit(commit)
+            .onChange(of: focused) { _, isFocused in
+                if !isFocused {
+                    commit()
                 }
             }
-            .onDisappear(perform: save)
+            .onDisappear(perform: commit)
     }
 
-    private func save() {
+    private func commit() {
         pendingSave?.cancel()
         pendingSave = nil
-        guard loaded, text.trimmingCharacters(in: .whitespaces) != stored else { return }
-        model.renameCombinedChannel(number, inputs: inputs, to: text)
+        guard loaded, isChange(text, stored) else { return }
+        save(text)
+    }
+}
+
+/// One channel's own name.
+struct ChannelNameField: View {
+    @Environment(RouterModel.self) private var model
+    let device: String
+    let channel: Int
+    let inputs: Bool
+    /// Shown while it has no name of its own (default: "Output n" / "Input n").
+    var placeholder: String?
+
+    var body: some View {
+        SavedAsTypedField(stored: ChannelNaming.name(device: device, channel: channel, inputs: inputs) ?? "",
+                          placeholder: placeholder ?? (inputs ? String(localized: "Input \(channel)") : String(localized: "Output \(channel)"))) { text in
+            ChannelNaming.set(text, device: device, channel: channel, inputs: inputs)
+            ChannelNaming.writeToDevice(device)
+            model.refreshDevices()
+        }
+    }
+}
+
+/// Your name for one of MasterChain's channels (combination): at once, no new audio setup.
+struct CombinedChannelNameField: View {
+    @Environment(RouterModel.self) private var model
+    let number: Int
+    let inputs: Bool
+    let stored: String
+    let placeholder: String
+
+    var body: some View {
+        SavedAsTypedField(stored: stored, placeholder: placeholder,
+                          isChange: { text, stored in text.trimmingCharacters(in: .whitespaces) != stored }) { text in
+            model.renameCombinedChannel(number, inputs: inputs, to: text)
+        }
     }
 }
 

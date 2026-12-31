@@ -118,7 +118,7 @@ final class RouterModel {
     }
 
     func pushSafetyLimit() {
-        router.setSafetyLimit(safetyMute ? Float(pow(10, safetyLimitDB / 20)) : 0)
+        router.setSafetyLimit(safetyMute ? Float(Decibels.gain(safetyLimitDB)) : 0)
     }
 
     /// The output pairs in a safety mute mask.
@@ -136,7 +136,7 @@ final class RouterModel {
 
     /// The sources' input gains (linear, negative for an inverted polarity) to the engine.
     func pushSourceInputGains() {
-        var gains = sourceInputGains.mapValues { Float(pow(10, $0 / 20)) }
+        var gains = sourceInputGains.mapValues { Float(Decibels.gain($0)) }
         for key in invertedSources {
             gains[key] = -(gains[key] ?? 1)
         }

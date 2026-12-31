@@ -4,13 +4,9 @@ import MasterChainFoundation
 /// "Reduce graphics load" (menu): plugin graphics, meters and previews refresh less often, to
 /// keep the Mac responsive with many plugins on screen. Audio is not affected.
 enum GraphicsLoad {
-    static let defaultsKey = "reduceGraphics"
-
-    /// The real-time mode (Settings → Audio) reduces them too: audio first.
-    static let realtimeKey = "realtimeMode"
-
+    /// Reduced: by the menu's setting, or by the real-time mode (Settings → Audio): audio first.
     static var reduced: Bool {
-        Stored.defaults.bool(forKey: defaultsKey) || Stored.defaults.bool(forKey: realtimeKey)
+        Stored.defaults.bool(forKey: Keys.reduceGraphics) || Stored.defaults.bool(forKey: Keys.realtimeMode)
     }
 
     /// Settings → Windows: how often meters refresh, and at most plugin graphics (per second).

@@ -11,7 +11,7 @@ extension StereoRouter {
 
     /// Returns pointer + stride for a channel, counted across all buffers.
     @inline(__always)
-    static func channel(_ list: UnsafeMutableAudioBufferListPointer, _ flatIndex: Int) -> SourceChannel? {
+    package static func channel(_ list: UnsafeMutableAudioBufferListPointer, _ flatIndex: Int) -> SourceChannel? {
         var base = 0
         for buffer in list {
             let channels = Int(buffer.mNumberChannels)
@@ -28,7 +28,7 @@ extension StereoRouter {
 
     /// Mutable pointer + stride for an output channel, counted across all buffers.
     @inline(__always)
-    static func outputChannel(_ list: UnsafeMutableAudioBufferListPointer, _ flatIndex: Int)
+    package static func outputChannel(_ list: UnsafeMutableAudioBufferListPointer, _ flatIndex: Int)
         -> (data: UnsafeMutablePointer<Float>, stride: Int, frames: Int)?
     {
         var base = 0
@@ -45,14 +45,14 @@ extension StereoRouter {
     }
 
     /// The captured applications as the audio thread sees them (see `appCountPtr`).
-    struct AppChannels {
-        let count: UnsafeMutablePointer<Int>
-        let taps: UnsafeMutablePointer<Int>
-        let slots: UnsafeMutablePointer<Int>
-        let widths: UnsafeMutablePointer<Int>
-        let deviceInputs: UnsafeMutablePointer<Int>
+    package struct AppChannels {
+        package let count: UnsafeMutablePointer<Int>
+        package let taps: UnsafeMutablePointer<Int>
+        package let slots: UnsafeMutablePointer<Int>
+        package let widths: UnsafeMutablePointer<Int>
+        package let deviceInputs: UnsafeMutablePointer<Int>
         /// Their channel descriptions for the engine (`maxAppChannels` each).
-        let inputs: UnsafeMutablePointer<McInput>
+        package let inputs: UnsafeMutablePointer<McInput>
     }
 
     /// One I/O cycle through the shared engine: it gets the channels where Core Audio has them.
@@ -60,7 +60,7 @@ extension StereoRouter {
     /// captures' taps (two channels per application, a device stream's channels).
     /// Returns how many outputs the engine wrote.
     @discardableResult
-    static func render(engine: OpaquePointer,
+    package static func render(engine: OpaquePointer,
                        input: UnsafeMutableAudioBufferListPointer,
                        output: UnsafeMutableAudioBufferListPointer,
                        tapChannels: Int,

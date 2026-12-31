@@ -2,6 +2,7 @@ import AppKit
 import AudioToolbox
 import AVFoundation
 import Foundation
+import MasterChainAudio
 import MasterChainCore
 
 /// CLAP effects on the Mac (the Full edition): their nodes, interfaces, folders, and moving a

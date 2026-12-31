@@ -197,7 +197,7 @@ struct EQCurveView: View {
     let profile: EQProfile
     private let sampleRate = 48000.0
     /// On glass windows the curve keeps a solid backing, so it stays readable on any background.
-    @AppStorage(WindowGlass.defaultsKey) private var glass = false
+    @AppStorage(Keys.glassWindows) private var glass = false
 
     var body: some View {
         Canvas { context, size in

@@ -261,11 +261,11 @@ enum PairWindowTint {
                 }
             }
             // Back from minimal without a tint or glass: a normal title bar again.
-            if !minimal, color == nil, !Stored.defaults.bool(forKey: WindowGlass.defaultsKey) {
+            if !minimal, color == nil, !Stored.defaults.bool(forKey: Keys.glassWindows) {
                 window.titlebarAppearsTransparent = false
             }
         }
-        if Stored.defaults.bool(forKey: WindowGlass.defaultsKey) {
+        if Stored.defaults.bool(forKey: Keys.glassWindows) {
             // Translucent background; the pair color tints the glass.
             WindowGlass.install(in: window, tint: color.map { NSColor($0).withAlphaComponent(style.titleBarTint * 1.5) })
             if let color {

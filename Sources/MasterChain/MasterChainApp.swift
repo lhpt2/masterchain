@@ -1,4 +1,5 @@
 import AppKit
+import MasterChainAudio
 import MasterChainCore
 import MasterChainFoundation
 import SwiftUI

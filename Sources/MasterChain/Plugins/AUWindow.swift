@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 import Combine
 import CoreAudioKit
+import MasterChainAudio
 import MasterChainCore
 import MasterChainFoundation
 import SwiftUI

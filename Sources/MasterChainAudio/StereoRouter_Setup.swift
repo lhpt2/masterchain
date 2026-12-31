@@ -9,18 +9,18 @@ import MasterChainRust
 extension StereoRouter {
     /// Tapping "MasterChain System" (an aggregate device: a tap on it delivers silence): the
     /// global tap instead, without the processes that play elsewhere (`onMasterChainDevices`).
-    var tapsSystemDevice: Bool {
+    package var tapsSystemDevice: Bool {
         tappedDeviceUID == MasterChainDevices.systemUID
     }
 
     /// The device the applications' taps are on (nil: wherever they play).
-    var appTapDeviceUID: String? {
+    package var appTapDeviceUID: String? {
         tapsSystemDevice ? nil : tappedDeviceUID
     }
 
     /// The device an application's tap is on: one it plays to alone with more than two channels
     /// (surround to BlackHole, say – all of them taken), else `appTapDeviceUID`.
-    func appTapDevice(for processes: [AudioObjectID]) -> String? {
+    package func appTapDevice(for processes: [AudioObjectID]) -> String? {
         let devices = Set(processes.flatMap { CA.outputDevices(ofProcess: $0) })
         guard devices.count == 1, let uid = devices.first, uid != tappedDeviceUID, !uid.hasPrefix(MasterChainDevices.uidPrefix),
               CA.aggregateSubDevices(ofUID: uid) == nil, let id = CA.deviceID(forUID: uid),
@@ -28,7 +28,7 @@ extension StereoRouter {
         return uid
     }
 
-    func mainTapDescription(excluding exclude: [AudioObjectID]) -> CATapDescription {
+    package func mainTapDescription(excluding exclude: [AudioObjectID]) -> CATapDescription {
         let description = if let outputUID = tappedDeviceUID, !tapsSystemDevice {
             // Tap the system output device's first stream as it is. A stereo mixdown would
             // average a multichannel device's channels – on a 4-channel interface (apps playing
@@ -50,7 +50,7 @@ extension StereoRouter {
     /// Only what it plays to the captured output (`deviceUID`, the system output): what it sends
     /// elsewhere – e.g. browser tabs sent to a MasterChain device – isn't taken (or muted) here.
     /// `listening`: not muted (only for its meter).
-    static func appTapDescription(_ processes: [AudioObjectID], uuid: UUID, bundleID: String,
+    package static func appTapDescription(_ processes: [AudioObjectID], uuid: UUID, bundleID: String,
                                   deviceUID: String?, listening: Bool = false) -> CATapDescription
     {
         let description = deviceUID.map { CATapDescription(processes: processes, deviceUID: $0, stream: 0) }
@@ -63,7 +63,7 @@ extension StereoRouter {
     }
 
     /// The processes the main tap leaves out: ourselves and the captured applications'.
-    func excludedProcesses(_ appProcesses: [[AudioObjectID]]) -> [AudioObjectID] {
+    package func excludedProcesses(_ appProcesses: [[AudioObjectID]]) -> [AudioObjectID] {
         let own = CA.processObject(for: getpid()).map { [$0] } ?? []
         // And the applications rules leave out of the stereo mix.
         let processes = excludedApps.isEmpty ? [] : CA.audioProcesses()
@@ -71,7 +71,7 @@ extension StereoRouter {
         return own + Array(Set(appProcesses.flatMap(\.self) + onMasterChainDevices() + ruled)).sorted()
     }
 
-    func setExcludedApps(_ apps: Set<String>) {
+    package func setExcludedApps(_ apps: Set<String>) {
         // While setting up, the setup queue reads them: afterwards.
         if isSettingUp {
             exclusionsAfterSetup = apps
@@ -83,7 +83,7 @@ extension StereoRouter {
     }
 
     /// The stereo mix's tap leaves out what it should now (live).
-    func refreshExclusions() {
+    package func refreshExclusions() {
         guard isRunning, tapID != kAudioObjectUnknown else { return }
         let excluded = excludedProcesses(mutedCaptureProcesses)
         if excluded != mainTapExcluded, Self.update(tap: tapID, mainTapDescription(excluding: excluded)) {
@@ -99,7 +99,7 @@ extension StereoRouter {
     /// `MasterChainDevices.alsoPlayingElsewhere`).
     /// On "MasterChain System": the processes that play elsewhere (not to it) – the global tap
     /// takes only what plays to it.
-    func onMasterChainDevices() -> [AudioObjectID] {
+    package func onMasterChainDevices() -> [AudioObjectID] {
         guard capturesAll || tapsSystemDevice else { return [] }
         return CA.audioProcessInfos().filter { process in
             !process.outputDevices.isEmpty && (tapsSystemDevice
@@ -108,7 +108,7 @@ extension StereoRouter {
         }.map(\.object)
     }
 
-    func followMasterChainDevicePlayers() {
+    package func followMasterChainDevicePlayers() {
         exclusionTimer?.invalidate()
         exclusionTimer = nil
         guard capturesAll || tapsSystemDevice else { return }
@@ -121,7 +121,7 @@ extension StereoRouter {
         }
     }
 
-    func createTap(deviceUID: String?) throws {
+    package func createTap(deviceUID: String?) throws {
         tappedDeviceUID = deviceUID
         createAppTaps()
         tapUUID = UUID()
@@ -136,7 +136,7 @@ extension StereoRouter {
     /// One tap per capture: an application's processes (those that can't be tapped now get
     /// none: audio is set up anew once they play, see `followAppProcesses`), or whatever plays
     /// to a device (muted there: it plays through its mixes only).
-    func createAppTaps() {
+    package func createAppTaps() {
         let processes = CA.audioProcesses()
         let own = CA.processObject(for: getpid()).map { [$0] } ?? []
         // Set up anew: no dormant taps, the free places closed (the engine finds each capture by
@@ -151,13 +151,13 @@ extension StereoRouter {
         }
     }
 
-    var spareCount: Int {
+    package var spareCount: Int {
         dormantTargets.values.filter { $0 == Self.spareTarget }.count
     }
 
     /// What could get a dormant tap now: the running applications that use audio and the
     /// MasterChain devices, without a tap (captured or dormant).
-    func dormantCandidates(processes: [(object: AudioObjectID, bundleID: String)]) -> [String] {
+    package func dormantCandidates(processes: [(object: AudioObjectID, bundleID: String)]) -> [String] {
         let ownBundle = Bundle.main.bundleIdentifier
         let captured = Set(capturedApps.filter { !$0.isEmpty }.map(Self.target)).union(dormantTargets.values)
         var targets: [String] = []
@@ -183,7 +183,7 @@ extension StereoRouter {
     /// Makes dormant taps for these (as many as there is room for), at the end of the captures'
     /// places; returns the new taps' IDs.
     @discardableResult
-    func makeDormantTaps(_ targets: [String], processes: [(object: AudioObjectID, bundleID: String)],
+    package func makeDormantTaps(_ targets: [String], processes: [(object: AudioObjectID, bundleID: String)],
                          own: [AudioObjectID]) -> [AudioObjectID]
     {
         let room = max(0, Self.maxApps - capturedApps.count - Self.freeCapturePlaces)
@@ -206,7 +206,7 @@ extension StereoRouter {
     /// Dormant taps, made with the aggregate: one for every running application that uses audio
     /// and every MasterChain device, not captured now – a capture of one of them later takes its
     /// tap over, and the aggregate (and what plays through it) isn't reconfigured even then.
-    func addDormantTaps(processes: [(object: AudioObjectID, bundleID: String)], own: [AudioObjectID]) {
+    package func addDormantTaps(processes: [(object: AudioObjectID, bundleID: String)], own: [AudioObjectID]) {
         makeDormantTaps(dormantCandidates(processes: processes) + Array(repeating: Self.spareTarget, count: Self.spareTaps),
                         processes: processes, own: own)
         if !dormantTargets.isEmpty {
@@ -215,7 +215,7 @@ extension StereoRouter {
         }
     }
 
-    func scheduleDormantTapsForNewApps() {
+    package func scheduleDormantTapsForNewApps() {
         pendingDormantTaps?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.addDormantTapsForNewApps() }
         pendingDormantTaps = work
@@ -225,7 +225,7 @@ extension StereoRouter {
     /// The applications that started since audio was set up (and use audio) get their dormant
     /// tap now – the aggregate changes once, when the application starts, not later when it is
     /// first captured.
-    func addDormantTapsForNewApps() {
+    package func addDormantTapsForNewApps() {
         guard isRunning, aggregateID != kAudioObjectUnknown, tapID != kAudioObjectUnknown else { return }
         let processes = CA.audioProcesses()
         let candidates = dormantCandidates(processes: processes)
@@ -275,7 +275,7 @@ extension StereoRouter {
     /// A capture's tap: an application's processes, or whatever plays to a device (muted there:
     /// it plays through its mixes only). Unknown ID if it can't be made (e.g. the application
     /// doesn't play yet; an empty key: a free place).
-    func makeTap(for key: String, processes: [(object: AudioObjectID, bundleID: String)],
+    package func makeTap(for key: String, processes: [(object: AudioObjectID, bundleID: String)],
                  own: [AudioObjectID]) -> (id: AudioObjectID, uuid: UUID, processes: [AudioObjectID], channels: Int)
     {
         let uuid = UUID()
@@ -312,7 +312,7 @@ extension StereoRouter {
 
     /// The taps laid out once more a moment later, and checked: their channels arrive only once
     /// audio runs (after a start, or taps added or made anew).
-    func relayoutTapsSoon() {
+    package func relayoutTapsSoon() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
             guard let self, isRunning else { return }
             layoutTaps()
@@ -324,7 +324,7 @@ extension StereoRouter {
     /// the main tap), for the audio thread.
     /// In the order the aggregate reports its taps (read back when it is running): their
     /// channels come in that order after the main tap's.
-    func layoutTaps() {
+    package func layoutTaps() {
         let active = (0 ..< appTaps.count).filter { appTaps[$0].id != kAudioObjectUnknown && appTaps[$0].channels > 0 }
         let reported = aggregateTapOrder()
         // The captures by the aggregate's order; ones it doesn't report (yet) in ours, after them.
@@ -355,7 +355,7 @@ extension StereoRouter {
 
     /// The UIDs of the aggregate's taps in its own order (empty if it can't tell), the main
     /// tap's included.
-    func aggregateTapOrder() -> [String] {
+    package func aggregateTapOrder() -> [String] {
         guard aggregateID != kAudioObjectUnknown else { return [] }
         var address = CA.address(kAudioAggregateDevicePropertyTapList)
         var size = UInt32(MemoryLayout<Unmanaged<CFArray>?>.size)
@@ -371,7 +371,7 @@ extension StereoRouter {
     /// channels end with the main tap's, then the captures' in their order. Logged (the
     /// diagnosis shows it too).
     @discardableResult
-    func verifyTapLayout() -> Bool {
+    package func verifyTapLayout() -> Bool {
         guard aggregateID != kAudioObjectUnknown else { return false }
         let streams = CA.streamChannelCounts(aggregateID, scope: kAudioObjectPropertyScopeInput)
         var expected = [tapChannelsPtr.pointee]
@@ -385,7 +385,7 @@ extension StereoRouter {
         return fits
     }
 
-    func captureDiagnosis() -> (inputChannels: Int, mainTapChannels: Int, captureChannels: Int, captures: [CaptureInfo],
+    package func captureDiagnosis() -> (inputChannels: Int, mainTapChannels: Int, captureChannels: Int, captures: [CaptureInfo],
                                 layoutVerified: Bool?)
     {
         // While setting up, the setup queue owns these.
@@ -405,7 +405,7 @@ extension StereoRouter {
     }
 
     /// Sets a tap's description anew (its processes change live).
-    static func update(tap: AudioObjectID, _ description: CATapDescription) -> Bool {
+    package static func update(tap: AudioObjectID, _ description: CATapDescription) -> Bool {
         var address = CA.address(kAudioTapPropertyDescription)
         var value = description
         return withUnsafeMutablePointer(to: &value) {
@@ -415,7 +415,7 @@ extension StereoRouter {
 
     /// Applications started or quit (or opened helpers): their taps and the main tap's
     /// exclusions follow live; an application that had no tap and now plays takes a restart.
-    func followAppProcesses() {
+    package func followAppProcesses() {
         guard isRunning, !appTaps.isEmpty else { return }
         let processes = CA.audioProcesses()
         var restart = false
@@ -474,7 +474,7 @@ extension StereoRouter {
     /// What plays while none of the combination's interfaces is there: the fallback interface
     /// (Settings → Audio), else the system output, else any interface (not an aggregate, not a
     /// MasterChain device).
-    static func standIn() -> String? {
+    package static func standIn() -> String? {
         let chosen = Stored.defaults.string(forKey: Keys.fallbackDevice).flatMap { uid -> String? in
             !uid.isEmpty && !InterfaceCombination.isCombined(uid) && CA.aggregateSubDevices(ofUID: uid) == nil
                 && CA.deviceID(forUID: uid) != nil ? uid : nil
@@ -486,7 +486,7 @@ extension StereoRouter {
         } ?? CA.outputDevices().first { !InterfaceCombination.isCombined($0.uid) && CA.aggregateSubDevices(ofUID: $0.uid) == nil }?.uid
     }
 
-    static func subDevices(of uid: String) -> (uids: [String], main: String)? {
+    package static func subDevices(of uid: String) -> (uids: [String], main: String)? {
         if InterfaceCombination.isCombined(uid), let combination = InterfaceCombination.current, !combination.members.isEmpty {
             var uids = combination.presentUIDs
             if uids.isEmpty {
@@ -502,7 +502,7 @@ extension StereoRouter {
     /// The combination whose interfaces get their own streams (`Keys.ownOutputStreams`, on by default), if
     /// that is chosen (none of them there: the stand-in plays through a stream of its own).
     /// (Minimal edition: never – it always plays through the Core Audio aggregate.)
-    static func ownStreamsCombination(_ outputDeviceUID: String) -> InterfaceCombination? {
+    package static func ownStreamsCombination(_ outputDeviceUID: String) -> InterfaceCombination? {
         #if MINIMAL
             _ = outputDeviceUID
             return nil
@@ -514,7 +514,7 @@ extension StereoRouter {
 
     /// `onlyTaps`: no interface in it – the engine runs on the taps' clock, the interfaces play
     /// through their own streams.
-    func createAggregate(outputDeviceUID: String, onlyTaps: Bool = false) throws {
+    package func createAggregate(outputDeviceUID: String, onlyTaps: Bool = false) throws {
         // An aggregate device can't contain another one: if the chosen device is an aggregate
         // (e.g. interface + BlackHole), use its sub-devices directly, in the same order (so the
         // channels stay the same), with its clock device as main and drift compensation for
@@ -554,7 +554,7 @@ extension StereoRouter {
         aggregateID = id
     }
 
-    func startIO() throws {
+    package func startIO() throws {
         let tapChannelsPtr = tapChannelsPtr
         guard let rustEngine else {
             throw CoreAudioError(operation: String(localized: "Start audio"), status: -1)

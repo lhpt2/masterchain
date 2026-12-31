@@ -351,7 +351,7 @@ extension RouterModel {
         get { audioState.realtimeMode }
         set {
             audioState.realtimeMode = newValue
-            defaults.set(audioState.realtimeMode, forKey: GraphicsLoad.realtimeKey)
+            defaults.set(audioState.realtimeMode, forKey: Keys.realtimeMode)
             if audioState.isRunning {
                 scheduleRestart(reason: "real-time mode")
             }

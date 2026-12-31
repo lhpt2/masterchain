@@ -1,6 +1,7 @@
 import AppKit
 import CryptoKit
 import Foundation
+import MasterChainAudio
 import MasterChainCore
 import MasterChainFoundation
 

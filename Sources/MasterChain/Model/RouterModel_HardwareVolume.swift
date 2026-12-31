@@ -1,5 +1,6 @@
 import CoreAudio
 import Foundation
+import MasterChainAudio
 import MasterChainCore
 import MasterChainFoundation
 

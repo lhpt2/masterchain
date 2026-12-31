@@ -57,7 +57,7 @@ extension RouterModel {
 
     /// The key of a mix's chain among `sourceChains` (where it is kept, like a source's).
     package static func mixChainKey(_ mixID: UUID) -> String {
-        "mix:" + mixID.uuidString
+        InputMix.chainKey(mixID)
     }
 
     /// The chain index of a mix.
@@ -107,7 +107,7 @@ extension RouterModel {
 
     /// The key of a mix's post-fader chain among `sourceChains`.
     package static func mixPostChainKey(_ mixID: UUID) -> String {
-        "mixpost:" + mixID.uuidString
+        InputMix.postChainKey(mixID)
     }
 
     /// The chain index of a mix's post-fader chain (after its gain and balance).

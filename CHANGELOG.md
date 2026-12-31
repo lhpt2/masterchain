@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Code: the model imports CoreAudioKit where it asks Audio Units for their interfaces (in the app target, another file's import had covered it).
 - Code: the EQ curves' names (`EQCurve.localizedName`) are the model's – its presets use them (MasterChainModel didn't build without).
 - Code: the program logic is a module of its own, MasterChainModel – the model (`Model/`), the services (`System/`), the plugin hosts' nodes and presets (`Plugins/`) and `Features.swift`. The app target keeps only windows and views. What the app uses of it is `package`; two structs and one class got their initializers written out, `relaunch()` moved from the settings window into the model, the CLAP presets menu (a view) into the app. The key check looks at all of `Sources/`.
 - Code: the model makes effect windows (JSFX graphics, EQ, Audio Unit, CLAP) and rack windows through `AppUI` (`makePluginWindow`, `makeRackWindow`) and knows them by `EffectWindow` and `RackWindow` (`Model/EffectWindow.swift`); a window says which plugin instance it shows (`shows`), so ones showing a replaced instance close as before. Parked Audio Unit interfaces are released through it too. The model needs none of the UI's types any more.

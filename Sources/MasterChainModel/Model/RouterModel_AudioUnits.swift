@@ -3,6 +3,7 @@ import AppKit
 import AVFoundation
 import Carbon.HIToolbox
 import CoreAudio
+import CoreAudioKit
 import CryptoKit
 import Foundation
 import MasterChainAudio

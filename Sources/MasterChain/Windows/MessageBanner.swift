@@ -1,3 +1,4 @@
+import MasterChainModel
 import SwiftUI
 
 /// A message to read (a scene that didn't load, a plugin that failed …), with × to close it.

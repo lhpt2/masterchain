@@ -1,4 +1,5 @@
 import MasterChainCore
+import MasterChainModel
 import SwiftUI
 
 /// A mute group's button in a member's strip: mutes every strip of the group.

@@ -1,5 +1,6 @@
 import AppKit
 import MasterChainCore
+import MasterChainModel
 import SwiftUI
 
 /// The marked strips, at the top of a marked strip's context menu: actions on all of them.

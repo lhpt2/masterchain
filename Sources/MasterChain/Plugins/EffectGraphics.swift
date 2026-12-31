@@ -1,4 +1,5 @@
 import MasterChainCore
+import MasterChainModel
 import SwiftUI
 
 /// An effect's graphics in a small place (the menu, a mixer strip): the EQ's curve, a JSFX

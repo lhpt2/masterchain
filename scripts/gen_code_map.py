@@ -12,8 +12,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # (title, folder, extensions, what it is)
 MODULES = [
-    ("MasterChain – the macOS app (Swift, UI and model)", "Sources/MasterChain", (".swift",),
-     "Executable target. SwiftUI/AppKit windows, the model (`RouterModel`)."),
+    ("MasterChain – the macOS app (Swift, UI)", "Sources/MasterChain", (".swift",),
+     "Executable target. The SwiftUI/AppKit windows and views; `AppWindows` hands them to the model (`AppUI`)."),
+    ("MasterChainModel – the program logic (Swift)", "Sources/MasterChainModel", (".swift",),
+     "`RouterModel` and its state, the services (settings file, remote control, shortcuts, dialogs), the plugin hosts' nodes and presets. No window or view of the app."),
     ("MasterChainAudio – Core Audio (Swift)", "Sources/MasterChainAudio", (".swift",),
      "Devices, the router (taps, aggregate, IOProc), the effect chains' engine, hardware volume, delays. No UI."),
     ("MasterChainFoundation – what every part uses (Swift)", "Sources/MasterChainFoundation", (".swift",),

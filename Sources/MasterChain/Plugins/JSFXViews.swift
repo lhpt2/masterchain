@@ -1,6 +1,7 @@
 import AppKit
 import MasterChainCore
 import MasterChainFoundation
+import MasterChainModel
 import SwiftUI
 
 // The JSFX plugins' views: editor, slider controls, presets menu

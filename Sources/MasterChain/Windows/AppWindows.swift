@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import MasterChainModel
 
 /// The app's windows, for the model (`AppUI`, `RouterModel.ui`) and for the views
 /// (`model.windows`). Made at launch, right after the model.

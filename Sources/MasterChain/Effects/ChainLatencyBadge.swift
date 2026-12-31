@@ -1,3 +1,4 @@
+import MasterChainModel
 import SwiftUI
 
 /// The delay a chain adds (its effects' lookahead, linear phase …), where the chain is: nothing

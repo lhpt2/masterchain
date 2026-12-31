@@ -3,6 +3,7 @@ import Combine
 import MasterChainAudio
 import MasterChainCore
 import MasterChainFoundation
+import MasterChainModel
 import SwiftUI
 
 /// What a plugin window shows: its placement and whether the gain staging strips are visible.

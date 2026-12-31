@@ -1,5 +1,6 @@
 import AppKit
 import MasterChainFoundation
+import MasterChainModel
 import SwiftUI
 
 /// A pair's color dot; a menu to change the color.

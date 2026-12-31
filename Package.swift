@@ -29,7 +29,7 @@ let parts: [(name: String, on: Bool)] = [
 let on = Set(parts.filter(\.on).map(\.name))
 let editionDefines: [SwiftSetting] = parts.filter(\.on).map { .define($0.name) }
 let editionExcludes: [String] =
-    (on.contains("AUDIO_UNITS") ? [] : ["Plugins/AUNode.swift", "Plugins/AUViews.swift", "Plugins/AUWindow.swift"])
+    (on.contains("AUDIO_UNITS") ? [] : ["Plugins/AUViews.swift", "Plugins/AUWindow.swift"])
     + (on.contains("JSFX") && !on.contains("MINIMAL") ? [] : ["Plugins/JSFXGraphicsView.swift"])
 
 /// What the Rust foundation's static library needs at link time (a static library carries no
@@ -80,9 +80,19 @@ let package = Package(
             exclude: on.contains("OWN_STREAMS") ? [] : ["InterfaceStreams.swift"],
             swiftSettings: editionDefines,
         ),
+        // The program logic: the model (`RouterModel` and its state), the services (settings file,
+        // remote control, shortcuts, dialogs) and the plugin hosts' nodes and presets – no window
+        // or view of the app; it opens them through `AppUI`.
+        .target(
+            name: "MasterChainModel",
+            dependencies: ["MasterChainAudio", "MasterChainFoundation", "MasterChainCore", "MasterChainRust"],
+            path: "Sources/MasterChainModel",
+            exclude: on.contains("AUDIO_UNITS") ? [] : ["Plugins/AUNode.swift"],
+            swiftSettings: editionDefines,
+        ),
         .executableTarget(
             name: "MasterChain",
-            dependencies: ["MasterChainAudio", "MasterChainFoundation", "MasterChainCore", "MasterChainRust"],
+            dependencies: ["MasterChainModel", "MasterChainAudio", "MasterChainFoundation", "MasterChainCore", "MasterChainRust"],
             path: "Sources/MasterChain",
             // The edition's parts (see `edition` above). JSFX: the JSFX host ysfx, built into the
             // Rust foundation (with SWELL for Cocoa).

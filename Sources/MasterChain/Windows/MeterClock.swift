@@ -1,4 +1,5 @@
 import AppKit
+import MasterChainModel
 import Observation
 import SwiftUI
 

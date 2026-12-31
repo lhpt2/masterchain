@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import MasterChainCore
+import MasterChainModel
 import SwiftUI
 
 /// Native vertical slider (`NSSlider` with `isVertical`). SwiftUI's `Slider` can't be

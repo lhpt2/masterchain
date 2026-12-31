@@ -1,4 +1,5 @@
 import MasterChainCore
+import MasterChainModel
 import SwiftUI
 
 /// Under the chain's name: what plays into it, chosen in a menu – the mixes on an output

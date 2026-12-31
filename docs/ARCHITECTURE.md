@@ -16,10 +16,10 @@ flowchart TB
     subgraph mac["macOS app (Swift)"]
         direction TB
         UI["UI<br/>SwiftUI / AppKit<br/>MenuBar · Mixer · Effects · Overview · Settings · Windows · Plugins/*View*"]
-        Model["Program logic<br/>RouterModel + extensions (Model/)<br/>state classes in RouterState.swift"]
+        Model["Program logic (MasterChainModel)<br/>RouterModel + extensions (Model/)<br/>state classes in RouterState.swift · opens windows through AppUI"]
         Audio["Core Audio layer<br/>StereoRouter* · MasterChainDevices · InterfaceCombination · CoreAudioHelpers (MasterChainAudio)"]
-        Nodes["Plugin nodes<br/>AUNode · CLAPNode · JSFXNode · EffectEngine (Plugins/, MasterChainAudio)"]
-        System["System services<br/>SettingsFile · RemoteControl · URLCommands · Backup · MediaKeyTap (System/)"]
+        Nodes["Plugin nodes<br/>AUNode · CLAPNode · JSFXNode (MasterChainModel/Plugins) · EffectEngine (MasterChainAudio)"]
+        System["System services<br/>SettingsFile · RemoteControl · URLCommands · Backup · MediaKeyTap (MasterChainModel/System)"]
         Core["MasterChainCore (Swift package target, no AppKit / Core Audio)<br/>data types, scene/chain/mixer rules, services – tested"]
     end
     subgraph rust["Rust foundation (Cargo workspace)"]
@@ -73,7 +73,7 @@ IOProc through `ffi`. Linux calls it from its JACK process callback directly.
 
 ```text
 MasterChain/                         repository root
-├── Package.swift                    Swift package: targets MasterChainRust, MasterChainFoundation, MasterChainCore, MasterChainAudio, MasterChain, tests
+├── Package.swift                    Swift package: targets MasterChainRust, MasterChainFoundation, MasterChainCore, MasterChainAudio, MasterChainModel, MasterChain, tests
 ├── Cargo.toml                       Rust workspace: core, engine, ysfx, lv2, clap, app, ffi
 ├── Makefile                         make app = rust (libmasterchain.a) + swift build + bundle
 │
@@ -90,21 +90,26 @@ MasterChain/                         repository root
 │   │                                InterfaceCombination, HardwareVolume, OutputDelays, ChannelMaps,
 │   │                                StartSilencer, EffectEngine (EffectNode, open for the plugin nodes),
 │   │                                CoreAudioHelpers
-│   └── MasterChain/                 the app (executable target)
-│       ├── MasterChainApp.swift     ENTRY POINT (@main), AppDelegate
-│       ├── Features.swift           what this edition includes (#if JSFX / AUDIO_UNITS / CLAP)
-│       ├── Model/                   program logic: RouterModel (+ RouterModel_<subject>.swift),
-│       │                            RouterState (state classes), UndoHistory
-│       ├── Plugins/                 effect nodes and their views/windows: AU*, CLAP*, JSFX*, EQ,
-│       │                            PluginBrowser, PluginWindowController, RackView, presets
+│   ├── MasterChainModel/            the program logic (own target, no window or view of the app)
+│   │   ├── Features.swift           what this edition includes (#if JSFX / AUDIO_UNITS / CLAP)
+│   │   ├── Model/                   RouterModel (+ RouterModel_<subject>.swift), RouterState (state
+│   │   │                            classes), UndoHistory, AppUI (what it asks of the app's windows),
+│   │   │                            EffectWindow / RackWindow
+│   │   ├── Plugins/                 the plugin hosts' nodes and presets: AUNode, CLAPNode, JSFXNode,
+│   │   │                            JSFX scan and info, preset storage, AU folders
+│   │   └── System/                  settings file, remote control (OSC/MIDI), URLs, backup, media
+│   │                                keys, hot keys, dialogs, the volume HUD
+│   └── MasterChain/                 the app (executable target): windows and views
+│       ├── MasterChainApp.swift     ENTRY POINT (@main), AppDelegate; hands AppWindows to the model
+│       ├── Plugins/                 the effects' views and windows: AU*, CLAP*, JSFX graphics, EQ,
+│       │                            PluginBrowser, PluginWindowController, RackView, JSFX renderers
 │       ├── Effects/                 the effects window/tab (chain editor)
 │       ├── Mixer/                   the mixer window: strips, matrix, groups, MIDI learn
 │       ├── MenuBar/                 the menu bar panel
 │       ├── Overview/                the overview window
 │       ├── Settings/                the settings window
-│       ├── Windows/                 other windows and shared view parts, Dialogs
-│       └── System/                  settings file, remote control (OSC/MIDI), URLs, backup,
-│                                    media keys, hot keys, logging
+│       └── Windows/                 other windows and shared view parts, AppWindows (the app's
+│                                    windows, for the model)
 │
 ├── core/      Rust: json (CSON), scene, chain, effects, reaper, rpl, reaper_presets, readable,
 │              routing, mixer, volume, gain, eq, loudness, osc, control, jsfx, plugin_formats
@@ -129,8 +134,8 @@ MasterChain/                         repository root
 
 | Boundary | On one side | On the other | Where it is crossed |
 |---|---|---|---|
-| **UI ↔ program logic** | Views in `Mixer/`, `Effects/`, `MenuBar/`, `Overview/`, `Settings/`, `Windows/`, `Plugins/*View*.swift`, `*Window.swift` | `RouterModel` (`Model/`) | Views read the model through `@Environment(RouterModel.self)` (Observation) and call its methods. The model never builds views. Panels and alerts go through `Windows/Dialogs.swift`. |
-| **Program logic ↔ tested logic** | `RouterModel` (app target) | `MasterChainCore` (its own target) | The model calls pure functions and types of Core (e.g. `scene.partsToLoad`, `Failover.decide`, `SceneFade.mixes`). Core never calls back. |
+| **UI ↔ program logic** | Views in `Mixer/`, `Effects/`, `MenuBar/`, `Overview/`, `Settings/`, `Windows/`, `Plugins/*View*.swift`, `*Window.swift` | `RouterModel` (`MasterChainModel`) | Views read the model through `@Environment(RouterModel.self)` (Observation) and call its methods. The model never builds views and knows none of the app's windows: it opens them through `AppUI` (`Model/AppUI.swift`), which the app's `AppWindows` fulfils (handed in at launch), and knows effect and rack windows as `EffectWindow` / `RackWindow`. Panels and alerts go through `System/Dialogs.swift`. |
+| **Program logic ↔ tested logic** | `RouterModel` (`MasterChainModel`) | `MasterChainCore` (its own target) | The model calls pure functions and types of Core (e.g. `scene.partsToLoad`, `Failover.decide`, `SceneFade.mixes`). Core never calls back. |
 | **Program logic ↔ Core Audio** | `RouterModel_AudioRun`, `_Outputs`, `_Combination`, `_MasterChainDevices` | `StereoRouter` and the rest of `MasterChainAudio` | `model.router.start(…)`, `stop()`, `setRoutes`, `setChannelGains` … Only `MasterChainAudio` calls `AudioHardware*` and `AudioObject*` (plus `StartSilencer`). |
 | **Swift ↔ Rust** | `MasterChainAudio/EffectEngine.swift`, `MasterChainAudio/StereoRouter*.swift`, `Plugins/CLAPNode.swift`, `Plugins/JSFX*.swift`, `MasterChainCore/CSON.swift`, `Reaper.swift`, `System/RemoteControl.swift` | `ffi/src/*.rs` (`mc_*` functions, header `Sources/MasterChainRust/include/masterchain.h`) | Plain C calls. Data crosses as numbers, pointers to float buffers, or JSON strings (freed with `mc_string_free`). |
 | **Rust engine ↔ Swift effects** | `engine` chains | `EffectNode.process` (Audio Units) | `mc_chains_add_external` registers a C callback (`EffectNode.processCallback`). The engine calls it on the audio thread for each block. |

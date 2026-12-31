@@ -45,6 +45,7 @@ Executable target. SwiftUI/AppKit windows, the model (`RouterModel`).
 
 | File | Holds | Types |
 |---|---|---|
+| [MenuBarMenu.swift](../Sources/MasterChain/MenuBar/MenuBarMenu.swift) | The menu bar menu. | `MenuBarMenu` |
 | [MenuContent.swift](../Sources/MasterChain/MenuBar/MenuContent.swift) | *(no doc comment)* `body`, `glassToolbarItem`, `settingsPopoverContent`, `showSettingsPopover`, `menu`, `title` | `ContentView`, `ScenesMenu`, `StereoMixCapturePicker` |
 | [MenuEffects.swift](../Sources/MasterChain/MenuBar/MenuEffects.swift) | Switches a pair's whole effect chain on or off (bypass), keeping each effect's own setting. | `ChainBypassToggle`, `EffectsSummaryView`, `EffectPowerButton`, `EffectOpenButtons`, `MenuEffectList`, `MenuSinglePlugin` |
 | [MenuMixes.swift](../Sources/MasterChain/MenuBar/MenuMixes.swift) | What a speaker's or headphones' own volume buttons change besides the outputs on it. | `DeviceButtonsPicker`, `DeviceButtonsChoice`, `MixChoiceMenu`, `MenuMixesView`, `MenuMixRow` |
@@ -64,13 +65,14 @@ Executable target. SwiftUI/AppKit windows, the model (`RouterModel`).
 | [MixerStripParts.swift](../Sources/MasterChain/Mixer/MixerStripParts.swift) | Below every strip's fader: | `EnvironmentValues`, `StripHeader`, `RenameOnDoubleClick`, `StripTop`, `StripBackground` |
 | [MixerWindow.swift](../Sources/MasterChain/Mixer/MixerWindow.swift) | Whether MasterChain shows its icon in the Dock: | `DockIcon`, `InputMixerWindow`, `MixerTab`, `ScrollFitKey`, `View`, `MixerWindowView` |
 | [StripControls.swift](../Sources/MasterChain/Mixer/StripControls.swift) | An output pair's volume (as the volume keys and the menu set it) with its peak, RMS and loudness meters. | `OutputFader`, `OutputControls`, `MixFader`, `SourceFader`, `MixPan`, `MixButtons` |
+| [StripSelection.swift](../Sources/MasterChain/Mixer/StripSelection.swift) | The marked strips, at the top of a marked strip's context menu: | `SelectionMenu`, `SelectableStrip` |
 
 **`Sources/MasterChain/Model/`**
 
 | File | Holds | Types |
 |---|---|---|
 | [AUInterfaces.swift](../Sources/MasterChain/Model/AUInterfaces.swift) | What the app keeps of the Audio Units' interfaces – asked for once per slot and then moved between the places that show it: |  |
-| [AppRules.swift](../Sources/MasterChain/Model/AppRules.swift) | *(no doc comment)* `excludedByRules`, `applyAppRules`, `startAppRules`, `appRulesChanged`, `loadAppRules`, `ruleCandidates`, `chooseRuleApplication`, `body` … | `RouterModel`, `AppRulesView`, `AppRuleRow`, `DefaultChainsView` |
+| [AppRules.swift](../Sources/MasterChain/Model/AppRules.swift) | *(no doc comment)* `excludedByRules`, `applyAppRules`, `startAppRules`, `appRulesChanged`, `loadAppRules`, `ruleCandidates`, `chooseRuleApplication` | `RouterModel` |
 | [Debouncer.swift](../Sources/MasterChain/Model/Debouncer.swift) | Runs an action once, a moment after the last of a run of requests (a fader being dragged, several changes in a row); | `Debouncer` |
 | [FolderOrder.swift](../Sources/MasterChain/Model/FolderOrder.swift) | Where chains or presets are saved and read from, in an order set in Settings: | `FolderOrder` |
 | [RouterModel.swift](../Sources/MasterChain/Model/RouterModel.swift) | The menu effects views' names and symbols. | `MenuEffectsMode`, `RouterModel` |
@@ -103,7 +105,7 @@ Executable target. SwiftUI/AppKit windows, the model (`RouterModel`).
 | [RouterModel_Saving.swift](../Sources/MasterChain/Model/RouterModel_Saving.swift) | Keeping the setup: | `RouterModel` |
 | [RouterModel_SceneFade.swift](../Sources/MasterChain/Model/RouterModel_SceneFade.swift) | Scenes recalled softly (Settings → Scenes → Crossfade): | `RouterModel` |
 | [RouterModel_Scenes.swift](../Sources/MasterChain/Model/RouterModel_Scenes.swift) | Scenes: | `RouterModel` |
-| [RouterModel_Selection.swift](../Sources/MasterChain/Model/RouterModel_Selection.swift) | A strip in the mixer: | `StripRef`, `StripChange`, `RouterModel`, `SelectionMenu`, `SelectableStrip` |
+| [RouterModel_Selection.swift](../Sources/MasterChain/Model/RouterModel_Selection.swift) | A strip in the mixer: | `StripRef`, `StripChange`, `RouterModel` |
 | [RouterModel_SettingsScene.swift](../Sources/MasterChain/Model/RouterModel_SettingsScene.swift) | MasterChain's settings as a scene file: | `RouterModel` |
 | [RouterModel_VolumeKeys.swift](../Sources/MasterChain/Model/RouterModel_VolumeKeys.swift) | The volume keys (they set the outputs' volumes) and their permission. | `RouterModel`, `MixVolumeStep` |
 | [RouterModel_WindowStates.swift](../Sources/MasterChain/Model/RouterModel_WindowStates.swift) | Plugin windows that stay open across launches (and come back with a chain or scene). | `RouterModel` |
@@ -152,24 +154,26 @@ Executable target. SwiftUI/AppKit windows, the model (`RouterModel`).
 
 | File | Holds | Types |
 |---|---|---|
+| [AppRulesView.swift](../Sources/MasterChain/Settings/AppRulesView.swift) | The rules for applications (a view of the mixer window). | `AppRulesView`, `AppRuleRow`, `DefaultChainsView` |
 | [Audio.swift](../Sources/MasterChain/Settings/Audio.swift) | *(no doc comment)* `body`, `adds`, `combination`, `change`, `move`, `column`, `stored`, `placeholder` … | `AudioSettings`, `OwnStreamsSection`, `MasterChainDevicesSection`, `AddedChannels`, `InterfaceCombinationSection`, `ClockPriorityList` |
 | [Categories.swift](../Sources/MasterChain/Settings/Categories.swift) | *(no doc comment)* `body`, `colorRow`, `folders`, `remove`, `presets`, `title`, `learnAddress`, `learning` … | `RoutingSettings`, `MixerSettings`, `EffectsSettings`, `FolderRows`, `FolderOrderSection`, `ChainSettings` |
 | [DelayCompensationSection.swift](../Sources/MasterChain/Settings/DelayCompensationSection.swift) | Settings → Audio → Delay compensation: | `DelayCompensationSection`, `DelayField` |
 | [General.swift](../Sources/MasterChain/Settings/General.swift) | *(no doc comment)* `language`, `dockQuitRevision`, `launchedLanguage`, `dockQuitChoice`, `body`, `id`, `title`, `current` … | `GeneralSettings`, `AppLanguage` |
 | [SettingsWindow.swift](../Sources/MasterChain/Settings/SettingsWindow.swift) | All settings in one window, by category (a sidebar, a search over them). | `SettingsWindow`, `SettingsCategory`, `SettingsView`, `ResetSection`, `SettingsEntry`, `RouterModel` |
+| [ShortcutRecorder.swift](../Sources/MasterChain/Settings/ShortcutRecorder.swift) | Shows a shortcut; | `ShortcutRecorder` |
 
 **`Sources/MasterChain/System/`**
 
 | File | Holds | Types |
 |---|---|---|
 | [Backup.swift](../Sources/MasterChain/System/Backup.swift) | A whole MasterChain in one file, to bring it to another computer: | `Backup`, `RouterModel` |
-| [GlobalHotKey.swift](../Sources/MasterChain/System/GlobalHotKey.swift) | A keyboard shortcut that works in every application (Carbon's hot keys: | `GlobalHotKey`, `KeyShortcut`, `ShortcutRecorder` |
+| [GlobalHotKey.swift](../Sources/MasterChain/System/GlobalHotKey.swift) | A keyboard shortcut that works in every application (Carbon's hot keys: | `GlobalHotKey`, `KeyShortcut` |
 | [MediaKeyTap.swift](../Sources/MasterChain/System/MediaKeyTap.swift) | Intercepts the keyboard volume keys (F10–F12 / media keys) with a CGEvent tap. | `MediaKeyTap` |
 | [ReadableChains.swift](../Sources/MasterChain/System/ReadableChains.swift) | Effect chains as MasterChain's files hold them (current.mcscene, scenes): | `ReadableChains`, `MasterChainScene` |
 | [RemoteControl.swift](../Sources/MasterChain/System/RemoteControl.swift) | Remote control: | `RemoteControl` |
 | [SettingField.swift](../Sources/MasterChain/System/SettingField.swift) | Where a setting is (settings.cson, or the current scene) and how it reads there. | `SettingField` |
 | [SettingsFile.swift](../Sources/MasterChain/System/SettingsFile.swift) | MasterChain's settings as a CSON file people can read and edit, ~/Library/Application Support/MasterChain/settings.cson: | `SettingsFile` |
-| [URLCommands.swift](../Sources/MasterChain/System/URLCommands.swift) | Commands from outside MasterChain as `masterchain://` URLs – from Terminal (`open` or the `masterchain` command-line tool), the Shortcuts app, Raycast, Alfred … (hotkeys come from … | `URLCommandHandler`, `RouterModel`, `MenuBarMenu` |
+| [URLCommands.swift](../Sources/MasterChain/System/URLCommands.swift) | Commands from outside MasterChain as `masterchain://` URLs – from Terminal (`open` or the `masterchain` command-line tool), the Shortcuts app, Raycast, Alfred … (hotkeys come from … | `URLCommandHandler`, `RouterModel` |
 
 **`Sources/MasterChain/Windows/`**
 

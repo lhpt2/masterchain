@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import MasterChainCore
+import MasterChainFoundation
 import UniformTypeIdentifiers
 
 /// A whole MasterChain in one file, to bring it to another computer: the settings and state

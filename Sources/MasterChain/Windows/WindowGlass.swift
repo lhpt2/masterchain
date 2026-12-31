@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import MasterChainFoundation
 
 /// Translucent window backgrounds ("Glass windows" in the menu): Liquid Glass on macOS 26,
 /// the vibrant blur of earlier versions otherwise. The glass sits behind the window's content

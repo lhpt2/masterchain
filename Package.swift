@@ -66,9 +66,15 @@ let package = Package(
             path: "Sources/MasterChainCore",
             swiftSettings: editionDefines,
         ),
+        // What every part of the app uses: the settings' keys and their storage, the app's
+        // folders, the log, following the model from AppKit code, the main thread.
+        .target(
+            name: "MasterChainFoundation",
+            path: "Sources/MasterChainFoundation",
+        ),
         .executableTarget(
             name: "MasterChain",
-            dependencies: ["MasterChainCore", "MasterChainRust"],
+            dependencies: ["MasterChainFoundation", "MasterChainCore", "MasterChainRust"],
             path: "Sources/MasterChain",
             // The edition's parts (see `edition` above). JSFX: the JSFX host ysfx, built into the
             // Rust foundation (with SWELL for Cocoa).

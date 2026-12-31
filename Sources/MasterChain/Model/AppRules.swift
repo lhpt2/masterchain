@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import MasterChainCore
+import MasterChainFoundation
 import SwiftUI
 import UniformTypeIdentifiers
 

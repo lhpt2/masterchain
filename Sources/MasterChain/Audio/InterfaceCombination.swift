@@ -1,6 +1,7 @@
 import CoreAudio
 import Foundation
 import MasterChainCore
+import MasterChainFoundation
 
 /// The combination as kept and as Core Audio has it (its data and rules: MasterChainCore).
 extension InterfaceCombination {

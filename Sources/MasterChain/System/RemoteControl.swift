@@ -2,6 +2,7 @@ import AppKit
 import CoreMIDI
 import Foundation
 import MasterChainCore
+import MasterChainFoundation
 import MasterChainRust
 
 /// Remote control: OSC with REAPER's addresses and MIDI controls learned onto them – one command

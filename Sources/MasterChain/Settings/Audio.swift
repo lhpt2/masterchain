@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import CoreAudio
 import MasterChainCore
+import MasterChainFoundation
 import SwiftUI
 
 struct AudioSettings: View {

@@ -1,5 +1,6 @@
 import AppKit
 import MasterChainCore
+import MasterChainFoundation
 import SwiftUI
 
 @main

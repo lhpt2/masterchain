@@ -1,6 +1,7 @@
 import CoreAudio
 import Foundation
 import MasterChainCore
+import MasterChainFoundation
 
 /// An interface's own latency (frames): its output side, from Core Audio.
 struct DeviceLatency: Equatable {

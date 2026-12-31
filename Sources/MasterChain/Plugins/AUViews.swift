@@ -2,6 +2,7 @@ import AppKit
 import AudioToolbox
 import AVFoundation
 import MasterChainCore
+import MasterChainFoundation
 import SwiftUI
 
 /// An Audio Unit in the effects window: name, state, its window, and its parameters.

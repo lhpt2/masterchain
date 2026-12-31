@@ -4,6 +4,7 @@ import CoreAudio
 import CryptoKit
 import Foundation
 import MasterChainCore
+import MasterChainFoundation
 import Observation
 import ServiceManagement
 import SwiftUI

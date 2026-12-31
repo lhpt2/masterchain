@@ -87,11 +87,11 @@ Executable target. SwiftUI/AppKit windows, the model (`RouterModel`), Core Audio
 | File | Holds | Types |
 |---|---|---|
 | [AUInterfaces.swift](../Sources/MasterChain/Model/AUInterfaces.swift) | What the app keeps of the Audio Units' interfaces – asked for once per slot and then moved between the places that show it: |  |
-| [AppFolders.swift](../Sources/MasterChain/Model/AppFolders.swift) | MasterChain's folders in ~/Library/Application Support/MasterChain (lowercase names). | `AppFolders` |
+| [AppFolders.swift](../Sources/MasterChainFoundation/AppFolders.swift) | MasterChain's folders in ~/Library/Application Support/MasterChain (lowercase names). | `AppFolders` |
 | [AppRules.swift](../Sources/MasterChain/Model/AppRules.swift) | *(no doc comment)* `excludedByRules`, `applyAppRules`, `startAppRules`, `appRulesChanged`, `loadAppRules`, `ruleCandidates`, `chooseRuleApplication`, `body` … | `RouterModel`, `AppRulesView`, `AppRuleRow`, `DefaultChainsView` |
 | [Debouncer.swift](../Sources/MasterChain/Model/Debouncer.swift) | Runs an action once, a moment after the last of a run of requests (a fader being dragged, several changes in a row); | `Debouncer` |
-| [Keys.swift](../Sources/MasterChain/Model/Keys.swift) | The keys of MasterChain's settings in the user defaults, all in one place (a typo can't make a setting silently start anew). | `Keys`, `Default`, `Stored` |
-| [ModelObservation.swift](../Sources/MasterChain/Model/ModelObservation.swift) | Following the model (an `@Observable`) from AppKit code, outside SwiftUI views (which follow what they read by themselves). | `ModelObservation` |
+| [Keys.swift](../Sources/MasterChainFoundation/Keys.swift) | The keys of MasterChain's settings in the user defaults, all in one place (a typo can't make a setting silently start anew). | `Keys`, `Default`, `Stored` |
+| [ModelObservation.swift](../Sources/MasterChainFoundation/ModelObservation.swift) | Following the model (an `@Observable`) from AppKit code, outside SwiftUI views (which follow what they read by themselves). | `ModelObservation` |
 | [RouterModel.swift](../Sources/MasterChain/Model/RouterModel.swift) | The menu effects views' names and symbols. | `MenuEffectsMode`, `RouterModel` |
 | [RouterModel_AB.swift](../Sources/MasterChain/Model/RouterModel_AB.swift) | One of an effect's two settings in an A/B comparison: | `EffectABSetting`, `RouterModel` |
 | [RouterModel_AudioRun.swift](../Sources/MasterChain/Model/RouterModel_AudioRun.swift) | Audio started, stopped and set up anew. | `RouterModel` |
@@ -182,7 +182,7 @@ Executable target. SwiftUI/AppKit windows, the model (`RouterModel`), Core Audio
 |---|---|---|
 | [Backup.swift](../Sources/MasterChain/System/Backup.swift) | A whole MasterChain in one file, to bring it to another computer: | `Backup`, `RouterModel` |
 | [GlobalHotKey.swift](../Sources/MasterChain/System/GlobalHotKey.swift) | A keyboard shortcut that works in every application (Carbon's hot keys: | `GlobalHotKey`, `KeyShortcut`, `ShortcutRecorder` |
-| [Log.swift](../Sources/MasterChain/System/Log.swift) | MasterChain's messages in the system log (Console: | `Log`, `Logger` |
+| [Log.swift](../Sources/MasterChainFoundation/Log.swift) | MasterChain's messages in the system log (Console: | `Log`, `Logger` |
 | [MediaKeyTap.swift](../Sources/MasterChain/System/MediaKeyTap.swift) | Intercepts the keyboard volume keys (F10–F12 / media keys) with a CGEvent tap. | `MediaKeyTap` |
 | [ReadableChains.swift](../Sources/MasterChain/System/ReadableChains.swift) | Effect chains as MasterChain's files hold them (current.mcscene, scenes): | `ReadableChains`, `MasterChainScene` |
 | [RemoteControl.swift](../Sources/MasterChain/System/RemoteControl.swift) | Remote control: | `RemoteControl` |
@@ -201,7 +201,7 @@ Executable target. SwiftUI/AppKit windows, the model (`RouterModel`), Core Audio
 | [Dialogs.swift](../Sources/MasterChain/Windows/Dialogs.swift) | The app's modal dialogs in one place: | `Dialogs` |
 | [GraphicsLoad.swift](../Sources/MasterChain/Windows/GraphicsLoad.swift) | "Reduce graphics load" (menu): | `GraphicsLoad` |
 | [InfoBadge.swift](../Sources/MasterChain/Windows/InfoBadge.swift) | An (i) that explains something: | `InfoBadge` |
-| [MainThread.swift](../Sources/MasterChain/Windows/MainThread.swift) | Runs `body` on the main thread once the current work is done (a SwiftUI update, a layout pass, an event, a callback from another thread) – for what must not happen inside it, like … |  |
+| [MainThread.swift](../Sources/MasterChainFoundation/MainThread.swift) | Runs `body` on the main thread once the current work is done (a SwiftUI update, a layout pass, an event, a callback from another thread) – for what must not happen inside it, like … |  |
 | [MessageBanner.swift](../Sources/MasterChain/Windows/MessageBanner.swift) | A message to read (a scene that didn't load, a plugin that failed …), with × to close it. | `MessageBanner` |
 | [MiddleButtonScrolling.swift](../Sources/MasterChain/Windows/MiddleButtonScrolling.swift) | The middle mouse button held and moved scrolls what is under it, in every window of MasterChain (mixer, overview, single views, effects, matrix, graph …), as if the content were dr… | `MiddleButtonScrolling`, `MiddleButtonPan` |
 | [PairColors.swift](../Sources/MasterChain/Windows/PairColors.swift) | Colors to mark which output pair an effect belongs to. | `PairColor`, `ColorPanelTarget`, `PairColorDot`, `PairColorPicker`, `PairColorBar`, `PluginPairBadge` |

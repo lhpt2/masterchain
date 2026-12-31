@@ -3,6 +3,7 @@ import AudioToolbox
 import CoreAudio
 import Foundation
 import MasterChainCore
+import MasterChainFoundation
 import MasterChainRust
 
 /// The applications and devices the input mixes capture on their own: their taps in the aggregate

@@ -1,4 +1,5 @@
 import Foundation
+import MasterChainFoundation
 import SwiftUI
 import MasterChainCore
 

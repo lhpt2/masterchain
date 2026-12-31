@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import MasterChainCore
+import MasterChainFoundation
 import SwiftUI
 
 /// Whether MasterChain shows its icon in the Dock: while one of its main windows (effects,

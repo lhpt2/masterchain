@@ -1,4 +1,5 @@
 import AppKit
+import MasterChainFoundation
 import SwiftUI
 
 /// Colors to mark which output pair an effect belongs to.

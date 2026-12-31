@@ -3,6 +3,7 @@ import AudioToolbox
 import CoreAudio
 import Foundation
 import MasterChainCore
+import MasterChainFoundation
 import MasterChainRust
 
 extension StereoRouter {

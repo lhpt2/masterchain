@@ -39,7 +39,7 @@ final class SceneRecallTests: XCTestCase {
         mixer.invertedSources = nil
         // The scene says nothing: all stay.
         XCTAssertNil(mixer.newAppMixes(among: [here]))
-        XCTAssertNil(mixer.docked(among: [here]))
+        XCTAssertEqual(mixer.docked(among: [here]), UUID??.none)
         XCTAssertNil(mixer.invertedSources(over: ["x"], replacing: []))
 
         mixer.newApplicationsTo = [gone, here]

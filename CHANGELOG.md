@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- ROADMAP: the architecture section as it is after 9.0 (the modules, the rules in Core) and what's left.
+
 ## 9.0 – 2026-12-31
 
 - Code: the app's views (menu, routing matrix, color settings) and the model get a mix's chain index from `ChainLayout.mixChain` instead of adding the engine's base themselves.

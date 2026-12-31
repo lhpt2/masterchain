@@ -551,6 +551,7 @@ extension AudioState {
         .at(Keys.recallSafe, "scenes.recall_safe"),
         .at("outputDelays", "audio.delay_compensation"),
         .at("outputDelaysAligned", "audio.delay_compensation_aligned"),
+        .at(Keys.outputDelaysNotAligned, "audio.delay_compensation_not_aligned"),
         .at(Keys.delayPerOutput, "audio.delay_per_output"),
         .at(Keys.systemOutputOnMasterChain, "audio.system_output_on_masterchain"),
         .at(Keys.masterChainBaseDevice, "audio.masterchain_devices_interface"),

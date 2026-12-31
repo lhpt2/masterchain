@@ -10,6 +10,9 @@ package enum Keys {
     package static let clapFolders = "clapFolders"
     /// Windows with the glass look (Settings → Display).
     package static let glassWindows = "glassWindows"
+    /// Set while MasterChain has set interfaces' own output levels (to put them back once it
+    /// scales the signal itself again): the state of this Mac's hardware, not a choice (transient).
+    package static let hardwareOutputLevelsSet = "hardwareOutputLevelsSet"
     /// Whether the standard MasterChain devices (Tab 1, 2 …) are made by default, and how many.
     package static let masterChainDevicesByDefault = "masterChainDevicesByDefault"
     package static let masterChainDeviceCount = "masterChainDeviceCount"
@@ -18,6 +21,12 @@ package enum Keys {
     /// The saved chain applications without a rule get in their mixes (Rules).
     package static let newAppChain = "newAppChain"
     package static let outputDefaultChains = "outputDefaultChains"
+    /// Interfaces ("uid") and outputs ("uid|out3") left out when delays are aligned to the slowest.
+    package static let outputDelaysNotAligned = "outputDelaysNotAligned"
+    /// How many output pairs were there so far (pairs from there on are new and get the default
+    /// chains): bookkeeping of this Mac's outputs, not a choice (transient – without it, the
+    /// outputs there count as seen).
+    package static let outputPairsSeen = "outputPairsSeen"
     /// Real-time mode (Settings → Audio): audio first – graphics refresh less often too.
     package static let realtimeMode = "realtimeMode"
     /// "Reduce graphics load" (menu): plugin graphics, meters and previews refresh less often.
@@ -165,7 +174,7 @@ package enum Keys {
     /// Keys deliberately in no settings file or scene: markers of what MasterChain did or saw
     /// (each other key has its place in a `settingFields` list; scripts/check_setting_keys.py
     /// checks that in CI).
-    package static let transient: Set<String> = [masterChainDevicesMade, currentSceneDigest, failoverFrom, audioCaptureGranted, systemOutputBefore]
+    package static let transient: Set<String> = [masterChainDevicesMade, currentSceneDigest, failoverFrom, audioCaptureGranted, systemOutputBefore, outputPairsSeen, hardwareOutputLevelsSet]
 }
 
 /// A setting kept in the user defaults, typed: its saved value, else `fallback`. For property

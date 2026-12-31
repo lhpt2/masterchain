@@ -79,7 +79,7 @@ enum SettingsFile {
         Keys.channelNamesToDevice, Keys.startupStates, Keys.startupChains, Keys.sampleRateRestarts, Keys.device, Keys.fallbackDevice, Keys.devicesByPort, Keys.delayPerOutput,
         // which interface each of MasterChain's outputs plays on, and the interfaces' channel names:
         // this Mac's (a scene notes where its outputs played, `outputs`, and has its channel names)
-        "interfaceCombination", "channelNames", "outputDelays", "outputDelaysAligned",
+        "interfaceCombination", "channelNames", "outputDelays", "outputDelaysAligned", Keys.outputDelaysNotAligned,
     ]
 
     /// The settings for a scene (`ScenePart.settings`): all but what other parts hold, grouped

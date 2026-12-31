@@ -5,10 +5,10 @@ import Observation
 /// Following the model (an `@Observable`) from AppKit code, outside SwiftUI views (which follow
 /// what they read by themselves).
 @MainActor
-enum ModelObservation {
+package enum ModelObservation {
     /// Runs `apply` now and again whenever anything it read changes (on the main thread, after
     /// the change), until the returned token is cancelled or released.
-    static func applying(_ apply: @escaping @MainActor () -> Void) -> AnyCancellable {
+    package static func applying(_ apply: @escaping @MainActor () -> Void) -> AnyCancellable {
         let token = Token()
         token.run(read: apply, onChange: nil)
         return AnyCancellable { token.cancel() }
@@ -16,7 +16,7 @@ enum ModelObservation {
 
     /// Calls `onChange` whenever anything `read` reads changes (not now), until the returned
     /// token is cancelled or released.
-    static func changes(of read: @escaping @MainActor () -> Void, _ onChange: @escaping @MainActor () -> Void) -> AnyCancellable {
+    package static func changes(of read: @escaping @MainActor () -> Void, _ onChange: @escaping @MainActor () -> Void) -> AnyCancellable {
         let token = Token()
         token.run(read: read, onChange: onChange)
         return AnyCancellable { token.cancel() }

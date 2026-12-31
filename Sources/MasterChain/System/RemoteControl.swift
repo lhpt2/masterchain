@@ -2,6 +2,7 @@ import AppKit
 import CoreMIDI
 import Foundation
 import MasterChainCore
+import MasterChainFoundation
 import MasterChainRust
 import SwiftUI
 

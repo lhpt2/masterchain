@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import MasterChainCore
+import MasterChainFoundation
 
 /// MasterChain's settings as a CSON file people can read and edit,
 /// ~/Library/Application Support/MasterChain/settings.cson: how MasterChain behaves (the settings

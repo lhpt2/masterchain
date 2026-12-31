@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import MasterChainCore
+import MasterChainFoundation
 import SwiftUI
 
 /// Where each node is drawn (by its ID), for the connections between them.

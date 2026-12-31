@@ -1,6 +1,7 @@
 import CoreAudio
 import Foundation
 import MasterChainCore
+import MasterChainFoundation
 import MasterChainRust
 
 /// Interfaces with their own clock (docs/OWN_AGGREGATE.md, phase 2): instead of one aggregate

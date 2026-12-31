@@ -1,3 +1,5 @@
+import MasterChainFoundation
+
 #if AUDIO_UNITS
     import AudioToolbox
     import Foundation

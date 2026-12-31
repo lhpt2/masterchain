@@ -1,4 +1,5 @@
 import Foundation
+import MasterChainFoundation
 import MasterChainRust
 
 /// Delay compensation: interfaces take different times to get the sound out (their converters,

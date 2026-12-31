@@ -8,7 +8,7 @@ import re
 import sys
 
 root = pathlib.Path(__file__).resolve().parent.parent / "Sources" / "MasterChain"
-keys_file = (root / "Model" / "Keys.swift").read_text()
+keys_file = (root.parent / "MasterChainFoundation" / "Keys.swift").read_text()
 keys = re.findall(r"static let (\w+) = \"", keys_file)
 transient = re.search(r"static let transient: Set<String> = \[([^\]]*)\]", keys_file)
 transient = set(re.findall(r"\w+", transient.group(1))) if transient else set()

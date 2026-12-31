@@ -2,6 +2,7 @@ import AppKit
 import CoreAudio
 import Foundation
 import MasterChainCore
+import MasterChainFoundation
 
 /// Audio devices MasterChain makes for other applications to play to – a browser tab (with an
 /// extension that sets its output device), an app's own output setting. Each is an aggregate

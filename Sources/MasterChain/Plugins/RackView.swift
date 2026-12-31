@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import MasterChainCore
+import MasterChainFoundation
 import SwiftUI
 
 /// A rack window: all chains side by side, the chain of one pair, or the chain of one mixer

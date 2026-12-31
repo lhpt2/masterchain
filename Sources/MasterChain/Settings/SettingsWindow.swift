@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import CoreAudio
 import MasterChainCore
+import MasterChainFoundation
 import SwiftUI
 
 /// All settings in one window, by category (a sidebar, a search over them). Each setting stays

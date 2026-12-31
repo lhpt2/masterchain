@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import MasterChainCore
+import MasterChainFoundation
 import SwiftUI
 
 /// What the model needs from an effect's own window (plugin graphics or EQ).

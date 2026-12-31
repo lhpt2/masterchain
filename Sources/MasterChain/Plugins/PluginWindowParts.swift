@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import MasterChainCore
+import MasterChainFoundation
 import SwiftUI
 
 /// What a plugin window shows: its placement and whether the gain staging strips are visible.

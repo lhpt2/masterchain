@@ -1,5 +1,6 @@
 import CoreAudio
 import Foundation
+import MasterChainFoundation
 
 /// While audio is (re)started, the applications would play straight to the interface for a
 /// moment – unprocessed, at whatever level. A tap that mutes every process but MasterChain's own

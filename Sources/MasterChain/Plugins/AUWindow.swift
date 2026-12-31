@@ -3,6 +3,7 @@ import AVFoundation
 import Combine
 import CoreAudioKit
 import MasterChainCore
+import MasterChainFoundation
 import SwiftUI
 
 /// An Audio Unit's own window: the plugin's user interface (its custom view, or the generic

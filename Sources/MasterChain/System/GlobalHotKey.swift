@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import MasterChainFoundation
 import SwiftUI
 
 /// A keyboard shortcut that works in every application (Carbon's hot keys: no accessibility

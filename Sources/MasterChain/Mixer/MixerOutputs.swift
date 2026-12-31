@@ -53,7 +53,7 @@ struct OutputStrip: View {
 
     var body: some View {
         let volume = model.volume(for: pair)
-        let volumeDB = OutputFader.db(volume.level)
+        let volumeDB = Volume.decibels(forLevel: volume.level)
         VStack(spacing: 4) {
             StripHeader {
                 Image(systemName: "hifispeaker.2").resizable().scaledToFit()

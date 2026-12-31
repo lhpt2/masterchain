@@ -39,7 +39,7 @@ Executable target. SwiftUI/AppKit windows, the model (`RouterModel`).
 | [EffectDragDrop.swift](../Sources/MasterChain/Effects/EffectDragDrop.swift) | Dragging effects between places and chains (mixer strips, the effects window): | `EffectDrag`, `EffectDragSource`, `EffectDropTarget`, `EffectTransferMenus` |
 | [EffectsEditorView.swift](../Sources/MasterChain/Effects/EffectsEditorView.swift) | Chain editor for one output pair, plus the settings of the selected effect. | `EffectsEditorView`, `ChainsMenu`, `EnvironmentValues` |
 | [EffectsEntityViews.swift](../Sources/MasterChain/Effects/EffectsEntityViews.swift) | Under the chain's name: | `ChainInputsMenu`, `MixSourcesMenu`, `ChainEntityFader`, `PrePostToggle` |
-| [EffectsWindow.swift](../Sources/MasterChain/Effects/EffectsWindow.swift) | Opens the effects editor in a regular window (the menu bar popover is too small for it). | `EffectsWindowController`, `EffectsSelection`, `BrowserCategory`, `JSFXBrowserMode` |
+| [EffectsWindow.swift](../Sources/MasterChain/Effects/EffectsWindow.swift) | Opens the effects editor in a regular window (the menu bar popover is too small for it). | `EffectsWindowController`, `BrowserCategory` |
 
 **`Sources/MasterChain/MenuBar/`**
 
@@ -63,7 +63,7 @@ Executable target. SwiftUI/AppKit windows, the model (`RouterModel`).
 | [MixerOutputs.swift](../Sources/MasterChain/Mixer/MixerOutputs.swift) | The outputs as strips (when shown): | `OutputsGroup`, `OutputStrip`, `LimiterMenu`, `PostFaderButton`, `PairSourcesMenu` |
 | [MixerSources.swift](../Sources/MasterChain/Mixer/MixerSources.swift) | What a dragged source looks like. | `SourceDragPreview`, `SourceStrip`, `SourceFXList`, `StripFXList`, `SourceInputGain`, `StripMiniView` |
 | [MixerStripParts.swift](../Sources/MasterChain/Mixer/MixerStripParts.swift) | Below every strip's fader: | `EnvironmentValues`, `StripHeader`, `RenameOnDoubleClick`, `StripTop`, `StripBackground` |
-| [MixerWindow.swift](../Sources/MasterChain/Mixer/MixerWindow.swift) | Whether MasterChain shows its icon in the Dock: | `DockIcon`, `InputMixerWindow`, `MixerTab`, `ScrollFitKey`, `View`, `MixerWindowView` |
+| [MixerWindow.swift](../Sources/MasterChain/Mixer/MixerWindow.swift) | Whether MasterChain shows its icon in the Dock: | `DockIcon`, `InputMixerWindow`, `ScrollFitKey`, `View`, `MixerWindowView`, `InputMixerView` |
 | [StripControls.swift](../Sources/MasterChain/Mixer/StripControls.swift) | An output pair's volume (as the volume keys and the menu set it) with its peak, RMS and loudness meters. | `OutputFader`, `OutputControls`, `MixFader`, `SourceFader`, `MixPan`, `MixButtons` |
 | [StripSelection.swift](../Sources/MasterChain/Mixer/StripSelection.swift) | The marked strips, at the top of a marked strip's context menu: | `SelectionMenu`, `SelectableStrip` |
 
@@ -74,7 +74,14 @@ Executable target. SwiftUI/AppKit windows, the model (`RouterModel`).
 | [AUInterfaces.swift](../Sources/MasterChain/Model/AUInterfaces.swift) | What the app keeps of the Audio Units' interfaces – asked for once per slot and then moved between the places that show it: |  |
 | [AppRules.swift](../Sources/MasterChain/Model/AppRules.swift) | *(no doc comment)* `excludedByRules`, `applyAppRules`, `startAppRules`, `appRulesChanged`, `loadAppRules`, `ruleCandidates`, `chooseRuleApplication` | `RouterModel` |
 | [Debouncer.swift](../Sources/MasterChain/Model/Debouncer.swift) | Runs an action once, a moment after the last of a run of requests (a fader being dragged, several changes in a row); | `Debouncer` |
+| [EffectsSelection.swift](../Sources/MasterChain/Model/EffectsSelection.swift) | Which pair and which slot the editor shows. | `EffectsSelection`, `JSFXBrowserMode` |
 | [FolderOrder.swift](../Sources/MasterChain/Model/FolderOrder.swift) | Where chains or presets are saved and read from, in an order set in Settings: | `FolderOrder` |
+| [GraphicsLoad.swift](../Sources/MasterChain/Model/GraphicsLoad.swift) | "Reduce graphics load" (menu): | `GraphicsLoad` |
+| [MixerTab.swift](../Sources/MasterChain/Model/MixerTab.swift) | What the mixer window shows: | `MixerTab` |
+| [OverviewModel.swift](../Sources/MasterChain/Model/OverviewModel.swift) | A column of the overview window: | `OverviewColumn`, `OverviewPanel`, `OverviewPlace`, `OverviewLayout`, `SavedOverviewView`, `OverviewPreset` |
+| [PairColor.swift](../Sources/MasterChain/Model/PairColor.swift) | Colors to mark which output pair an effect belongs to. | `PairColor` |
+| [PluginDisplay.swift](../Sources/MasterChain/Model/PluginDisplay.swift) | What a rack shows of an effect with an interface of its own. | `RackInterfaceMode`, `AUScaling` |
+| [RackPlacement.swift](../Sources/MasterChain/Model/RackPlacement.swift) | Where a rack or plugin window sits. | `RackPlacement` |
 | [RouterModel.swift](../Sources/MasterChain/Model/RouterModel.swift) | The menu effects views' names and symbols. | `MenuEffectsMode`, `RouterModel` |
 | [RouterModel_AB.swift](../Sources/MasterChain/Model/RouterModel_AB.swift) | One of an effect's two settings in an A/B comparison: | `EffectABSetting`, `RouterModel` |
 | [RouterModel_AudioRun.swift](../Sources/MasterChain/Model/RouterModel_AudioRun.swift) | Audio started, stopped and set up anew. | `RouterModel` |
@@ -118,7 +125,6 @@ Executable target. SwiftUI/AppKit windows, the model (`RouterModel`).
 | File | Holds | Types |
 |---|---|---|
 | [OverviewColumnView.swift](../Sources/MasterChain/Overview/OverviewColumnView.swift) | One column: | `OverviewColumnView`, `OwnerLabel`, `OverviewPlugin` |
-| [OverviewModel.swift](../Sources/MasterChain/Overview/OverviewModel.swift) | A column of the overview window: | `OverviewColumn`, `OverviewPanel`, `OverviewPlace`, `OverviewLayout`, `SavedOverviewView`, `OverviewPreset` |
 | [OverviewView.swift](../Sources/MasterChain/Overview/OverviewView.swift) | *(no doc comment)* `drag`, `split`, `liveResize`, `laidOut`, `body`, `content`, `clamp`, `dock` … | `OverviewView`, `OverlayBackdrop`, `RowItem`, `OverviewLiveResize`, `ResizeGuide`, `ResizeBar` |
 | [OverviewWindow.swift](../Sources/MasterChain/Overview/OverviewWindow.swift) | The overview: | `OverviewWindow`, `WindowDragGrip` |
 
@@ -144,7 +150,6 @@ Executable target. SwiftUI/AppKit windows, the model (`RouterModel`).
 | [JSFXScan.swift](../Sources/MasterChain/Plugins/JSFXScan.swift) | *(no doc comment)* `scan` | `JSFXScanner` |
 | [JSFXViews.swift](../Sources/MasterChain/Plugins/JSFXViews.swift) | Lists the JSFX plugins found in the search folders, with search and folder settings. | `JSFXPresetsMenu`, `JSFXEditor`, `JSFXSliderControls`, `JSFXLoadErrorNote` |
 | [PluginBrowser.swift](../Sources/MasterChain/Plugins/PluginBrowser.swift) | What the plugin browser picked. | `PluginChoice`, `PluginRow`, `PluginBrowser` |
-| [PluginDisplay.swift](../Sources/MasterChain/Plugins/PluginDisplay.swift) | What a rack shows of an effect with an interface of its own. | `RackInterfaceMode`, `AUScaling` |
 | [PluginWindowController.swift](../Sources/MasterChain/Plugins/PluginWindowController.swift) | What the model needs from an effect's own window (plugin graphics or EQ). | `PluginWindowController`, `GainStagingFrameView` |
 | [PluginWindowParts.swift](../Sources/MasterChain/Plugins/PluginWindowParts.swift) | What a plugin window shows: | `PluginWindowState`, `PluginWindowAccessory`, `PluginScaleToggle`, `PluginReloadButton`, `PluginRevealButton`, `CollapsibleControls` |
 | [PresetStorage.swift](../Sources/MasterChain/Plugins/PresetStorage.swift) | A JSFX preset: | `JSFXPreset`, `JSFXPresets`, `PluginStatePresets` |
@@ -184,12 +189,11 @@ Executable target. SwiftUI/AppKit windows, the model (`RouterModel`).
 | [AudioGraphWindow.swift](../Sources/MasterChain/Windows/AudioGraphWindow.swift) | Where each node is drawn (by its ID), for the connections between them. | `NodeBoundsKey`, `GraphSource`, `GraphEdge`, `AudioGraphView`, `NodeBox`, `RouterModel` |
 | [Controls.swift](../Sources/MasterChain/Windows/Controls.swift) | Native vertical slider (`NSSlider` with `isVertical`). | `VerticalSlider`, `Knob`, `HeightResizeBar`, `ScrollWheelCatcher` |
 | [Dialogs.swift](../Sources/MasterChain/Windows/Dialogs.swift) | The app's modal dialogs in one place: | `Dialogs` |
-| [GraphicsLoad.swift](../Sources/MasterChain/Windows/GraphicsLoad.swift) | "Reduce graphics load" (menu): | `GraphicsLoad` |
 | [InfoBadge.swift](../Sources/MasterChain/Windows/InfoBadge.swift) | An (i) that explains something: | `InfoBadge` |
 | [MessageBanner.swift](../Sources/MasterChain/Windows/MessageBanner.swift) | A message to read (a scene that didn't load, a plugin that failed …), with × to close it. | `MessageBanner` |
 | [MeterClock.swift](../Sources/MasterChain/Windows/MeterClock.swift) | One clock for all meters and live values (mixer, effects window, gain staging): | `MeterClock`, `Ticking` |
 | [MiddleButtonScrolling.swift](../Sources/MasterChain/Windows/MiddleButtonScrolling.swift) | The middle mouse button held and moved scrolls what is under it, in every window of MasterChain (mixer, overview, single views, effects, matrix, graph …), as if the content were dr… | `MiddleButtonScrolling`, `MiddleButtonPan` |
-| [PairColors.swift](../Sources/MasterChain/Windows/PairColors.swift) | Colors to mark which output pair an effect belongs to. | `PairColor`, `ColorPanelTarget`, `PairColorDot`, `PairColorPicker`, `PairColorBar`, `PluginPairBadge` |
+| [PairColors.swift](../Sources/MasterChain/Windows/PairColors.swift) | Receives the color panel's changes (it needs an Objective-C target). | `ColorPanelTarget`, `PairColorDot`, `PairColorPicker`, `PairColorBar`, `PluginPairBadge`, `PairWindowTint` |
 | [RoutingMatrixWindow.swift](../Sources/MasterChain/Windows/RoutingMatrixWindow.swift) | Whether a click in the routing routes a stereo pair (left and right together) or one point: | `StereoLinkButton`, `RoutingMatrixView`, `InputMatrix`, `GroupMatrix`, `SourceGroupList`, `OutputMatrix` |
 | [SafetyMuteBanner.swift](../Sources/MasterChain/Windows/SafetyMuteBanner.swift) | Outputs the safety mute silenced (a level far too high – feedback, a plugin gone wild): | `SafetyMuteBanner` |
 | [VolumeHUD.swift](../Sources/MasterChain/Windows/VolumeHUD.swift) | Small on-screen volume display, shown when the volume keys are used (macOS doesn't show its own one when MasterChain swallows the keys). | `VolumeHUD` |
@@ -469,7 +473,7 @@ MasterChainCoreTests, RustFoundationTests.
 | [ScenePartsTests.swift](../Tests/MasterChainCoreTests/ScenePartsTests.swift) | *(no doc comment)* `scene`, `testAllOfItFollowsTheDisplayAndWindowSettings`, `testChosenPartsAreTakenAsChosen`, `testWithoutRestartKeepsSettingsAndOtherCaptureOut` | `ScenePartsTests` |
 | [SceneTests.swift](../Tests/MasterChainCoreTests/SceneTests.swift) | *(no doc comment)* `scene`, `testCaptureIsSaved`, `testScenesOfEarlierVersionsHaveNoCapture` | `SceneTests` |
 | [SetupSnapshotTests.swift](../Tests/MasterChainCoreTests/SetupSnapshotTests.swift) | *(no doc comment)* `snapshot`, `testThePartThatChanged`, `testPluginsOwnStatesAreNoChange` | `SetupSnapshotTests` |
-| [VolumeTests.swift](../Tests/MasterChainCoreTests/VolumeTests.swift) | *(no doc comment)* `testGainCurve`, `testPairCountAndLabels`, `testChannelGainsPerPair`, `testChannelGainsWithoutEntryAreFull`, `testVolumeUpOnlyChangesPairsFollowingKeys`, `testVolumeDownAndClamping`, `testFineSteps`, `testStepsSnapToGrid` … | `VolumeTests` |
+| [VolumeTests.swift](../Tests/MasterChainCoreTests/VolumeTests.swift) | *(no doc comment)* `testGainCurve`, `testDecibelsOfLevel`, `testPairCountAndLabels`, `testChannelGainsPerPair`, `testChannelGainsWithoutEntryAreFull`, `testVolumeUpOnlyChangesPairsFollowingKeys`, `testVolumeDownAndClamping`, `testFineSteps` … | `VolumeTests` |
 
 **`Tests/RustFoundationTests/`**
 

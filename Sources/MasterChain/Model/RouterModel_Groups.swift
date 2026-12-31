@@ -108,7 +108,7 @@ extension RouterModel {
         switch faderStrip(member) {
         case let .mix(m): inputMixes[m].volumeDB
         case let .source(m, s): inputMixes[m].sources[s].gainDB
-        case let .output(pair): OutputFader.db(pairVolumes[pair].level)
+        case let .output(pair): Volume.decibels(forLevel: pairVolumes[pair].level)
         case nil: nil
         }
     }
@@ -119,7 +119,7 @@ extension RouterModel {
         switch faderStrip(member) {
         case let .mix(m): mixes[m].volumeDB = clamp(InputMix.volumeRange)
         case let .source(m, s): mixes[m].sources[s].gainDB = clamp(MixSource.gainRange)
-        case let .output(pair): volumes[pair].level = OutputFader.level(db)
+        case let .output(pair): volumes[pair].level = Volume.level(forDecibels: db)
         case nil: break
         }
     }
@@ -153,7 +153,7 @@ extension RouterModel {
         let before = pairVolumes
         pairVolumes = volumes
         for pair in volumes.indices where pair < before.count && volumes[pair].level != before[pair].level {
-            followLinks(of: Self.outputStripID(pair), db: OutputFader.db(volumes[pair].level))
+            followLinks(of: Self.outputStripID(pair), db: Volume.decibels(forLevel: volumes[pair].level))
         }
     }
 

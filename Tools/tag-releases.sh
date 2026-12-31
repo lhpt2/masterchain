@@ -77,7 +77,7 @@ tags=(
   "v8.4 8a932ca MasterChain 8.4: modue control decks (plugin 1.0.0), OSC and URL remote control extensions"
   "v8.5 1a13b52 MasterChain 8.5: multichannel sources choose their two channels in stereo mixes; faster release builds"
   "v8.5.1 541789d MasterChain 8.5.1: a Ko-fi link in About"
-  "v8.6 494d54b MasterChain 8.6: the program logic in modules of its own and its rules tested in Core; release downloads and a Homebrew cask"
+  "v9.0 2d147fb MasterChain 9.0: the program logic in modules of its own and its rules tested in Core; release downloads and a Homebrew cask"
 )
 
 names=()

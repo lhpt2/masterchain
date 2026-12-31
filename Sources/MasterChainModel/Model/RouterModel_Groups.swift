@@ -72,7 +72,7 @@ extension RouterModel {
         var strips: [GroupableStrip] = []
         for (m, mix) in inputMixes.enumerated() {
             let mixName = self.mixName(m)
-            strips.append(GroupableStrip(id: mix.id, title: mixName, color: pairColor(Self.mixChainBase + m), sources: mix.sources.count))
+            strips.append(GroupableStrip(id: mix.id, title: mixName, color: pairColor(ChainLayout.mixChain(m)), sources: mix.sources.count))
             for source in mix.sources {
                 strips.append(GroupableStrip(id: source.id, title: "\(mixName): \(sourceName(source.kind))",
                                              color: sourceChain(of: source).flatMap { pairColor($0) }, inMix: mix.id))

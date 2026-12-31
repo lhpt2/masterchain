@@ -20,7 +20,7 @@ struct RoutingSettings: View {
                 // Mixes by their IDs, pairs by their numbers: rows of the two lists never share an
                 // identity (with indices for both, a mix showed twice).
                 ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, _ in
-                    colorRow(model.mixName(index), chain: RouterModel.mixChainBase + index)
+                    colorRow(model.mixName(index), chain: ChainLayout.mixChain(index))
                 }
                 ForEach(0 ..< model.pairCount, id: \.self) { pair in
                     colorRow(model.outputPairTitle(pair), chain: pair)

@@ -75,7 +75,7 @@ extension RouterModel {
             if let key = chainKey(ofChain: index) {
                 return sourceChainEntry(key).autoGain
             }
-            return index < Self.sourceChainBase && index < chainAutoGain.count && chainAutoGain[index]
+            return index < ChainLayout.Bases.engine.source && index < chainAutoGain.count && chainAutoGain[index]
         }
         router.effects.setAutoGain(all)
     }

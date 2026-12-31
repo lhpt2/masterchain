@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Docs: BUILDING.md explains the build times (whole-module release, two architectures) and the quicker builds for every edition; `make help` names them.
 - ROADMAP: the architecture section as it is after 9.0 (the modules, the rules in Core) and what's left.
 - Code: the app's views (menu, routing matrix, color settings) and the model get a mix's chain index from `ChainLayout.mixChain` instead of adding the engine's base themselves.
 - Code: which chain index is whose – output pairs, mix sources, mixes, post-fader chains, before and after the fader – is `ChainLayout` in MasterChainCore (with the engine's bases), with tests; the model's chain functions ask it.

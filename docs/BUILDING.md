@@ -21,6 +21,24 @@ password), `OPEN=0` doesn't start the app. The app belongs in an Applications fo
 Name, version, paths, architectures and signing are set in `config.mk`. `make` comes with the
 Command Line Tools; the build also needs [Rust](https://rustup.rs).
 
+### Build times
+
+A release build optimizes each Swift module as a whole (`SWIFT_WMO=1`, the default): the
+optimization of one module runs on one core (`SWIFT_THREADS` only spreads its machine code), and
+the modules wait for each other (the app for the model, the model for the audio layer). Two
+architectures (`UNIVERSAL=1`) build all of it twice. The same holds for every edition. For
+working on the app, quickest first:
+
+| Command | When |
+|---|---|
+| `make DEBUG=1` | trying things out: incremental, Swift unoptimized |
+| `make SWIFT_WMO=0` | an optimized app after small changes: each file optimized on its own, in parallel and incremental |
+| `make` | the release as it ships, for this Mac's architecture only |
+| `make dist` | the downloads: Apple silicon and Intel, optimized as a whole (`DIST_UNIVERSAL`) |
+
+Leave `UNIVERSAL=1` to `make dist` (it sets it itself); `make options` shows what is in effect.
+`make timing` lists the Swift code that takes longest to compile.
+
 ## Editions
 
 Three editions, built from the same code on one branch. `make EDITION=…` (or the environment

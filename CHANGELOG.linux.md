@@ -6,6 +6,7 @@ built from the same workspace as the macOS version and shares its version number
 
 ## Unreleased
 
+- Tools: `tag-releases.sh` also lists the six oldest tags, prints the tagger first and sets every tag anew with `RETAG=1` (e.g. after changing `git config user.email`).
 - Tools: `tag-releases.sh` lists the commits under their new IDs (the history was rewritten so that all commits carry the GitHub account lhpt2).
 - One effects window, as on the Mac (docs/ui-spec/effects-window.md): outputs, mixes, sources and post-fader chains all open in the same "Effects" window and are switched there – the "Outputs" tabs, the "Mixes, sources & post-fader" menu and Pre | Post above the chain – instead of opening a window per chain. The heading says whose chain it is the same way for every chain.
 - Mixer: a multichannel source shows a strip per channel next to its own (its chain, the mix channel it plays on, level and mute; "Channels" in its menu chooses how many, and links the channels' faders and mutes). Mixes have "Stereo mix" and "Chains per channel" in their menu. The output matrix has a row per mix channel and a column per channel of the mixes to play into. Strips can be marked (click; Ctrl: one more; Shift: a range; Escape: none): a fader, mute, solo or pan moved on a marked strip moves all marked ones.

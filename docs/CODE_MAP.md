@@ -27,7 +27,7 @@ Executable target. SwiftUI/AppKit windows, the model (`RouterModel`).
 | File | Holds | Types |
 |---|---|---|
 | [Features.swift](../Sources/MasterChain/Features.swift) | What this build of MasterChain includes. | `Features` |
-| [MasterChainApp.swift](../Sources/MasterChain/MasterChainApp.swift) | *(no doc comment)* `model`, `body`, `menuBarSymbol`, `reopened`, `quitting`, `quit`, `applicationShouldTerminate`, `closeWindows` … | `MasterChainApp`, `AppDelegate`, `DockQuitBehavior` |
+| [MasterChainApp.swift](../Sources/MasterChain/MasterChainApp.swift) | *(no doc comment)* `model`, `body`, `menuBarSymbol`, `quitting`, `quit`, `applicationShouldTerminate`, `closeWindows`, `applicationShouldHandleReopen` … | `MasterChainApp`, `AppDelegate`, `DockQuitBehavior` |
 
 **`Sources/MasterChain/Effects/`**
 
@@ -73,6 +73,7 @@ Executable target. SwiftUI/AppKit windows, the model (`RouterModel`).
 |---|---|---|
 | [AUInterfaces.swift](../Sources/MasterChain/Model/AUInterfaces.swift) | What the app keeps of the Audio Units' interfaces – asked for once per slot and then moved between the places that show it: |  |
 | [AppRules.swift](../Sources/MasterChain/Model/AppRules.swift) | *(no doc comment)* `excludedByRules`, `applyAppRules`, `startAppRules`, `appRulesChanged`, `loadAppRules`, `ruleCandidates`, `chooseRuleApplication` | `RouterModel` |
+| [AppUI.swift](../Sources/MasterChain/Model/AppUI.swift) | What the model asks of the app's UI: | `Notification.Name` |
 | [Debouncer.swift](../Sources/MasterChain/Model/Debouncer.swift) | Runs an action once, a moment after the last of a run of requests (a fader being dragged, several changes in a row); | `Debouncer` |
 | [EffectsSelection.swift](../Sources/MasterChain/Model/EffectsSelection.swift) | Which pair and which slot the editor shows. | `EffectsSelection`, `JSFXBrowserMode` |
 | [FolderOrder.swift](../Sources/MasterChain/Model/FolderOrder.swift) | Where chains or presets are saved and read from, in an order set in Settings: | `FolderOrder` |
@@ -189,6 +190,7 @@ Executable target. SwiftUI/AppKit windows, the model (`RouterModel`).
 |---|---|---|
 | [AboutView.swift](../Sources/MasterChain/Windows/AboutView.swift) | "About MasterChain": | `AboutWindow`, `AboutView`, `ChangelogView` |
 | [AppWindow.swift](../Sources/MasterChain/Windows/AppWindow.swift) | A window of MasterChain's own (settings, the mixer with its matrix, graph and rules): | `AppWindow` |
+| [AppWindows.swift](../Sources/MasterChain/Windows/AppWindows.swift) | The app's windows, for the model (`AppUI`, `RouterModel.ui`) and for the views (`model.windows`). | `AppWindows`, `RouterModel` |
 | [AudioGraphWindow.swift](../Sources/MasterChain/Windows/AudioGraphWindow.swift) | Where each node is drawn (by its ID), for the connections between them. | `NodeBoundsKey`, `GraphSource`, `GraphEdge`, `AudioGraphView`, `NodeBox`, `RouterModel` |
 | [Controls.swift](../Sources/MasterChain/Windows/Controls.swift) | Native vertical slider (`NSSlider` with `isVertical`). | `VerticalSlider`, `Knob`, `HeightResizeBar`, `ScrollWheelCatcher` |
 | [InfoBadge.swift](../Sources/MasterChain/Windows/InfoBadge.swift) | An (i) that explains something: | `InfoBadge` |

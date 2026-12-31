@@ -470,7 +470,7 @@ struct OverviewWindowsMenu: View {
     }
 
     private func open(_ show: @escaping () -> Void) {
-        model.overviewWindow.endOverlay()
+        model.windows?.overview.endOverlay()
         // After the overlay has gone (so the window comes in front of everything).
         DispatchQueue.main.async { show() }
     }

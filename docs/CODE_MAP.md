@@ -182,7 +182,7 @@ Executable target. The SwiftUI/AppKit windows and views; `AppWindows` hands them
 | [RouterModel_Saving.swift](../Sources/MasterChainModel/Model/RouterModel_Saving.swift) | Keeping the setup: | `RouterModel` |
 | [RouterModel_SceneFade.swift](../Sources/MasterChainModel/Model/RouterModel_SceneFade.swift) | Scenes recalled softly (Settings → Scenes → Crossfade): | `RouterModel` |
 | [RouterModel_Scenes.swift](../Sources/MasterChainModel/Model/RouterModel_Scenes.swift) | Scenes: | `RouterModel` |
-| [RouterModel_Selection.swift](../Sources/MasterChainModel/Model/RouterModel_Selection.swift) | A strip in the mixer: | `StripRef`, `StripChange`, `RouterModel` |
+| [RouterModel_Selection.swift](../Sources/MasterChainModel/Model/RouterModel_Selection.swift) | Strips marked by clicking them (⌘: | `RouterModel` |
 | [RouterModel_SettingsScene.swift](../Sources/MasterChainModel/Model/RouterModel_SettingsScene.swift) | MasterChain's settings as a scene file: | `RouterModel` |
 | [RouterModel_VolumeKeys.swift](../Sources/MasterChainModel/Model/RouterModel_VolumeKeys.swift) | The volume keys (they set the outputs' volumes) and their permission. | `RouterModel`, `MixVolumeStep` |
 | [RouterModel_WindowStates.swift](../Sources/MasterChainModel/Model/RouterModel_WindowStates.swift) | Plugin windows that stay open across launches (and come back with a chain or scene). | `RouterModel` |
@@ -301,6 +301,7 @@ No Core Audio, no AppKit: data types, file formats through Rust, rules. `swift t
 | [SceneLibrary.swift](../Sources/MasterChainCore/SceneLibrary.swift) | The scene files in a folder: | `SceneLibrary` |
 | [SetupSnapshot.swift](../Sources/MasterChainCore/SetupSnapshot.swift) | What undo and redo bring back: | `SetupSnapshot` |
 | [StatusText.swift](../Sources/MasterChainCore/StatusText.swift) | Human-readable text for a Core Audio status code, including the four-char code if printable (e.g. |  |
+| [StripSelection.swift](../Sources/MasterChainCore/StripSelection.swift) | A strip in the mixer: | `StripRef`, `StripSelection`, `StripChange` |
 | [Volume.swift](../Sources/MasterChainCore/Volume.swift) | Volume settings of one output pair (1/2, 3/4, …; | `PairVolume`, `VolumeKey`, `Volume` |
 
 ## MasterChainRust – the C module of the Rust foundation
@@ -497,6 +498,7 @@ MasterChainCoreTests, RustFoundationTests.
 | [ScenePartsTests.swift](../Tests/MasterChainCoreTests/ScenePartsTests.swift) | *(no doc comment)* `scene`, `testAllOfItFollowsTheDisplayAndWindowSettings`, `testChosenPartsAreTakenAsChosen`, `testWithoutRestartKeepsSettingsAndOtherCaptureOut` | `ScenePartsTests` |
 | [SceneTests.swift](../Tests/MasterChainCoreTests/SceneTests.swift) | *(no doc comment)* `scene`, `testCaptureIsSaved`, `testScenesOfEarlierVersionsHaveNoCapture` | `SceneTests` |
 | [SetupSnapshotTests.swift](../Tests/MasterChainCoreTests/SetupSnapshotTests.swift) | *(no doc comment)* `snapshot`, `testThePartThatChanged`, `testPluginsOwnStatesAreNoChange` | `SetupSnapshotTests` |
+| [StripSelectionTests.swift](../Tests/MasterChainCoreTests/StripSelectionTests.swift) | *(no doc comment)* `mic`, `others`, `guitar`, `testOrderLeavesOutOthers`, `testGroupMember`, `testPlainClickMarksOnlyItUnseen`, `testCommandClickAddsAndTakesOut`, `testShiftClickMarksTheRange` … | `StripSelectionTests` |
 | [VolumeTests.swift](../Tests/MasterChainCoreTests/VolumeTests.swift) | *(no doc comment)* `testGainCurve`, `testDecibelsOfLevel`, `testPairCountAndLabels`, `testChannelGainsPerPair`, `testChannelGainsWithoutEntryAreFull`, `testVolumeUpOnlyChangesPairsFollowingKeys`, `testVolumeDownAndClamping`, `testFineSteps` … | `VolumeTests` |
 
 **`Tests/RustFoundationTests/`**

@@ -41,18 +41,28 @@
 
 ## Architecture (macOS)
 
-- **`RouterModel` smaller still** – `RouterModel.swift` (≈1000 lines) holds init and the
-  timers; where the settings are stored is declared next to their state classes now, their
-  reading at launch (`RouterModel.init`) could follow.
+Done (9.0): the Swift package is layered in modules the compiler keeps apart – the app
+(windows and views) → `MasterChainModel` (`RouterModel`, its state, the services, the plugin
+hosts' nodes) → `MasterChainAudio` (Core Audio) → `MasterChainFoundation` / `MasterChainCore`
+→ the Rust foundation. The model opens windows only through `AppUI` (`EffectWindow`,
+`RackWindow`). The rules that were in the model are in MasterChainCore with tests: pair colors,
+mixer groups, strip selection, latency and delays, mix routing, taking a scene (Recall Safe),
+output pair names, the chain indices (`ChainLayout`).
 
-- **Refactor (from the code analysis)** – done: setting keys with a CI check; typed
-  `NewItemDefaults`; all settings through `Stored.defaults`; dialogs out of the model
-  (`Dialogs`); `AudioPhase` for start/stop/restart; UI-free logic and services in
-  MasterChainCore with tests (scene parts and mixer merge, `SceneLibrary`, `ChainLibrary`,
-  `DelayMath`, `Failover`, `InterfaceCombination`, `MixerGroup`, `AppRule`, `FallingMeters`,
-  `SetupSnapshot`); the largest model and router files split by subject. Left, when a part is
-  touched anyway: `RouterModel`'s remaining extensions as objects of their own (windows, A/B,
-  plugin hosting); `StereoRouter`'s setting up and stopping.
+Left, when a part is touched anyway:
+
+- **`RouterModel` as objects of its own** – still one object of 35 files (≈8200 lines, ≈630
+  members): state, storing and the platform glue. Parts that could stand alone: windows, A/B,
+  plugin hosting (Audio Units, CLAP, JSFX), the device list; reading the settings at launch
+  (`RouterModel.init`) next to their state classes.
+- **Tests for the model and the audio layer** – launch, interfaces coming and going, failover,
+  loading plugins are checked by hand only.
+- **Large files** – `StereoRouter` (its setting up and stopping), `RoutingMatrixWindow`,
+  `JSFXGraphicsView`, `MixerSources`, `RemoteControl`, `AUWindow` (700–900 lines each).
+- **The editions in CI** – it builds the standard one; the minimal one and one without Audio
+  Units would catch an `#if` that breaks them.
+- **Views as a module of their own** – possible (all views, ≈11 000 lines, need no window
+  class), little gain for build times; not done.
 
 ## Input mixer (macOS)
 

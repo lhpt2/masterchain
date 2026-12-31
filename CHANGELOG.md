@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Settings file: the interfaces and outputs left out of delay alignment are saved too (`audio.delay_compensation_not_aligned`, with the delays themselves – this Mac's, not in a scene); restoring the settings lost them before. Two other keys are bookkeeping of this Mac and stay out on purpose (how many output pairs were seen, whether MasterChain set the interfaces' own levels) – all three are in `Keys` now, which the key check sees.
 - Code: views out of the model and the services – the rules' views to `Settings/AppRulesView.swift`, the marked strips' menu and modifier to `Mixer/StripSelection.swift`, the shortcut recorder to `Settings/ShortcutRecorder.swift`, opening the menu bar menu to `MenuBar/MenuBarMenu.swift`. `Model/` keeps the logic, `System/` only services.
 - Code: Core Audio is a module of its own, MasterChainAudio (the router, the devices, the effect chains' engine, hardware volume, delays) – it needs nothing of the app's UI or model. What the app uses of it is `package`; `EffectNode` is `open`, for the plugin nodes in the app. The code map's generator knows the new modules.
 - Code: the keys of three settings (glass windows, reduce graphics load, real-time mode) are with all the others in `Keys` now, instead of in `WindowGlass` and `GraphicsLoad` – the key check sees them too, and the audio part no longer needs the windows' code for one.

@@ -27,9 +27,6 @@ extension RouterModel {
         return (id, place.index + 1)
     }
 
-    /// Set while interfaces' own levels were set by MasterChain (to put them back afterwards).
-    static let hardwareLevelsTouchedKey = "hardwareOutputLevelsSet"
-
     /// Whether an output pair's fader sets the interface's own level.
     func pairUsesHardwareVolume(_ pair: Int) -> Bool {
         hardwareVolumeChannel(pair * 2) != nil
@@ -46,19 +43,19 @@ extension RouterModel {
         let places = outputPlaces()
         // The interfaces' levels were set here before: back to full and unmuted once
         // MasterChain scales the signal itself again (they stay where they were set otherwise).
-        if virtualOutputVolume, defaults.object(forKey: Self.hardwareLevelsTouchedKey) as? Bool ?? true {
+        if virtualOutputVolume, defaults.object(forKey: Keys.hardwareOutputLevelsSet) as? Bool ?? true {
             for place in places.compactMap(\.self) {
                 guard let id = CA.deviceID(forUID: place.uid), HardwareVolume.canSet(id, channel: place.index + 1) else { continue }
                 HardwareVolume.set(id, channel: place.index + 1, level: 1, muted: false)
             }
-            defaults.set(false, forKey: Self.hardwareLevelsTouchedKey)
+            defaults.set(false, forKey: Keys.hardwareOutputLevelsSet)
         }
         for output in gains.indices {
             guard let hardware = hardwareVolumeChannel(output, places: places) else { continue }
             let pair = output / 2
             let volume = pair < volumes.count ? volumes[pair] : nil
             HardwareVolume.set(hardware.id, channel: hardware.channel, level: volume?.level ?? 1, muted: volume?.muted ?? false)
-            defaults.set(true, forKey: Self.hardwareLevelsTouchedKey)
+            defaults.set(true, forKey: Keys.hardwareOutputLevelsSet)
             postGains[output] = gains[output]
             gains[output] = 1
         }

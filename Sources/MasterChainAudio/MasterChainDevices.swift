@@ -11,38 +11,38 @@ import MasterChainFoundation
 /// it plays through its mixes). Without MasterChain running, it plays on the interface as is.
 ///
 /// They keep the same UID, so applications find the device they chose again.
-enum MasterChainDevices {
-    static let uidPrefix = "de.masterchain.device."
+package enum MasterChainDevices {
+    package static let uidPrefix = "de.masterchain.device."
     /// How many standard devices there are (Tab 1, 2, …): the number chosen in the settings, or
     /// none when they aren't made by default (devices can still be added by hand).
-    static var standardCount: Int {
+    package static var standardCount: Int {
         guard createByDefault else { return 0 }
         return min(max(Stored.int(Keys.masterChainDeviceCount, defaultCount), 1), maxCount)
     }
 
     /// The number of standard devices without a choice.
-    static let defaultCount = 4
+    package static let defaultCount = 4
 
     /// Whether the standard devices are made by default (at launch, and when the settings say so).
-    static var createByDefault: Bool {
+    package static var createByDefault: Bool {
         Stored.bool(Keys.masterChainDevicesByDefault, true)
     }
 
     /// At most this many devices (the standard ones and the added ones).
-    static let maxCount = 16
+    package static let maxCount = 16
 
     /// The system output while MasterChain runs (Settings → Audio). It never goes away like an
     /// interface, its channels never change – the tap never has to follow anything. Always made with the others, not removable, not a source of its own (the
     /// stereo mix is what plays to it).
-    static let systemUID = uidPrefix + "system"
-    static let systemName = "MasterChain System"
+    package static let systemUID = uidPrefix + "system"
+    package static let systemName = "MasterChain System"
 
-    static func uid(_ number: Int) -> String {
+    package static func uid(_ number: Int) -> String {
         uidPrefix + "tab\(number)"
     }
 
     /// A device's number from its UID (nil: not a MasterChain device).
-    static func number(ofUID uid: String) -> Int? {
+    package static func number(ofUID uid: String) -> Int? {
         guard uid.hasPrefix(uidPrefix + "tab") else { return nil }
         return Int(uid.dropFirst((uidPrefix + "tab").count))
     }
@@ -56,24 +56,24 @@ enum MasterChainDevices {
     }
 
     /// The numbers of the devices there should be: the standard ones (if they are made by default) and the added ones.
-    static var numbers: [Int] {
+    package static var numbers: [Int] {
         (standardCount > 0 ? Array(1 ... standardCount) : []) + added.sorted()
     }
 
     /// How many devices there should be.
-    static var count: Int {
+    package static var count: Int {
         numbers.count
     }
 
     /// Whether a device is one of the added ones (those can be removed).
-    static func isAdded(_ uid: String) -> Bool {
+    package static func isAdded(_ uid: String) -> Bool {
         number(ofUID: uid).map { $0 > standardCount } ?? false
     }
 
     /// Adds a device (the lowest free number after the standard ones) and makes it on the
     /// interface with this UID. Returns an error text if it couldn't be made.
     @discardableResult
-    static func add(on interfaceUID: String) -> String? {
+    package static func add(on interfaceUID: String) -> String? {
         defer { forgetUsable() }
         guard let number = (standardCount + 1 ... maxCount).first(where: { !added.contains($0) }) else {
             return String(localized: "There are \(maxCount) MasterChain devices already.")
@@ -84,7 +84,7 @@ enum MasterChainDevices {
 
     /// Removes an added device (the standard ones stay). Applications playing to it go back
     /// to their default output.
-    static func removeAdded(_ uid: String) {
+    package static func removeAdded(_ uid: String) {
         defer { forgetUsable() }
         guard let number = Self.number(ofUID: uid), number > standardCount else { return }
         added.remove(number)
@@ -95,7 +95,7 @@ enum MasterChainDevices {
 
     /// The device's name: the one given to it (kept, so a device made anew gets it again), or
     /// "MasterChain Tab n".
-    static func name(_ number: Int) -> String {
+    package static func name(_ number: Int) -> String {
         customNames[uid(number)] ?? "MasterChain Tab \(number)"
     }
 
@@ -106,7 +106,7 @@ enum MasterChainDevices {
     /// Renames a device (empty: its default name): in place if macOS lets it, else made anew
     /// under the new name (`madeAnew`). `error`: a text if macOS refused.
     @discardableResult
-    static func rename(_ deviceUID: String, to newName: String) -> (error: String?, madeAnew: Bool) {
+    package static func rename(_ deviceUID: String, to newName: String) -> (error: String?, madeAnew: Bool) {
         let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         var names = customNames
         names[deviceUID] = trimmed.isEmpty ? nil : trimmed
@@ -131,12 +131,12 @@ enum MasterChainDevices {
     }
 
     /// A device's name by its UID (the UID if it isn't there).
-    static func displayName(ofUID uid: String) -> String {
+    package static func displayName(ofUID uid: String) -> String {
         CA.deviceID(forUID: uid).flatMap { CA.string($0, kAudioObjectPropertyName) } ?? uid
     }
 
     /// The MasterChain devices there are now (UID, name), in order.
-    static func existing() -> [(uid: String, name: String)] {
+    package static func existing() -> [(uid: String, name: String)] {
         CA.allDeviceIDs().compactMap { id -> (uid: String, name: String)? in
             guard let uid = CA.string(id, kAudioDevicePropertyDeviceUID), uid.hasPrefix(uidPrefix) else { return nil }
             return (uid, CA.string(id, kAudioObjectPropertyName) ?? uid)
@@ -147,7 +147,7 @@ enum MasterChainDevices {
     /// The MasterChain devices other applications can play to (with output channels).
     /// Read in the background at most every two seconds (the mixer asks every two seconds,
     /// twice; Core Audio on the main thread made it stutter). The first time right here.
-    static func usable() -> [(uid: String, name: String)] {
+    package static func usable() -> [(uid: String, name: String)] {
         usableCache.lock.lock()
         defer { usableCache.lock.unlock() }
         let now = Date()
@@ -169,17 +169,17 @@ enum MasterChainDevices {
     }
 
     /// After creating or removing devices: read anew next time, right away.
-    static func forgetUsable() {
+    package static func forgetUsable() {
         usableCache.lock.lock()
         usableCache.time = .distantPast
         usableCache.lock.unlock()
     }
 
     private final class UsableCache: @unchecked Sendable {
-        let lock = NSLock()
-        var devices: [(uid: String, name: String)] = []
-        var time = Date.distantPast
-        var reading = false
+        package let lock = NSLock()
+        package var devices: [(uid: String, name: String)] = []
+        package var time = Date.distantPast
+        package var reading = false
     }
 
     private static let usableCache = UsableCache()
@@ -194,7 +194,7 @@ enum MasterChainDevices {
     /// One without output channels (made on an aggregate device, which can't be inside another)
     /// is made anew. Returns an error text if one couldn't be made.
     @discardableResult
-    static func create(on chosenUID: String) -> String? {
+    package static func create(on chosenUID: String) -> String? {
         defer { forgetUsable() }
         // An aggregate device (e.g. interface + BlackHole) can't be part of another one: use
         // its main device, the interface.
@@ -266,7 +266,7 @@ enum MasterChainDevices {
     /// interface – the Mac's own output, else BlackHole, else any other; the interface only if
     /// there is nothing else. MasterChain mutes what plays to its devices anyway; without it
     /// running, that's where a tab plays (BlackHole would pass it on to whatever records from it).
-    static func baseDevice(avoiding interfaceUID: String) -> String {
+    package static func baseDevice(avoiding interfaceUID: String) -> String {
         let candidates = baseCandidates(avoiding: interfaceUID)
         return (candidates.first { $0.uid == Stored.defaults.string(forKey: Keys.masterChainBaseDevice) }
             ?? candidates.first { $0.builtIn }
@@ -276,7 +276,7 @@ enum MasterChainDevices {
 
     /// The devices they can be made on (not the interface, nothing of MasterChain's, no
     /// aggregate), with their output channels.
-    static func baseCandidates(avoiding interfaceUID: String?) -> [(uid: String, name: String, channels: Int, builtIn: Bool)] {
+    package static func baseCandidates(avoiding interfaceUID: String?) -> [(uid: String, name: String, channels: Int, builtIn: Bool)] {
         CA.allDeviceIDs().compactMap { id in
             let channels = CA.channelCount(id, scope: kAudioObjectPropertyScopeOutput)
             guard let uid = CA.string(id, kAudioDevicePropertyDeviceUID), uid != interfaceUID,
@@ -290,7 +290,7 @@ enum MasterChainDevices {
     /// MasterChain quits: what plays to its devices goes on to the device the stereo mix took it
     /// from (it plays there as if MasterChain had never been in between), not to the device they
     /// wait on while it runs. At the next start they go back (`create`).
-    static func handOver(to deviceUID: String) {
+    package static func handOver(to deviceUID: String) {
         let target = CA.aggregateSubDevices(ofUID: deviceUID)?.main ?? deviceUID
         guard !target.hasPrefix(uidPrefix), !target.hasPrefix(StereoRouter.aggregateUIDPrefix),
               CA.deviceID(forUID: target) != nil else { return }
@@ -303,7 +303,7 @@ enum MasterChainDevices {
 
     /// MasterChain starts playing on this device: its devices back on the device they wait on (after
     /// `handOver` at the last quit, or one that ended up on the interface).
-    static func takeBack(playingOn chosenUID: String) {
+    package static func takeBack(playingOn chosenUID: String) {
         let outputUID = CA.aggregateSubDevices(ofUID: chosenUID)?.main ?? chosenUID
         let base = baseDevice(avoiding: outputUID)
         for device in existing() {
@@ -315,7 +315,7 @@ enum MasterChainDevices {
     }
 
     /// Removes all MasterChain devices.
-    static func remove() {
+    package static func remove() {
         defer { forgetUsable() }
         for device in existing() {
             if let id = CA.deviceID(forUID: device.uid) {

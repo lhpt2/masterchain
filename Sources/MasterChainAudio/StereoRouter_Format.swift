@@ -10,9 +10,9 @@ extension StereoRouter {
     /// Real-time mode (Settings → Audio): the small buffer chosen there – low latency, more work
     /// per second for the Mac. Otherwise the device's own.
     /// Returns the buffer size it runs with (frames). Setup queue: doesn't touch `bufferFrames`.
-    func applyBufferSize() -> UInt32 {
+    package func applyBufferSize() -> UInt32 {
         let defaults = Stored.defaults
-        if defaults.bool(forKey: GraphicsLoad.realtimeKey) {
+        if defaults.bool(forKey: Keys.realtimeMode) {
             let wanted = UInt32(clamping: max(defaults.integer(forKey: Keys.realtimeBufferFrames), 0))
             let frames = wanted > 0 ? wanted : 128
             let range = CA.bufferFrameRange(aggregateID) ?? frames ... frames
@@ -23,13 +23,13 @@ extension StereoRouter {
 
     // MARK: - Sample rate
 
-    func readSampleRate() {
+    package func readSampleRate() {
         if let rate = CA.double(aggregateID, kAudioDevicePropertyNominalSampleRate), rate > 0 {
             sampleRate = rate
         }
     }
 
-    func observeSampleRate() {
+    package func observeSampleRate() {
         var addr = CA.address(kAudioDevicePropertyNominalSampleRate)
         let device = aggregateID
         // The listener goes away with the aggregate device when it is destroyed in `stop()`.
@@ -44,7 +44,7 @@ extension StereoRouter {
     /// The interface plays at another sample rate: the aggregate device follows it (it usually
     /// does on its own; else it is set), then the engine and plugins (`observeSampleRate`). If
     /// the aggregate isn't at the new rate a moment later, audio is set up anew.
-    func followInterfaceRate(_ rate: Double, of uid: String, aggregate: AudioObjectID,
+    package func followInterfaceRate(_ rate: Double, of uid: String, aggregate: AudioObjectID,
                              restart: @escaping (String) -> Void)
     {
         guard aggregateID == aggregate else { return }
@@ -72,7 +72,7 @@ extension StereoRouter {
         }
     }
 
-    func listen(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
+    package func listen(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
                 scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal,
                 _ handler: @escaping () -> Void)
     {
@@ -86,7 +86,7 @@ extension StereoRouter {
 
     /// Watches what the tap and aggregate device were built for: the interfaces' sample rate
     /// and channels, and the tap's format. Also watches for overloads right after starting.
-    func observeFormatChanges(outputDeviceUID: String) {
+    package func observeFormatChanges(outputDeviceUID: String) {
         startedAt = Date()
         overloads.removeAll()
         let aggregate = aggregateID

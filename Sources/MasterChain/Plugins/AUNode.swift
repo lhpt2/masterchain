@@ -1,6 +1,7 @@
 import AudioToolbox
 import AVFoundation
 import Foundation
+import MasterChainAudio
 import MasterChainCore
 
 struct AUNodeError: LocalizedError {

@@ -6,7 +6,7 @@ import MasterChainFoundation
 /// moment – unprocessed, at whatever level. A tap that mutes every process but MasterChain's own
 /// keeps them silent meanwhile (Settings → Audio → Operating safety; off: as before).
 @MainActor
-enum StartSilencer {
+package enum StartSilencer {
     private static var tap = AudioObjectID(kAudioObjectUnknown)
     /// A private aggregate device that reads the tap: Core Audio mutes the processes only while
     /// a tap is read, not while it merely exists.
@@ -14,12 +14,12 @@ enum StartSilencer {
     private static var ioProc: AudioDeviceIOProcID?
 
     /// Silent while starting (on by default).
-    static var enabled: Bool {
+    package static var enabled: Bool {
         Stored.defaults.object(forKey: Keys.silenceWhileStarting) as? Bool ?? true
     }
 
     /// Mutes all other processes until `release` (once; nothing if off).
-    static func hold() {
+    package static func hold() {
         guard enabled, tap == kAudioObjectUnknown else { return }
         let own = CA.processObject(for: ProcessInfo.processInfo.processIdentifier).map { [$0] } ?? []
         let description = CATapDescription(stereoGlobalTapButExcludeProcesses: own)
@@ -42,7 +42,7 @@ enum StartSilencer {
     }
 
     /// Lets them play again (MasterChain's own tap has them by now, or it gave up).
-    static func release() {
+    package static func release() {
         guard tap != kAudioObjectUnknown else { return }
         if aggregate != kAudioObjectUnknown {
             if let ioProc {

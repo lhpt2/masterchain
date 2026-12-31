@@ -5,6 +5,7 @@ import Carbon.HIToolbox
 import CoreAudio
 import CryptoKit
 import Foundation
+import MasterChainAudio
 import MasterChainCore
 import MasterChainFoundation
 import Observation
@@ -77,7 +78,7 @@ final class AudioState {
     var safetyMute: Bool = Stored.bool(Keys.safetyMute, true)
     var safetyLimitDB: Double = Stored.double(Keys.safetyLimitDB, 6)
     var safetyMuted: UInt64 = 0
-    var realtimeMode: Bool = Stored.bool(GraphicsLoad.realtimeKey)
+    var realtimeMode: Bool = Stored.bool(Keys.realtimeMode)
     var realtimeBufferFrames: Int = {
         let saved = Stored.defaults.integer(forKey: Keys.realtimeBufferFrames)
         return saved > 0 ? saved : 128
@@ -435,9 +436,9 @@ final class ViewState {
     }
 
     /// Translucent ("glass") backgrounds for MasterChain's windows. Stored under
-    /// `WindowGlass.defaultsKey`; open windows follow at once (they re-tint on model changes).
-    var glassWindows: Bool = Stored.bool(WindowGlass.defaultsKey) {
-        didSet { Stored.defaults.set(glassWindows, forKey: WindowGlass.defaultsKey) }
+    /// `Keys.glassWindows`; open windows follow at once (they re-tint on model changes).
+    var glassWindows: Bool = Stored.bool(Keys.glassWindows) {
+        didSet { Stored.defaults.set(glassWindows, forKey: Keys.glassWindows) }
     }
 
     /// See `GraphicsLoad`.
@@ -451,8 +452,8 @@ final class ViewState {
         didSet { Stored.defaults.set(graphicsFrameRate, forKey: GraphicsLoad.graphicsRateKey) }
     }
 
-    var reduceGraphics: Bool = Stored.bool(GraphicsLoad.defaultsKey) {
-        didSet { Stored.defaults.set(reduceGraphics, forKey: GraphicsLoad.defaultsKey) }
+    var reduceGraphics: Bool = Stored.bool(Keys.reduceGraphics) {
+        didSet { Stored.defaults.set(reduceGraphics, forKey: Keys.reduceGraphics) }
     }
 
     var pluginMinimalTitleBars: [UUID: Bool] = Dictionary(uniqueKeysWithValues:
@@ -556,7 +557,7 @@ extension AudioState {
         .at(Keys.masterChainBaseDevice, "audio.masterchain_devices_interface"),
         .at(Keys.ownStreamsLowLatency, "audio.own_streams_low_latency"),
         .at(Keys.capture, "audio.capture", in: .current),
-        .at(GraphicsLoad.realtimeKey, "audio.realtime_mode"),
+        .at(Keys.realtimeMode, "audio.realtime_mode"),
         .at(Keys.realtimeBufferFrames, "audio.buffer_frames"),
         .at(Keys.masterChainDevicesByDefault, "audio.master_chain_devices.create_by_default"),
         .at(Keys.masterChainDeviceCount, "audio.master_chain_devices.count"),
@@ -644,9 +645,9 @@ extension ViewState {
     static let settingFields: [SettingField] = [
         .at(Keys.menuEffectsMode, "display.menu_effects"),
         .at(Keys.menuHiddenEffectPairs, "display.menu_hidden_effect_outputs"),
-        .at(WindowGlass.defaultsKey, "display.glass_windows"),
+        .at(Keys.glassWindows, "display.glass_windows"),
         .at(PairWindowTint.minimalTitleBarsKey, "display.minimal_title_bars"),
-        .at(GraphicsLoad.defaultsKey, "display.reduce_graphics"),
+        .at(Keys.reduceGraphics, "display.reduce_graphics"),
         .at(GraphicsLoad.meterRateKey, "display.meter_fps"),
         .at(GraphicsLoad.graphicsRateKey, "display.plugin_graphics_fps"),
         .at(Keys.showPlacementInPluginWindows, "windows.placement_controls"),

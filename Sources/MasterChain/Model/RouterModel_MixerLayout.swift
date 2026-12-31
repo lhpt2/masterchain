@@ -5,6 +5,7 @@ import Carbon.HIToolbox
 import CoreAudio
 import CryptoKit
 import Foundation
+import MasterChainAudio
 import MasterChainCore
 import Observation
 import ServiceManagement

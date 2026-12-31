@@ -95,7 +95,7 @@ Ergebnis der Suche nach fertigen Rust-Resamplern:
 - Gleiche Nennrate und nur ein paar ppm Abweichung: `Slip` wäre billiger und verzögerungsfrei.
   Erst mit Messwerten aus Phase 0 entscheiden, ob sich der zweite Pfad lohnt.
 
-### 3.3 Swift: `InterfaceStream` pro Interface (`Audio/InterfaceStreams.swift`)
+### 3.3 Swift: `InterfaceStream` pro Interface (`MasterChainAudio/InterfaceStreams.swift`)
 - Hält Geräte-ID, IOProc-ID, Ring, Resampler-Zustand, Kanalzuordnung (Teil von `ChannelMaps`).
 - `start()` / `stop()` unabhängig von den anderen.
 - Beobachtet `kAudioDevicePropertyDeviceIsAlive` und `kAudioDevicePropertyNominalSampleRate`
@@ -167,7 +167,7 @@ Ergebnis der Suche nach fertigen Rust-Resamplern:
      Zyklus aus den Tap-Eingängen.
    - IOProc der Engine: nach der Delay-Kompensation `InterfaceStream.push` je Interface (verschränkt
      in die Brücke, Host-Zeit aus `inNow`).
-   - `InterfaceStream` (`Audio/InterfaceStreams.swift`): eigener IOProc je Interface, liest aus der
+   - `InterfaceStream` (`MasterChainAudio/InterfaceStreams.swift`): eigener IOProc je Interface, liest aus der
      Brücke und verteilt auf die Streams des Geräts; Zielfüllstand zwei Puffer, mindestens 5 ms.
    - Stopp: erst das Aggregat, dann die Interfaces, dann die Brücken freigeben.
    - Noch nicht: Interface-Eingänge (Phase 4), Neustart beim Abziehen bleibt bis Phase 3,
@@ -227,4 +227,4 @@ Ergebnis der Suche nach fertigen Rust-Resamplern:
 
 ## Structure
 
-`Audio/AudioOutput.swift`: `protocol AudioOutput` (prepare, start, push from the audio thread, devicesChanged, stop, streams). `AggregateOutput` plays through the aggregate device; `StreamsOutput` holds the `StreamTable` and syncs it with the interfaces there (start and device changes use the same `sync`). `StereoRouter.output` is the one in use.
+`MasterChainAudio/AudioOutput.swift`: `protocol AudioOutput` (prepare, start, push from the audio thread, devicesChanged, stop, streams). `AggregateOutput` plays through the aggregate device; `StreamsOutput` holds the `StreamTable` and syncs it with the interfaces there (start and device changes use the same `sync`). `StereoRouter.output` is the one in use.

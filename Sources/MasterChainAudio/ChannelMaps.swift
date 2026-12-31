@@ -7,26 +7,26 @@ import MasterChainRust
 
 /// MasterChain's combination of interfaces as the audio thread sees it (see `channelMaps`):
 /// allocated once; changed only while no audio runs.
-final class ChannelMaps: @unchecked Sendable {
-    static let discardFrames = 8192
-    let outputs = UnsafeMutablePointer<Int>.allocate(capacity: StereoRouter.maxChannels)
-    let inputs = UnsafeMutablePointer<Int>.allocate(capacity: StereoRouter.maxChannels)
-    let outputCount = UnsafeMutablePointer<Int>.allocate(capacity: 1)
-    let inputCount = UnsafeMutablePointer<Int>.allocate(capacity: 1)
+package final class ChannelMaps: @unchecked Sendable {
+    package static let discardFrames = 8192
+    package let outputs = UnsafeMutablePointer<Int>.allocate(capacity: StereoRouter.maxChannels)
+    package let inputs = UnsafeMutablePointer<Int>.allocate(capacity: StereoRouter.maxChannels)
+    package let outputCount = UnsafeMutablePointer<Int>.allocate(capacity: 1)
+    package let inputCount = UnsafeMutablePointer<Int>.allocate(capacity: 1)
     /// Where a missing interface's outputs go.
-    let discard = UnsafeMutablePointer<Float>.allocate(capacity: ChannelMaps.discardFrames)
+    package let discard = UnsafeMutablePointer<Float>.allocate(capacity: ChannelMaps.discardFrames)
     /// No interface of the combination there: its outputs go onto the stand-in's channels in
     /// turn (output c onto channel c mod this; 0: not folded), through a buffer each.
-    let foldChannels = UnsafeMutablePointer<Int>.allocate(capacity: 1)
-    let scratch = UnsafeMutablePointer<Float>.allocate(capacity: StereoRouter.maxChannels * ChannelMaps.discardFrames)
+    package let foldChannels = UnsafeMutablePointer<Int>.allocate(capacity: 1)
+    package let scratch = UnsafeMutablePointer<Float>.allocate(capacity: StereoRouter.maxChannels * ChannelMaps.discardFrames)
     /// 1: every interface plays through an `InterfaceStream` of its own; the engine's outputs go
     /// into a buffer each (`scratch`), the streams take them from there.
-    let ownStreams = UnsafeMutablePointer<Int>.allocate(capacity: 1)
+    package let ownStreams = UnsafeMutablePointer<Int>.allocate(capacity: 1)
     /// Own streams: the combination's inputs, a buffer each, filled by the streams every cycle
     /// (a missing interface's stay silent).
-    let ownInputs = UnsafeMutablePointer<Float>.allocate(capacity: StereoRouter.maxChannels * ChannelMaps.discardFrames)
+    package let ownInputs = UnsafeMutablePointer<Float>.allocate(capacity: StereoRouter.maxChannels * ChannelMaps.discardFrames)
 
-    init() {
+    package init() {
         outputs.initialize(repeating: -1, count: StereoRouter.maxChannels)
         inputs.initialize(repeating: -1, count: StereoRouter.maxChannels)
         outputCount.initialize(to: 0)
@@ -39,7 +39,7 @@ final class ChannelMaps: @unchecked Sendable {
     }
 
     /// The folded outputs onto the stand-in interface's channels, added up (audio thread).
-    func fold(_ outputs: UnsafeMutablePointer<McOutput>, count: Int, into list: UnsafeMutableAudioBufferListPointer) {
+    package func fold(_ outputs: UnsafeMutablePointer<McOutput>, count: Int, into list: UnsafeMutableAudioBufferListPointer) {
         let channels = foldChannels.pointee
         guard channels > 0 else { return }
         for p in 0 ..< channels {
@@ -56,7 +56,7 @@ final class ChannelMaps: @unchecked Sendable {
         }
     }
 
-    func set(outputs newOutputs: [Int], inputs newInputs: [Int]) {
+    package func set(outputs newOutputs: [Int], inputs newInputs: [Int]) {
         for i in 0 ..< StereoRouter.maxChannels {
             outputs[i] = i < newOutputs.count ? newOutputs[i] : -1
             inputs[i] = i < newInputs.count ? newInputs[i] : -1
@@ -65,7 +65,7 @@ final class ChannelMaps: @unchecked Sendable {
         inputCount.pointee = min(newInputs.count, StereoRouter.maxChannels)
     }
 
-    func free() {
+    package func free() {
         outputs.deallocate()
         inputs.deallocate()
         outputCount.deallocate()

@@ -31,7 +31,6 @@ let editionDefines: [SwiftSetting] = parts.filter(\.on).map { .define($0.name) }
 let editionExcludes: [String] =
     (on.contains("AUDIO_UNITS") ? [] : ["Plugins/AUNode.swift", "Plugins/AUViews.swift", "Plugins/AUWindow.swift"])
     + (on.contains("JSFX") && !on.contains("MINIMAL") ? [] : ["Plugins/JSFXGraphicsView.swift"])
-    + (on.contains("OWN_STREAMS") ? [] : ["Audio/InterfaceStreams.swift"])
 
 /// What the Rust foundation's static library needs at link time (a static library carries no
 /// link flags): ysfx is C++, and its SWELL draws with Cocoa.
@@ -72,9 +71,18 @@ let package = Package(
             name: "MasterChainFoundation",
             path: "Sources/MasterChainFoundation",
         ),
+        // Core Audio: the devices, the router (taps, aggregate, IOProc), the effect chains'
+        // engine, hardware volume and delays – no UI.
+        .target(
+            name: "MasterChainAudio",
+            dependencies: ["MasterChainFoundation", "MasterChainCore", "MasterChainRust"],
+            path: "Sources/MasterChainAudio",
+            exclude: on.contains("OWN_STREAMS") ? [] : ["InterfaceStreams.swift"],
+            swiftSettings: editionDefines,
+        ),
         .executableTarget(
             name: "MasterChain",
-            dependencies: ["MasterChainFoundation", "MasterChainCore", "MasterChainRust"],
+            dependencies: ["MasterChainAudio", "MasterChainFoundation", "MasterChainCore", "MasterChainRust"],
             path: "Sources/MasterChain",
             // The edition's parts (see `edition` above). JSFX: the JSFX host ysfx, built into the
             // Rust foundation (with SWELL for Cocoa).

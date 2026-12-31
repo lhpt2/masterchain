@@ -1,4 +1,5 @@
 import Foundation
+import MasterChainAudio
 import MasterChainCore
 import MasterChainRust
 

@@ -73,7 +73,7 @@ enum SettingsFile {
     /// (What isn't in settings.cson – what plays, the notes – is in a scene's other parts anyway.)
     static let notSceneSettings: Set<String> = [
         // display
-        WindowGlass.defaultsKey, PairWindowTint.minimalTitleBarsKey, GraphicsLoad.defaultsKey,
+        Keys.glassWindows, PairWindowTint.minimalTitleBarsKey, Keys.reduceGraphics,
         Keys.showGainStaging, Keys.menuEffectsMode, Keys.menuHiddenEffectPairs,
         // channel names, launch choices, this Mac's interface
         Keys.channelNamesToDevice, Keys.startupStates, Keys.startupChains, Keys.sampleRateRestarts, Keys.device, Keys.fallbackDevice, Keys.devicesByPort, Keys.delayPerOutput, Keys.ownOutputStreams, Keys.ownStreamsLowLatency,

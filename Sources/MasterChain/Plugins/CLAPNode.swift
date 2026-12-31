@@ -1,6 +1,7 @@
 #if CLAP
     import AppKit
     import Foundation
+    import MasterChainAudio
     import MasterChainCore
     import MasterChainRust
 

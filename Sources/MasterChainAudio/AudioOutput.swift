@@ -6,7 +6,7 @@ import MasterChainRust
 /// Where the engine's outputs play (docs/OWN_AGGREGATE.md). `StereoRouter` and the model know
 /// only this: the aggregate device plays them itself (`AggregateOutput`), or each interface
 /// of the combination on its own clock (`StreamsOutput`).
-protocol AudioOutput: AnyObject, Sendable {
+package protocol AudioOutput: AnyObject, Sendable {
     /// The interfaces play through `streams`: the aggregate holds only the taps.
     var ownStreams: Bool { get }
     #if OWN_STREAMS
@@ -29,17 +29,17 @@ protocol AudioOutput: AnyObject, Sendable {
 }
 
 extension AudioOutput {
-    var ownStreams: Bool { false }
+    package var ownStreams: Bool { false }
     #if OWN_STREAMS
-        var streams: [InterfaceStream] { [] }
+        package var streams: [InterfaceStream] { [] }
     #endif
-    func prepare(engineRate _: Double, engineFrames _: Int) {}
-    func start() {}
-    func push(_: UnsafeMutablePointer<McOutput>, count _: Int, frames _: Int, hostTime _: UInt64) {}
-    func pull(into _: UnsafeMutablePointer<Float>, frames _: Int, hostTime _: UInt64) {}
-    func devicesChanged(then _: @escaping @MainActor () -> Void) -> Bool { false }
-    func stop() {}
+    package func prepare(engineRate _: Double, engineFrames _: Int) {}
+    package func start() {}
+    package func push(_: UnsafeMutablePointer<McOutput>, count _: Int, frames _: Int, hostTime _: UInt64) {}
+    package func pull(into _: UnsafeMutablePointer<Float>, frames _: Int, hostTime _: UInt64) {}
+    package func devicesChanged(then _: @escaping @MainActor () -> Void) -> Bool { false }
+    package func stop() {}
 }
 
 /// The aggregate device plays the outputs (its sub-devices drift-compensated by Core Audio).
-final class AggregateOutput: AudioOutput {}
+package final class AggregateOutput: AudioOutput {}

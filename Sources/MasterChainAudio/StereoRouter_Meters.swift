@@ -21,7 +21,7 @@ extension StereoRouter {
     }
 
     /// Main thread: a capture's peaks as captured (by its key) since the reader's last call.
-    func takeCaptureMeters(_ key: String, reader: MeterReader = .interface) -> (left: Float, right: Float) {
+    package func takeCaptureMeters(_ key: String, reader: MeterReader = .interface) -> (left: Float, right: Float) {
         guard let rustEngine, let index = capturedApps.firstIndex(of: key) else { return (0, 0) }
         var left: Float = 0
         var right: Float = 0
@@ -31,7 +31,7 @@ extension StereoRouter {
 
     /// Main thread: a mix source's peaks after its chain (left, right, linear) since the
     /// reader's last call (index in `InputMixStorage.sources`).
-    func takeSourceMeters(_ index: Int, reader: MeterReader = .interface) -> (left: Float, right: Float) {
+    package func takeSourceMeters(_ index: Int, reader: MeterReader = .interface) -> (left: Float, right: Float) {
         guard let rustEngine else { return (0, 0) }
         var left: Float = 0
         var right: Float = 0
@@ -41,7 +41,7 @@ extension StereoRouter {
 
     /// Main thread: every output channel's peak (after its volume, linear) since the reader's
     /// last call.
-    func takeChannelMeters(reader: MeterReader = .interface) -> [Float] {
+    package func takeChannelMeters(reader: MeterReader = .interface) -> [Float] {
         guard let rustEngine else { return [] }
         var peaks = [Float](repeating: 0, count: Self.maxChannels)
         let n = peaks.withUnsafeMutableBufferPointer { mc_engine_take_channel_meters(rustEngine, $0.baseAddress, $0.count) }
@@ -49,7 +49,7 @@ extension StereoRouter {
     }
 
     /// Main thread: every output channel's RMS level (after its volume, linear, ~300 ms).
-    func channelRMS() -> [Float] {
+    package func channelRMS() -> [Float] {
         guard let rustEngine else { return [] }
         var rms = [Float](repeating: 0, count: Self.maxChannels)
         let n = rms.withUnsafeMutableBufferPointer { mc_engine_channel_rms(rustEngine, $0.baseAddress, $0.count) }
@@ -57,7 +57,7 @@ extension StereoRouter {
     }
 
     /// Main thread: an input mix's RMS level (left, right, linear, ~300 ms).
-    func mixRMS(_ index: Int) -> (left: Float, right: Float) {
+    package func mixRMS(_ index: Int) -> (left: Float, right: Float) {
         guard let rustEngine else { return (0, 0) }
         var left: Float = 0
         var right: Float = 0
@@ -66,7 +66,7 @@ extension StereoRouter {
     }
 
     /// Main thread: an input mix's peaks (left, right, linear) since the reader's last call.
-    func takeMixMeters(_ index: Int, reader: MeterReader = .interface) -> (left: Float, right: Float) {
+    package func takeMixMeters(_ index: Int, reader: MeterReader = .interface) -> (left: Float, right: Float) {
         guard let rustEngine else { return (0, 0) }
         var left: Float = 0
         var right: Float = 0
@@ -76,7 +76,7 @@ extension StereoRouter {
 
     /// Main thread: loudness in LUFS (momentary 400 ms, short-term 3 s; nil while silent) of an
     /// output pair after its volume, or of an input mix after its gain.
-    func pairLoudness(_ pair: Int) -> (momentary: Float?, shortTerm: Float?) {
+    package func pairLoudness(_ pair: Int) -> (momentary: Float?, shortTerm: Float?) {
         guard let rustEngine else { return (nil, nil) }
         var momentary = Float.nan
         var shortTerm = Float.nan
@@ -85,7 +85,7 @@ extension StereoRouter {
     }
 
     /// A mix source's RMS (after its chain; measured while `sourceDetail` is on).
-    func sourceRMS(_ index: Int) -> (left: Float, right: Float) {
+    package func sourceRMS(_ index: Int) -> (left: Float, right: Float) {
         guard let rustEngine else { return (0, 0) }
         var left: Float = 0
         var right: Float = 0
@@ -93,7 +93,7 @@ extension StereoRouter {
         return (left, right)
     }
 
-    func sourceLoudness(_ index: Int) -> (momentary: Float?, shortTerm: Float?) {
+    package func sourceLoudness(_ index: Int) -> (momentary: Float?, shortTerm: Float?) {
         guard let rustEngine else { return (nil, nil) }
         var momentary = Float.nan
         var shortTerm = Float.nan
@@ -101,7 +101,7 @@ extension StereoRouter {
         return (momentary.isNaN ? nil : momentary, shortTerm.isNaN ? nil : shortTerm)
     }
 
-    func mixLoudness(_ index: Int) -> (momentary: Float?, shortTerm: Float?) {
+    package func mixLoudness(_ index: Int) -> (momentary: Float?, shortTerm: Float?) {
         guard let rustEngine else { return (nil, nil) }
         var momentary = Float.nan
         var shortTerm = Float.nan

@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import CoreAudio
+import MasterChainAudio
 import MasterChainCore
 import MasterChainFoundation
 import SwiftUI

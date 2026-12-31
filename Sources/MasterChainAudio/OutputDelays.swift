@@ -6,35 +6,35 @@ import MasterChainRust
 /// drivers, what comes after them). A delay in ms per interface – and, with the advanced
 /// option, per output of an interface – lines them up again. Saved per interface UID:
 /// `["all": ms, "out3": ms, …]` (Settings → Audio → Delay compensation).
-enum DelayCompensation {
+package enum DelayCompensation {
     private static let key = "outputDelays"
     /// The longest delay an output can get.
-    static let maxMS = 500.0
+    package static let maxMS = 500.0
 
-    @Default(key, [:]) static var all: [String: [String: Double]]
+    @Default(key, [:]) package static var all: [String: [String: Double]]
 
     /// Delays per output too (Settings → Audio), not only per interface.
-    @Default(Keys.delayPerOutput, false) static var perOutput: Bool
+    @Default(Keys.delayPerOutput, false) package static var perOutput: Bool
 
     private static func outputKey(_ index: Int) -> String {
         "out\(index + 1)"
     }
 
     /// The delay of a whole interface, in ms.
-    static func interface(_ uid: String) -> Double {
+    package static func interface(_ uid: String) -> Double {
         all[uid]?["all"] ?? 0
     }
 
     /// The delay of an interface's output (0-based) on top of the interface's, in ms.
-    static func output(_ uid: String, index: Int) -> Double {
+    package static func output(_ uid: String, index: Int) -> Double {
         all[uid]?[outputKey(index)] ?? 0
     }
 
-    static func setInterface(_ uid: String, _ ms: Double) {
+    package static func setInterface(_ uid: String, _ ms: Double) {
         set(uid, "all", ms)
     }
 
-    static func setOutput(_ uid: String, index: Int, _ ms: Double) {
+    package static func setOutput(_ uid: String, index: Int, _ ms: Double) {
         set(uid, outputKey(index), ms)
     }
 
@@ -50,10 +50,10 @@ enum DelayCompensation {
     /// What the align button set per interface last time (ms). What you changed by hand since –
     /// the field minus this – is your correction (e.g. a Bluetooth speaker's latency that it
     /// doesn't report); the next alignment adds it again.
-    @Default("outputDelaysAligned", [:]) static var aligned: [String: Double]
+    @Default("outputDelaysAligned", [:]) package static var aligned: [String: Double]
 
     /// Your correction of an interface's aligned delay, in ms (0 if it was never aligned).
-    static func correction(_ uid: String) -> Double {
+    package static func correction(_ uid: String) -> Double {
         guard let set = aligned[uid] else { return 0 }
         return interface(uid) - set
     }
@@ -61,32 +61,32 @@ enum DelayCompensation {
     private static let excludedKey = "outputDelaysNotAligned"
 
     /// Interfaces ("uid") and outputs ("uid|out3") left out when aligning to the slowest.
-    static var notAligned: Set<String> {
+    package static var notAligned: Set<String> {
         get { Set(Stored.defaults.stringArray(forKey: excludedKey) ?? []) }
         set { Stored.defaults.set(newValue.sorted(), forKey: excludedKey) }
     }
 
-    static func alignKey(_ uid: String, index: Int? = nil) -> String {
+    package static func alignKey(_ uid: String, index: Int? = nil) -> String {
         index.map { "\(uid)|out\($0 + 1)" } ?? uid
     }
 
-    static func isAligned(_ uid: String, index: Int? = nil) -> Bool {
+    package static func isAligned(_ uid: String, index: Int? = nil) -> Bool {
         !notAligned.contains(alignKey(uid, index: index))
     }
 
-    static func setAligned(_ uid: String, index: Int? = nil, _ on: Bool) {
+    package static func setAligned(_ uid: String, index: Int? = nil, _ on: Bool) {
         var set = notAligned
         if on { set.remove(alignKey(uid, index: index)) } else { set.insert(alignKey(uid, index: index)) }
         notAligned = set
     }
 
     /// What an interface's output (0-based) is delayed by in all, in ms.
-    static func total(_ uid: String, index: Int) -> Double {
+    package static func total(_ uid: String, index: Int) -> Double {
         min(interface(uid) + (perOutput ? output(uid, index: index) : 0), maxMS)
     }
 
     /// The delays go with an interface recognized under another UID (on another USB port).
-    static func move(from old: String, to new: String) {
+    package static func move(from old: String, to new: String) {
         var current = all
         guard let entry = current.removeValue(forKey: old), current[new] == nil else { return }
         current[new] = entry
@@ -98,9 +98,9 @@ enum DelayCompensation {
 /// what goes to the interface): a ring buffer per delayed output, allocated on the main thread
 /// the first time it is needed and kept until the router goes (so the audio thread never sees
 /// one freed). Delays change live; a changed one starts from silence.
-final class OutputDelays: @unchecked Sendable {
+package final class OutputDelays: @unchecked Sendable {
     /// Room for the longest delay at 192 kHz plus the largest I/O cycle.
-    static let capacity = Int(DelayCompensation.maxMS / 1000 * 192_000) + 8192
+    package static let capacity = Int(DelayCompensation.maxMS / 1000 * 192_000) + 8192
     private let rings = UnsafeMutablePointer<UnsafeMutablePointer<Float>?>.allocate(capacity: StereoRouter.maxChannels)
     /// Wanted delay per output, in frames (set on the main thread).
     private let delays = UnsafeMutablePointer<Int>.allocate(capacity: StereoRouter.maxChannels)
@@ -108,7 +108,7 @@ final class OutputDelays: @unchecked Sendable {
     private let applied = UnsafeMutablePointer<Int>.allocate(capacity: StereoRouter.maxChannels)
     private let positions = UnsafeMutablePointer<Int>.allocate(capacity: StereoRouter.maxChannels)
 
-    init() {
+    package init() {
         rings.initialize(repeating: nil, count: StereoRouter.maxChannels)
         delays.initialize(repeating: 0, count: StereoRouter.maxChannels)
         applied.initialize(repeating: 0, count: StereoRouter.maxChannels)
@@ -116,7 +116,7 @@ final class OutputDelays: @unchecked Sendable {
     }
 
     /// The delays per output in frames (main thread). Outputs beyond the list: none.
-    func set(frames: [Int]) {
+    package func set(frames: [Int]) {
         for c in 0 ..< StereoRouter.maxChannels {
             let wanted = c < frames.count ? min(max(frames[c], 0), Self.capacity - 8192) : 0
             if wanted > 0, rings[c] == nil {
@@ -129,7 +129,7 @@ final class OutputDelays: @unchecked Sendable {
     }
 
     /// Delays the outputs the engine wrote (audio thread).
-    func process(_ outputs: UnsafeMutablePointer<McOutput>, count: Int) {
+    package func process(_ outputs: UnsafeMutablePointer<McOutput>, count: Int) {
         let capacity = Self.capacity
         for c in 0 ..< min(count, StereoRouter.maxChannels) {
             let delay = delays[c]
@@ -161,7 +161,7 @@ final class OutputDelays: @unchecked Sendable {
         }
     }
 
-    func free() {
+    package func free() {
         for c in 0 ..< StereoRouter.maxChannels {
             rings[c]?.deallocate()
         }

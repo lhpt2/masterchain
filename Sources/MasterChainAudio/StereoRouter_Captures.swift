@@ -12,7 +12,7 @@ extension StereoRouter {
     /// What the input mixes capture on their own (`MixSource.Kind.key`s of applications and
     /// devices). Returns whether audio must be started anew for them to be captured (it is
     /// running and they changed).
-    func setCapturedApps(_ apps: [String]) -> Bool {
+    package func setCapturedApps(_ apps: [String]) -> Bool {
         let apps = Array(apps.prefix(Self.maxApps))
         // While setting up, the setup queue owns the captures: afterwards.
         if isSettingUp {
@@ -44,7 +44,7 @@ extension StereoRouter {
     /// - Only a capture with nothing to take over gets a new tap (the tap list changes).
     /// A removed capture keeps its place, so the others keep their engine index.
     /// Returns false if Core Audio didn't take it (then audio is set up anew).
-    func updateCapturesLive(_ wanted: [String]) -> Bool {
+    package func updateCapturesLive(_ wanted: [String]) -> Bool {
         guard aggregateID != kAudioObjectUnknown, tapID != kAudioObjectUnknown else { return false }
         let processes = CA.audioProcesses()
         let own = CA.processObject(for: getpid()).map { [$0] } ?? []
@@ -156,7 +156,7 @@ extension StereoRouter {
     }
 
     /// What a capture taps: the application or device.
-    static func target(_ key: String) -> String {
+    package static func target(_ key: String) -> String {
         if let bundleID = captureApp(key) {
             return "app:" + bundleID
         }
@@ -165,7 +165,7 @@ extension StereoRouter {
 
     /// The description of a capture's tap (kept: its UUID): muted elsewhere when captured, not
     /// muted when dormant. Nil if there is nothing to tap now.
-    func description(for key: String, tap: (id: AudioObjectID, uuid: UUID, processes: [AudioObjectID], channels: Int),
+    package func description(for key: String, tap: (id: AudioObjectID, uuid: UUID, processes: [AudioObjectID], channels: Int),
                      dormant: Bool, processes: [(object: AudioObjectID, bundleID: String)],
                      own: [AudioObjectID]) -> (description: CATapDescription, processes: [AudioObjectID])?
     {
@@ -195,7 +195,7 @@ extension StereoRouter {
 
     /// Sets the aggregate's tap list live: the stereo mix tap first, then the captures' (in
     /// their order).
-    func setTapList(_ taps: [(id: AudioObjectID, uuid: UUID, processes: [AudioObjectID], channels: Int)]) -> Bool {
+    package func setTapList(_ taps: [(id: AudioObjectID, uuid: UUID, processes: [AudioObjectID], channels: Int)]) -> Bool {
         let uids = ([tapUUID] + taps.filter { $0.id != kAudioObjectUnknown && $0.channels > 0 }.map(\.uuid)).map(\.uuidString)
         var list = uids as CFArray
         var address = CA.address(kAudioAggregateDevicePropertyTapList)
@@ -212,7 +212,7 @@ extension StereoRouter {
     /// live; the engine runs on the taps' clock and the interfaces on their streams, so nothing
     /// needs to be set up anew (a tap's channel count may change: `adoptTapWidths`). False:
     /// Core Audio didn't take it – then audio is set up anew.
-    func followSystemOutput(_ uid: String?) -> Bool {
+    package func followSystemOutput(_ uid: String?) -> Bool {
         guard isRunning, !isSettingUp, output.ownStreams, !capturesAll, let uid, uid != tappedDeviceUID,
               tapID != kAudioObjectUnknown else { return false }
         let before = tappedDeviceUID
@@ -242,7 +242,7 @@ extension StereoRouter {
     /// Own streams: the taps' channel counts as they are now (their device changed), the
     /// engine's layout of the aggregate's inputs after them – again once the aggregate has
     /// taken the new widths.
-    func adoptTapWidths() {
+    package func adoptTapWidths() {
         tapChannelsPtr.pointee = CA.tapChannelCount(tapID) ?? tapChannelsPtr.pointee
         for index in appTaps.indices where appTaps[index].id != kAudioObjectUnknown {
             appTaps[index].channels = CA.tapChannelCount(appTaps[index].id) ?? appTaps[index].channels

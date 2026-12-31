@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Code: the mixer groups' rules – finding a group member's strip, its fader in dB, setting faders with their links (each within its own range), what mute groups mute – are in MasterChainCore (`Faders`, `FaderStrip`, `OutputStripID`, `[MixerGroup].playing`), with tests; the model stores and plays the result.
 - Code: how output pairs and mixes get their colors (chosen preset or color, automatic presets in turn or spread hues) is `PairColoring` in MasterChainCore, with tests; the model only turns its result into a color. First piece of moving logic out of `RouterModel` into tested functions.
 - Code: the model imports CoreAudioKit where it asks Audio Units for their interfaces (in the app target, another file's import had covered it).
 - Code: the EQ curves' names (`EQCurve.localizedName`) are the model's – its presets use them (MasterChainModel didn't build without).

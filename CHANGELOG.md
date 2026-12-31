@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Tools: `tag-releases.sh` lists the commits under their new IDs (the history was rewritten so that all commits carry the GitHub account lhpt2).
 - Docs: BUILDING.md explains the build times (whole-module release, two architectures) and the quicker builds for every edition; `make help` names them.
 - Code: the minimal edition builds without the "code after 'return' will never be executed" warning in `ownStreamsCombination`.
 - ROADMAP: the architecture section as it is after 9.0 (the modules, the rules in Core) and what's left.

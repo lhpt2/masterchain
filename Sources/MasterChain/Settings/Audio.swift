@@ -4,6 +4,7 @@ import CoreAudio
 import MasterChainAudio
 import MasterChainCore
 import MasterChainFoundation
+import MasterChainModel
 import SwiftUI
 
 struct AudioSettings: View {

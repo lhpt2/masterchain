@@ -3,6 +3,7 @@ import Combine
 import MasterChainAudio
 import MasterChainCore
 import MasterChainFoundation
+import MasterChainModel
 import SwiftUI
 
 /// Where each node is drawn (by its ID), for the connections between them.

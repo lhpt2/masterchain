@@ -3,6 +3,7 @@ import Combine
 import MasterChainAudio
 import MasterChainCore
 import MasterChainFoundation
+import MasterChainModel
 import SwiftUI
 
 /// Whether a click in the routing routes a stereo pair (left and right together) or one point:

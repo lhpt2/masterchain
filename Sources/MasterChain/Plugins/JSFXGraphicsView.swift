@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import MasterChainCore
 import MasterChainFoundation
+import MasterChainModel
 import SwiftUI
 #if JSFX
     import MasterChainRust

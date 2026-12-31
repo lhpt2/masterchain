@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import MasterChainModel
 import SwiftUI
 
 /// A window of MasterChain's own (settings, the mixer with its matrix, graph and rules): made when first

@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Code: the program logic is a module of its own, MasterChainModel – the model (`Model/`), the services (`System/`), the plugin hosts' nodes and presets (`Plugins/`) and `Features.swift`. The app target keeps only windows and views. What the app uses of it is `package`; two structs and one class got their initializers written out, `relaunch()` moved from the settings window into the model, the CLAP presets menu (a view) into the app. The key check looks at all of `Sources/`.
 - Code: the model makes effect windows (JSFX graphics, EQ, Audio Unit, CLAP) and rack windows through `AppUI` (`makePluginWindow`, `makeRackWindow`) and knows them by `EffectWindow` and `RackWindow` (`Model/EffectWindow.swift`); a window says which plugin instance it shows (`shows`), so ones showing a replaced instance close as before. Parked Audio Unit interfaces are released through it too. The model needs none of the UI's types any more.
 - Code: the JSFX graphics renderers are the app's (`Plugins/JSFXRenderers.swift`, held by `AppWindows`); the model asks `AppUI` for a slot's graphics size and to drop the renderers of removed slots (their windows close, as before).
 - Code: remote control's window toggles ask `AppUI` too (whether the mixer, the settings or the overview window is open, and closing it).

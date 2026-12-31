@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import MasterChainCore
+import MasterChainModel
 import SwiftUI
 
 /// Dragging effects between places and chains (mixer strips, the effects window): the text

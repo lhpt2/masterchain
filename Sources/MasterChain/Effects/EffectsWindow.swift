@@ -3,6 +3,7 @@ import Combine
 import MasterChainAudio
 import MasterChainCore
 import MasterChainFoundation
+import MasterChainModel
 import SwiftUI
 
 /// Opens the effects editor in a regular window (the menu bar popover is too small for it).

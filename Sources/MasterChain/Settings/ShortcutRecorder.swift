@@ -1,6 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import MasterChainFoundation
+import MasterChainModel
 import SwiftUI
 
 /// Shows a shortcut; a click records the next key press with ⌘, ⌥ or ⌃ (Esc: keep the old one).

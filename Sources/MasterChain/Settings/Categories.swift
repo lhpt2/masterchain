@@ -3,6 +3,7 @@ import Combine
 import CoreAudio
 import MasterChainCore
 import MasterChainFoundation
+import MasterChainModel
 import SwiftUI
 import UniformTypeIdentifiers
 

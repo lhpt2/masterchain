@@ -3,6 +3,7 @@ import Combine
 import MasterChainAudio
 import MasterChainCore
 import MasterChainFoundation
+import MasterChainModel
 import SwiftUI
 
 /// Whether MasterChain shows its icon in the Dock: while one of its main windows (effects,

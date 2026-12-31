@@ -1,4 +1,5 @@
 import AppKit
+import MasterChainModel
 import SwiftUI
 
 /// "About MasterChain": version, variant, license and the licenses of bundled third-party code;

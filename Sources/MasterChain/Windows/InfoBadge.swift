@@ -1,3 +1,4 @@
+import MasterChainModel
 import SwiftUI
 
 /// An (i) that explains something: its text as soon as the mouse is over it (not after a

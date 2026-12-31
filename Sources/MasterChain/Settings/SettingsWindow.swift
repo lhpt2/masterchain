@@ -4,6 +4,7 @@ import CoreAudio
 import MasterChainAudio
 import MasterChainCore
 import MasterChainFoundation
+import MasterChainModel
 import SwiftUI
 
 /// All settings in one window, by category (a sidebar, a search over them). Each setting stays
@@ -229,15 +230,6 @@ struct SettingsEntry: Identifiable {
 }
 
 extension RouterModel {
-    /// Quits and launches MasterChain again (e.g. for another language).
-    func relaunch() {
-        let task = Process()
-        task.executableURL = URL(fileURLWithPath: "/bin/sh")
-        task.arguments = ["-c", "sleep 1; /usr/bin/open \"$0\"", Bundle.main.bundlePath]
-        try? task.run()
-        AppDelegate.quit()
-    }
-
     /// A category's settings back to their defaults (what MasterChain comes with). Chains,
     /// scenes, presets, colors chosen per pair (except in Routing & colors) stay.
     func resetSettings(_ category: SettingsCategory) {

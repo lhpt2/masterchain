@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import MasterChainCore
+import MasterChainModel
 import SwiftUI
 
 /// A strip's fader and meters: the same height in all strips (about 60 % of the panel with the

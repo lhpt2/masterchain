@@ -1,4 +1,5 @@
 import MasterChainFoundation
+import MasterChainModel
 import SwiftUI
 
 /// What a control on a strip moves, for MIDI learn: a mix, a source in a mix, or an output pair.

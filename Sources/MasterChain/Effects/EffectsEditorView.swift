@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import MasterChainCore
 import MasterChainFoundation
+import MasterChainModel
 import SwiftUI
 
 /// Chain editor for one output pair, plus the settings of the selected effect.

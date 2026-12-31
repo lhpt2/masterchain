@@ -7,13 +7,13 @@ import pathlib
 import re
 import sys
 
-root = pathlib.Path(__file__).resolve().parent.parent / "Sources" / "MasterChain"
-keys_file = (root.parent / "MasterChainFoundation" / "Keys.swift").read_text()
+sources = pathlib.Path(__file__).resolve().parent.parent / "Sources"
+keys_file = (sources / "MasterChainFoundation" / "Keys.swift").read_text()
 keys = re.findall(r"static let (\w+) = \"", keys_file)
 transient = re.search(r"static let transient: Set<String> = \[([^\]]*)\]", keys_file)
 transient = set(re.findall(r"\w+", transient.group(1))) if transient else set()
 placed = set()
-for path in root.rglob("*.swift"):
+for path in sources.rglob("*.swift"):
     placed |= set(re.findall(r"\.at\(Keys\.(\w+)[,)]", path.read_text()))
 missing = [k for k in keys if k not in placed and k not in transient]
 if missing:

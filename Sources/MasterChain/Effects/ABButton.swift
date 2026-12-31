@@ -1,3 +1,4 @@
+import MasterChainModel
 import SwiftUI
 
 /// A/B: an effect's two settings, to compare them by ear (the one shown is the one played and

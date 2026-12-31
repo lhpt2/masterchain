@@ -1,6 +1,7 @@
 import MasterChainAudio
 import MasterChainCore
 import MasterChainFoundation
+import MasterChainModel
 import SwiftUI
 
 /// Settings → Audio → Delay compensation: a delay in ms per interface in use – and, as an

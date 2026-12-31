@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import MasterChainCore
 import MasterChainFoundation
+import MasterChainModel
 import SwiftUI
 
 /// What every effect's own window (JSFX graphics, EQ, Audio Unit) has in common: the window

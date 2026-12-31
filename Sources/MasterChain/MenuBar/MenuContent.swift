@@ -1,6 +1,7 @@
 import AppKit
 import MasterChainAudio
 import MasterChainCore
+import MasterChainModel
 import SwiftUI
 
 struct ContentView: View {

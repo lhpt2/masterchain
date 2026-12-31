@@ -2,6 +2,7 @@
     import AppKit
     import Combine
     import MasterChainCore
+    import MasterChainModel
     import SwiftUI
 
     /// A CLAP effect's own window: the plugin's interface embedded into it (CLAP's Cocoa window

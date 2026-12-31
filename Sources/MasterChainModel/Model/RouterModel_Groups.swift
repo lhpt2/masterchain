@@ -51,14 +51,8 @@ extension RouterModel {
         }
     }
 
-    /// A fader strip a group can hold, whatever kind it is: found by its ID.
-    package enum FaderStrip {
-        case mix(Int)
-        /// A source's strip in a mix (each has its own ID).
-        case source(mix: Int, index: Int)
-        /// An output pair, by `outputStripID`.
-        case output(Int)
-    }
+    /// A fader strip a group can hold, whatever kind it is (`MasterChainCore.FaderStrip`).
+    package typealias FaderStrip = MasterChainCore.FaderStrip
 
     /// A fader strip a group can take, for lists of them (the matrix).
     package struct GroupableStrip: Identifiable {
@@ -91,53 +85,39 @@ extension RouterModel {
         return strips
     }
 
+    /// The mixes and output volumes as they are now, for `Faders`' rules.
+    private var faders: Faders {
+        Faders(mixes: inputMixes, volumes: pairVolumes)
+    }
+
+    /// Stores changed faders back, each part only if it changed.
+    private func store(_ faders: Faders) {
+        if faders.mixes != inputMixes { inputMixes = faders.mixes }
+        if faders.volumes != pairVolumes { pairVolumes = faders.volumes }
+    }
+
     /// Where a group member's strip is (nil: gone).
     package func faderStrip(_ id: UUID) -> FaderStrip? {
-        if let pair = Self.outputPair(ofStrip: id) {
-            return pair < pairVolumes.count ? .output(pair) : nil
-        }
-        for (m, mix) in inputMixes.enumerated() {
-            if mix.id == id { return .mix(m) }
-            if let s = mix.sources.firstIndex(where: { $0.id == id }) { return .source(mix: m, index: s) }
-        }
-        return nil
+        faders.strip(id)
     }
 
     /// A strip's fader in dB (an output's on its fader's scale).
     package func faderDB(of member: UUID) -> Double? {
-        switch faderStrip(member) {
-        case let .mix(m): inputMixes[m].volumeDB
-        case let .source(m, s): inputMixes[m].sources[s].gainDB
-        case let .output(pair): Volume.decibels(forLevel: pairVolumes[pair].level)
-        case nil: nil
-        }
+        faders.db(of: member)
     }
 
-    /// Sets a strip's fader in copies of the mixes and volumes, within its own range.
-    private func setDB(_ db: Double, of member: UUID, mixes: inout [InputMix], volumes: inout [PairVolume]) {
-        func clamp(_ r: ClosedRange<Double>) -> Double { min(max(db, r.lowerBound), r.upperBound) }
-        switch faderStrip(member) {
-        case let .mix(m): mixes[m].volumeDB = clamp(InputMix.volumeRange)
-        case let .source(m, s): mixes[m].sources[s].gainDB = clamp(MixSource.gainRange)
-        case let .output(pair): volumes[pair].level = Volume.level(forDecibels: db)
-        case nil: break
-        }
-    }
-
-    /// Sets strips' faders to one dB value, stored once.
+    /// Sets strips' faders to one dB value (each within its own range), stored once.
     private func setFaderDB(of members: some Sequence<UUID>, _ db: Double) {
-        var mixes = inputMixes
-        var volumes = pairVolumes
-        for member in members {
-            setDB(db, of: member, mixes: &mixes, volumes: &volumes)
-        }
-        if mixes != inputMixes { inputMixes = mixes }
-        if volumes != pairVolumes { pairVolumes = volumes }
+        var faders = faders
+        faders.setDB(db, of: members)
+        store(faders)
     }
 
     /// Sets a strip's fader, its links with it.
     package func setFaderDB(of member: UUID, _ db: Double) {
-        setFaderDB(of: [member] + linkedMixes(of: member), db)
+        var faders = faders
+        faders.setDB(db, of: member, linkedBy: mixerGroups)
+        store(faders)
     }
 
     /// After a strip's fader moved: the others of its links to the same dB (each within its
@@ -159,13 +139,7 @@ extension RouterModel {
 
     /// The output pairs' volumes as they play: muted too by any mute group they are in.
     package func volumesApplyingGroups(_ volumes: [PairVolume]) -> [PairVolume] {
-        let groups = mixerState.mixerGroups
-        guard groups.contains(where: { $0.kind == .mute && $0.muted }) else { return volumes }
-        var volumes = volumes
-        for pair in volumes.indices where groups.mutes(Self.outputStripID(pair)) {
-            volumes[pair].muted = true
-        }
-        return volumes
+        mixerState.mixerGroups.playing(volumes)
     }
 
     /// The mixes whose faders move with this one's (itself not included).
@@ -180,16 +154,7 @@ extension RouterModel {
 
     /// A mix as the groups make it play: muted by any of its mute groups.
     package func applyingGroups(_ mix: InputMix) -> InputMix {
-        var mix = mix
-        let groups = mixerState.mixerGroups
-        if groups.mutes(mix.id) {
-            mix.muted = true
-        }
-        // Its sources' strips in mute groups.
-        for i in mix.sources.indices where groups.mutes(mix.sources[i].id) {
-            mix.sources[i].muted = true
-        }
-        return mix
+        mixerState.mixerGroups.playing(mix)
     }
 
     package static func storedMixerGroups() -> [MixerGroup] {

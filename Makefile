@@ -386,6 +386,8 @@ help: ## Show this help
 	@printf "  %-14s %s\n" "PREFIX=dir"   "where install puts the app"
 	@printf "  %-14s %s\n" "OPEN=0"       "don't open the app after install"
 	@printf "  %-14s %s\n" "NO_COLOR=1"   "no colored output"
+	@printf "\n$(BOLD)quickest builds$(RESET) (any edition): DEBUG=1 to try things out; SWIFT_WMO=0 optimized and\n"
+	@printf "  incremental; without UNIVERSAL=1 one architecture only (make dist builds both by itself)\n"
 
 options: ## Print the resolved build configuration
 	@printf "$(BOLD)$(NAME) $(VERSION)$(RESET) (Swift: %s, Rust: %s, architectures: %s)\n\n" "$(SWIFT_CONFIG)" "$(MODE)" "$(ARCH_NAME)"

@@ -666,13 +666,16 @@ struct OutputMatrix: View {
             matrixCell(on: on, color: model.pairColor(RouterModel.mixChainBase + target), pairStart: to % 2 == 0) {
                 model.updateMix(mix.id) { $0.setTarget(to, ofChannel: channel, intoMix: other.id, of: other.channels, !on) }
             }
-            .disabled(loop)
-            .opacity(loop ? 0.35 : 1)
-            .help(loop ? Text("\(model.mixName(target)) plays into \(model.mixName(index)): that would be a loop")
-                : on ? Text("\(title) plays into \(into) – click: off") : Text("Play \(title) into \(into)"))
+            .modifier(nestLook(index, target: target, on: on, loop: loop, title: title, into: into))
         } else {
             Color.secondary.opacity(0.03).frame(width: cell, height: cell)
         }
+    }
+
+    /// A point of a mix into another: greyed and disabled where it would make a loop, its tooltip.
+    private func nestLook(_ index: Int, target: Int, on: Bool, loop: Bool, title: String, into: String) -> NestLook {
+        NestLook(loop: loop, help: loop ? Text("\(model.mixName(target)) plays into \(model.mixName(index)): that would be a loop")
+            : on ? Text("\(title) plays into \(into) – click: off") : Text("Play \(title) into \(into)"))
     }
 
     /// A mix's side into another mix's left or right (nested). Not into itself, nor into one
@@ -707,10 +710,7 @@ struct OutputMatrix: View {
                     }
                 }
             }
-            .disabled(loop)
-            .opacity(loop ? 0.35 : 1)
-            .help(loop ? Text("\(model.mixName(target)) plays into \(model.mixName(index)): that would be a loop")
-                : on ? Text("\(title) plays into \(into) – click: off") : Text("Play \(title) into \(into)"))
+            .modifier(nestLook(index, target: target, on: on, loop: loop, title: title, into: into))
         } else {
             Color.secondary.opacity(0.03).frame(width: cell, height: cell)
                 .overlay(alignment: .leading) {
@@ -861,5 +861,18 @@ struct HelpWhenTruncated: ViewModifier {
 extension View {
     func helpWhenTruncated(_ text: String) -> some View {
         modifier(HelpWhenTruncated(text: text))
+    }
+}
+
+/// See `nestLook`.
+private struct NestLook: ViewModifier {
+    let loop: Bool
+    let help: Text
+
+    func body(content: Content) -> some View {
+        content
+            .disabled(loop)
+            .opacity(loop ? 0.35 : 1)
+            .help(help)
     }
 }

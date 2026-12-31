@@ -455,16 +455,22 @@ mod tests {
         unsafe {
             let mut error = [0 as c_char; 128];
             assert!(mc_clap_load(std::ptr::null(), 48_000.0, 512, std::ptr::null(), std::ptr::null(), 0, std::ptr::null(), 0, error.as_mut_ptr(), error.len()).is_null());
-            let id = CString::new("org.example.not-installed").unwrap();
-            assert!(mc_clap_load(id.as_ptr(), 48_000.0, 512, std::ptr::null(), std::ptr::null(), 0, std::ptr::null(), 0, error.as_mut_ptr(), error.len()).is_null());
-            assert!(CStr::from_ptr(error.as_ptr()).to_string_lossy().contains("isn't installed"));
+            // Looking for an installed plugin runs on the main thread (as CLAP wants it): on macOS
+            // through the main queue, which a test's main thread never serves – it would wait
+            // forever. There the app checks it.
+            #[cfg(not(target_os = "macos"))]
+            {
+                let id = CString::new("org.example.not-installed").unwrap();
+                assert!(mc_clap_load(id.as_ptr(), 48_000.0, 512, std::ptr::null(), std::ptr::null(), 0, std::ptr::null(), 0, error.as_mut_ptr(), error.len()).is_null());
+                assert!(CStr::from_ptr(error.as_ptr()).to_string_lossy().contains("isn't installed"));
+                assert!(!mc_clap_effect(usize::MAX, std::ptr::null_mut()));
+            }
             assert_eq!(mc_clap_param_count(std::ptr::null_mut()), 0);
             assert!(mc_clap_value(std::ptr::null_mut(), 1).is_nan());
             mc_clap_set(std::ptr::null_mut(), 1, 0.5);
             assert_eq!(mc_clap_latency(std::ptr::null_mut()), 0);
             mc_clap_free(std::ptr::null_mut());
             mc_clap_state_free(std::ptr::null_mut(), 0);
-            assert!(!mc_clap_effect(usize::MAX, std::ptr::null_mut()));
             // Extra folders are looked in after the usual ones.
             let folder = CString::new("/tmp/masterchain-clap-test").unwrap();
             mc_clap_set_folders([folder.as_ptr()].as_ptr(), 1);

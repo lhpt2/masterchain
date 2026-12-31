@@ -17,8 +17,8 @@ flowchart TB
         direction TB
         UI["UI<br/>SwiftUI / AppKit<br/>MenuBar · Mixer · Effects · Overview · Settings · Windows · Plugins/*View*"]
         Model["Program logic<br/>RouterModel + extensions (Model/)<br/>state classes in RouterState.swift"]
-        Audio["Core Audio layer<br/>StereoRouter* · MasterChainDevices · InterfaceCombination · CoreAudioHelpers (Audio/)"]
-        Nodes["Plugin nodes<br/>AUNode · CLAPNode · JSFXNode · EffectEngine (Plugins/, Audio/)"]
+        Audio["Core Audio layer<br/>StereoRouter* · MasterChainDevices · InterfaceCombination · CoreAudioHelpers (MasterChainAudio)"]
+        Nodes["Plugin nodes<br/>AUNode · CLAPNode · JSFXNode · EffectEngine (Plugins/, MasterChainAudio)"]
         System["System services<br/>SettingsFile · RemoteControl · URLCommands · Backup · MediaKeyTap (System/)"]
         Core["MasterChainCore (Swift package target, no AppKit / Core Audio)<br/>data types, scene/chain/mixer rules, services – tested"]
     end
@@ -73,7 +73,7 @@ IOProc through `ffi`. Linux calls it from its JACK process callback directly.
 
 ```text
 MasterChain/                         repository root
-├── Package.swift                    Swift package: targets MasterChainRust, MasterChainFoundation, MasterChainCore, MasterChain, tests
+├── Package.swift                    Swift package: targets MasterChainRust, MasterChainFoundation, MasterChainCore, MasterChainAudio, MasterChain, tests
 ├── Cargo.toml                       Rust workspace: core, engine, ysfx, lv2, clap, app, ffi
 ├── Makefile                         make app = rust (libmasterchain.a) + swift build + bundle
 │
@@ -85,15 +85,16 @@ MasterChain/                         repository root
 │   │     SceneLibrary, ChainLibrary, SceneFade, SetupSnapshot, Failover, DelayMath,
 │   │     FallingMeters, MixerGroup, AppRule, InterfaceCombination(data) …         rules/services
 │   │     CSON, Reaper, RPL, RustString …                                         Rust formats wrapped
+│   ├── MasterChainAudio/            Core Audio boundary (own target, no UI): StereoRouter (+ _Setup,
+│   │                                _Render, _Captures, _Meters, _Format), MasterChainDevices,
+│   │                                InterfaceCombination, HardwareVolume, OutputDelays, ChannelMaps,
+│   │                                StartSilencer, EffectEngine (EffectNode, open for the plugin nodes),
+│   │                                CoreAudioHelpers
 │   └── MasterChain/                 the app (executable target)
 │       ├── MasterChainApp.swift     ENTRY POINT (@main), AppDelegate
 │       ├── Features.swift           what this edition includes (#if JSFX / AUDIO_UNITS / CLAP)
 │       ├── Model/                   program logic: RouterModel (+ RouterModel_<subject>.swift),
-│       │                            RouterState (state classes), Keys (setting keys), UndoHistory
-│       ├── Audio/                   Core Audio boundary: StereoRouter (+ _Setup, _Render,
-│       │                            _Captures, _Meters, _Format), MasterChainDevices,
-│       │                            InterfaceCombination, HardwareVolume, OutputDelays,
-│       │                            ChannelMaps, StartSilencer, EffectEngine, CoreAudioHelpers
+│       │                            RouterState (state classes), UndoHistory
 │       ├── Plugins/                 effect nodes and their views/windows: AU*, CLAP*, JSFX*, EQ,
 │       │                            PluginBrowser, PluginWindowController, RackView, presets
 │       ├── Effects/                 the effects window/tab (chain editor)
@@ -130,8 +131,8 @@ MasterChain/                         repository root
 |---|---|---|---|
 | **UI ↔ program logic** | Views in `Mixer/`, `Effects/`, `MenuBar/`, `Overview/`, `Settings/`, `Windows/`, `Plugins/*View*.swift`, `*Window.swift` | `RouterModel` (`Model/`) | Views read the model through `@Environment(RouterModel.self)` (Observation) and call its methods. The model never builds views. Panels and alerts go through `Windows/Dialogs.swift`. |
 | **Program logic ↔ tested logic** | `RouterModel` (app target) | `MasterChainCore` (its own target) | The model calls pure functions and types of Core (e.g. `scene.partsToLoad`, `Failover.decide`, `SceneFade.mixes`). Core never calls back. |
-| **Program logic ↔ Core Audio** | `RouterModel_AudioRun`, `_Outputs`, `_Combination`, `_MasterChainDevices` | `StereoRouter` and the rest of `Audio/` | `model.router.start(…)`, `stop()`, `setRoutes`, `setChannelGains` … Only `Audio/` calls `AudioHardware*` and `AudioObject*` (plus `StartSilencer`). |
-| **Swift ↔ Rust** | `Audio/EffectEngine.swift`, `Audio/StereoRouter*.swift`, `Plugins/CLAPNode.swift`, `Plugins/JSFX*.swift`, `MasterChainCore/CSON.swift`, `Reaper.swift`, `System/RemoteControl.swift` | `ffi/src/*.rs` (`mc_*` functions, header `Sources/MasterChainRust/include/masterchain.h`) | Plain C calls. Data crosses as numbers, pointers to float buffers, or JSON strings (freed with `mc_string_free`). |
+| **Program logic ↔ Core Audio** | `RouterModel_AudioRun`, `_Outputs`, `_Combination`, `_MasterChainDevices` | `StereoRouter` and the rest of `MasterChainAudio` | `model.router.start(…)`, `stop()`, `setRoutes`, `setChannelGains` … Only `MasterChainAudio` calls `AudioHardware*` and `AudioObject*` (plus `StartSilencer`). |
+| **Swift ↔ Rust** | `MasterChainAudio/EffectEngine.swift`, `MasterChainAudio/StereoRouter*.swift`, `Plugins/CLAPNode.swift`, `Plugins/JSFX*.swift`, `MasterChainCore/CSON.swift`, `Reaper.swift`, `System/RemoteControl.swift` | `ffi/src/*.rs` (`mc_*` functions, header `Sources/MasterChainRust/include/masterchain.h`) | Plain C calls. Data crosses as numbers, pointers to float buffers, or JSON strings (freed with `mc_string_free`). |
 | **Rust engine ↔ Swift effects** | `engine` chains | `EffectNode.process` (Audio Units) | `mc_chains_add_external` registers a C callback (`EffectNode.processCallback`). The engine calls it on the audio thread for each block. |
 | **Linux UI ↔ Linux service** | `app/src/ui` (egui, a process per window) | `app/src/service` | A Unix socket with text commands (`app/src/control.rs`). The command line uses the same socket. |
 
@@ -298,8 +299,8 @@ it goes out. `engine.rs` `Process::process` calls the shared engine in between.
 | what a scene holds or loads | `MasterChainCore/MasterChainScene.swift`, `Model/RouterModel_Scenes.swift`, `RouterModel_SceneFade.swift`, `RouterModel_CurrentScene.swift`. The Rust side is `core/src/scene.rs` |
 | a file format (CSON, chains, presets, REAPER) | `core/src/` (`json.rs`, `chain.rs`, `reaper.rs`, `rpl.rs`, `reaper_presets.rs`, `readable.rs`) and its `ffi/src` wrapper |
 | the audio processing itself | `engine/src/lib.rs`, with a test in `engine/src/tests.rs` |
-| capturing applications, devices, aggregate devices | `Audio/StereoRouter_Setup.swift`, `StereoRouter_Captures.swift`, `MasterChainDevices.swift`, `InterfaceCombination.swift` |
-| starting, stopping, restarting audio | `Model/RouterModel_AudioRun.swift`, `Audio/StereoRouter.swift` `start`/`stop` |
+| capturing applications, devices, aggregate devices | `MasterChainAudio/StereoRouter_Setup.swift`, `StereoRouter_Captures.swift`, `MasterChainDevices.swift`, `InterfaceCombination.swift` |
+| starting, stopping, restarting audio | `Model/RouterModel_AudioRun.swift`, `MasterChainAudio/StereoRouter.swift` `start`/`stop` |
 | an Audio Unit / CLAP / JSFX effect | `Plugins/AUNode.swift`, `CLAPNode.swift` (+ `clap/`), `JSFXNode.swift` (+ `ysfx/`) |
 | OSC / MIDI remote control | `core/src/osc.rs`, `core/src/control.rs`, `ffi/src/control.rs`, `System/RemoteControl.swift` |
 | the Linux app | `app/src/` (service, ui, engine.rs) |

@@ -4,31 +4,40 @@ import MasterChainCore
 import MasterChainFoundation
 
 /// Error from a Core Audio call.
-struct CoreAudioError: LocalizedError {
-    let operation: String
-    let status: OSStatus
+package struct CoreAudioError: LocalizedError {
+    package let operation: String
+    package let status: OSStatus
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         String(localized: "\(operation) failed (\(describeOSStatus(status)))")
     }
 }
 
 @inline(__always)
-func check(_ status: OSStatus, _ operation: String) throws {
+package func check(_ status: OSStatus, _ operation: String) throws {
     guard status == noErr else { throw CoreAudioError(operation: operation, status: status) }
 }
 
 /// An audio output device as shown in the device picker.
-struct OutputDevice: Identifiable, Hashable {
-    let id: AudioDeviceID
-    let uid: String
-    let name: String
+package struct OutputDevice: Identifiable, Hashable {
+    package let id: AudioDeviceID
+    package let uid: String
+    package let name: String
     /// Display name per output channel (driver name or "Output N").
-    let channelNames: [String]
+    package let channelNames: [String]
     /// Display name per input channel (driver name or "Input N"); routes can play one of them.
-    var inputNames: [String] = []
+    package var inputNames: [String] = []
 
-    var outputChannels: Int {
+    /// (Written out: a struct's own initializer isn't seen outside its module.)
+    package init(id: AudioDeviceID, uid: String, name: String, channelNames: [String], inputNames: [String] = []) {
+        self.id = id
+        self.uid = uid
+        self.name = name
+        self.channelNames = channelNames
+        self.inputNames = inputNames
+    }
+
+    package var outputChannels: Int {
         channelNames.count
     }
 }
@@ -37,7 +46,7 @@ extension [OutputDevice] {
     /// Each device's name once: identical ones (two interfaces of the same model) numbered in the
     /// order of their UIDs ("Scarlett 2i2", "Scarlett 2i2 (2)") – the names the settings, the
     /// mixer and the channel names show, so each channel's name says which interface it is on.
-    func uniquelyNamed() -> [OutputDevice] {
+    package func uniquelyNamed() -> [OutputDevice] {
         var byName: [String: [String]] = [:]
         for device in self {
             byName[device.name, default: []].append(device.uid)
@@ -53,7 +62,7 @@ extension [OutputDevice] {
 
 /// Names of your own for an interface's outputs and inputs (Settings → Audio), per interface
 /// and channel; they replace the driver's names everywhere.
-enum ChannelNaming {
+package enum ChannelNaming {
     private static let key = "channelNames"
 
     @Default(key, [:]) private static var all: [String: [String: String]]
@@ -63,12 +72,12 @@ enum ChannelNaming {
     }
 
     /// All names given (for scenes).
-    static var exported: [String: [String: String]] {
+    package static var exported: [String: [String: String]] {
         all
     }
 
     /// Names from a scene: they replace the ones of the interfaces it names (others stay).
-    static func imported(_ names: [String: [String: String]]) {
+    package static func imported(_ names: [String: [String: String]]) {
         var current = all
         for (device, channels) in names {
             current[device] = channels.isEmpty ? nil : channels
@@ -81,7 +90,7 @@ enum ChannelNaming {
 
     /// The names given to an interface's channels go with it (recognized under another UID: on
     /// another USB port).
-    static func move(from old: String, to new: String) {
+    package static func move(from old: String, to new: String) {
         var current = all
         guard let names = current.removeValue(forKey: old), current[new] == nil else { return }
         current[new] = names
@@ -89,18 +98,18 @@ enum ChannelNaming {
     }
 
     /// The name given to a channel (1-based), if any.
-    static func name(device: String, channel: Int, inputs: Bool) -> String? {
+    package static func name(device: String, channel: Int, inputs: Bool) -> String? {
         all[device]?[channelKey(channel, inputs: inputs)]
     }
 
     /// "Write channel names to the device": your names also go to the device itself, where its
     /// driver gives only standard names and lets them be set.
-    @Default(Keys.channelNamesToDevice, false) static var writesToDevice: Bool
+    @Default(Keys.channelNamesToDevice, false) package static var writesToDevice: Bool
 
     /// Your names onto the device (see `writesToDevice`); for the combination, onto the
     /// interfaces' channels they play on. Returns how many it took.
     @discardableResult
-    static func writeToDevice(_ uid: String) -> Int {
+    package static func writeToDevice(_ uid: String) -> Int {
         guard writesToDevice else { return 0 }
         var written = 0
         for inputs in [false, true] {
@@ -138,7 +147,7 @@ enum ChannelNaming {
     }
 
     /// Sets (or, empty, removes) a channel's own name.
-    static func set(_ name: String, device: String, channel: Int, inputs: Bool) {
+    package static func set(_ name: String, device: String, channel: Int, inputs: Bool) {
         var names = all
         var device_ = names[device] ?? [:]
         let trimmed = name.trimmingCharacters(in: .whitespaces)
@@ -148,28 +157,28 @@ enum ChannelNaming {
     }
 
     /// The names with the ones given replacing the driver's ("3: Kick").
-    static func apply(_ names: [String], device: String, inputs: Bool) -> [String] {
+    package static func apply(_ names: [String], device: String, inputs: Bool) -> [String] {
         names.enumerated().map { index, original in
             name(device: device, channel: index + 1, inputs: inputs).map { "\(index + 1): \($0)" } ?? original
         }
     }
 }
 
-enum CA {
-    static let system = AudioObjectID(kAudioObjectSystemObject)
+package enum CA {
+    package static let system = AudioObjectID(kAudioObjectSystemObject)
 
-    static func address(_ selector: AudioObjectPropertySelector,
+    package static func address(_ selector: AudioObjectPropertySelector,
                         scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal,
                         element: AudioObjectPropertyElement = kAudioObjectPropertyElementMain) -> AudioObjectPropertyAddress
     {
         AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: element)
     }
 
-    static func string(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String? {
+    package static func string(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String? {
         string(object, address(selector))
     }
 
-    static func string(_ object: AudioObjectID, _ address: AudioObjectPropertyAddress) -> String? {
+    package static func string(_ object: AudioObjectID, _ address: AudioObjectPropertyAddress) -> String? {
         var addr = address
         guard AudioObjectHasProperty(object, &addr) else { return nil }
         var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
@@ -185,7 +194,7 @@ enum CA {
     /// made in Audio MIDI Setup): its sub-devices' UIDs in order, and its main (clock) device.
     /// `nil` for ordinary devices. MasterChain builds its own aggregate from these, because an
     /// aggregate device inside another one doesn't play.
-    static func aggregateSubDevices(ofUID uid: String) -> (uids: [String], main: String)? {
+    package static func aggregateSubDevices(ofUID uid: String) -> (uids: [String], main: String)? {
         guard let device = allDeviceIDs().first(where: { string($0, kAudioDevicePropertyDeviceUID) == uid }) else { return nil }
         var addr = address(kAudioAggregateDevicePropertyFullSubDeviceList)
         guard AudioObjectHasProperty(device, &addr) else { return nil }
@@ -202,13 +211,13 @@ enum CA {
 
     /// Sets a Float64 property (e.g. a device's nominal sample rate); true if it was taken.
     @discardableResult
-    static func setDouble(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ value: Double) -> Bool {
+    package static func setDouble(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ value: Double) -> Bool {
         var addr = address(selector)
         var value = value
         return AudioObjectSetPropertyData(object, &addr, 0, nil, UInt32(MemoryLayout<Double>.size), &value) == noErr
     }
 
-    static func double(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> Double? {
+    package static func double(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> Double? {
         var addr = address(selector)
         var value: Float64 = 0
         var size = UInt32(MemoryLayout<Float64>.size)
@@ -216,7 +225,7 @@ enum CA {
         return value
     }
 
-    static func allDeviceIDs() -> [AudioDeviceID] {
+    package static func allDeviceIDs() -> [AudioDeviceID] {
         var addr = address(kAudioHardwarePropertyDevices)
         var size: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(system, &addr, 0, nil, &size) == noErr, size > 0 else { return [] }
@@ -225,7 +234,7 @@ enum CA {
         return ids
     }
 
-    static func channelCount(_ device: AudioDeviceID, scope: AudioObjectPropertyScope) -> Int {
+    package static func channelCount(_ device: AudioDeviceID, scope: AudioObjectPropertyScope) -> Int {
         var addr = address(kAudioDevicePropertyStreamConfiguration, scope: scope)
         var size: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(device, &addr, 0, nil, &size) == noErr, size > 0 else { return 0 }
@@ -237,7 +246,7 @@ enum CA {
     }
 
     /// All devices with at least two output channels (excluding our own private aggregates).
-    static func outputDevices() -> [OutputDevice] {
+    package static func outputDevices() -> [OutputDevice] {
         allDeviceIDs().compactMap { id in
             // Mono outputs too (Bluetooth speakers often have one channel, and headsets while
             // their microphone is in use).
@@ -300,7 +309,7 @@ enum CA {
     /// `AppleUSBAudioEngine:<maker>:<product>:<serial or USB location>:<interfaces>`; a device
     /// without a serial number gets its USB port's location there, so the same interface on
     /// another port has another UID. Without that part, it is the same. Other UIDs as they are.
-    static func portIndependentKey(_ uid: String) -> String {
+    package static func portIndependentKey(_ uid: String) -> String {
         let parts = uid.split(separator: ":", omittingEmptySubsequences: false)
         guard parts.count >= 5, parts[0] == "AppleUSBAudioEngine" else { return uid }
         return (parts[0 ..< 3] + parts[4...]).joined(separator: ":")
@@ -308,18 +317,18 @@ enum CA {
 
     /// Whether identical devices (the same model) on different USB ports count as different ones
     /// (Settings → Audio). Off: an interface is recognized on any port.
-    static var devicesByPort: Bool {
+    package static var devicesByPort: Bool {
         Stored.defaults.bool(forKey: Keys.devicesByPort)
     }
 
     /// The UIDs of all devices there now.
-    static func allDeviceUIDs() -> [String] {
+    package static func allDeviceUIDs() -> [String] {
         allDeviceIDs().compactMap { string($0, kAudioDevicePropertyDeviceUID) }
     }
 
     /// The device there now that a saved UID means: itself, else (devices not told apart by port)
     /// the same model on another port – one not `claimed` by another saved UID.
-    static func presentUID(for saved: String, among present: [String], claimed: Set<String>) -> String? {
+    package static func presentUID(for saved: String, among present: [String], claimed: Set<String>) -> String? {
         if present.contains(saved) {
             return saved
         }
@@ -330,14 +339,14 @@ enum CA {
     }
 
     /// Channel name as reported by the driver (e.g. "Line Out 3"). Many drivers report none.
-    static func channelName(_ device: AudioDeviceID, channel: Int, scope: AudioObjectPropertyScope) -> String? {
+    package static func channelName(_ device: AudioDeviceID, channel: Int, scope: AudioObjectPropertyScope) -> String? {
         let addr = address(kAudioObjectPropertyElementName, scope: scope, element: AudioObjectPropertyElement(channel))
         guard let name = string(device, addr)?.trimmingCharacters(in: .whitespaces), !name.isEmpty else { return nil }
         return name
     }
 
     /// The sample rates a device can run at (each range's ends and the usual rates in between).
-    static func availableSampleRates(_ device: AudioDeviceID) -> [Double] {
+    package static func availableSampleRates(_ device: AudioDeviceID) -> [Double] {
         var addr = address(kAudioDevicePropertyAvailableNominalSampleRates)
         var size: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(device, &addr, 0, nil, &size) == noErr, size > 0 else { return [] }
@@ -358,7 +367,7 @@ enum CA {
     }
 
     /// Whether a channel's name can be set on the device (most drivers don't allow it).
-    static func canSetChannelName(_ device: AudioDeviceID, channel: Int, scope: AudioObjectPropertyScope) -> Bool {
+    package static func canSetChannelName(_ device: AudioDeviceID, channel: Int, scope: AudioObjectPropertyScope) -> Bool {
         var addr = address(kAudioObjectPropertyElementName, scope: scope, element: AudioObjectPropertyElement(channel))
         guard AudioObjectHasProperty(device, &addr) else { return false }
         var settable: DarwinBoolean = false
@@ -367,7 +376,7 @@ enum CA {
 
     /// Sets a channel's name on the device; true if it took it.
     @discardableResult
-    static func setChannelName(_ device: AudioDeviceID, channel: Int, scope: AudioObjectPropertyScope, _ name: String) -> Bool {
+    package static func setChannelName(_ device: AudioDeviceID, channel: Int, scope: AudioObjectPropertyScope, _ name: String) -> Bool {
         var addr = address(kAudioObjectPropertyElementName, scope: scope, element: AudioObjectPropertyElement(channel))
         var value = name as CFString
         return withUnsafeMutablePointer(to: &value) {
@@ -376,7 +385,7 @@ enum CA {
     }
 
     /// A channel name a driver gives when it has none of its own ("", "3", "Output 3", "Out 3" …).
-    static func isStandardChannelName(_ name: String?, channel: Int) -> Bool {
+    package static func isStandardChannelName(_ name: String?, channel: Int) -> Bool {
         let name = (name ?? "").trimmingCharacters(in: .whitespaces).lowercased()
         if name.isEmpty || name == String(channel) {
             return true
@@ -386,7 +395,7 @@ enum CA {
     }
 
     /// UID of the device macOS plays system audio to (System Settings → Sound → Output).
-    static func defaultOutputDeviceUID() -> String? {
+    package static func defaultOutputDeviceUID() -> String? {
         var addr = address(kAudioHardwarePropertyDefaultOutputDevice)
         var device = AudioDeviceID(kAudioObjectUnknown)
         var size = UInt32(MemoryLayout<AudioDeviceID>.size)
@@ -397,7 +406,7 @@ enum CA {
 
     /// A loopback device: a virtual one (BlackHole, Loopback, MasterChain's own devices), whose
     /// inputs carry what is played to it.
-    static func isLoopback(uid: String) -> Bool {
+    package static func isLoopback(uid: String) -> Bool {
         if uid.hasPrefix(MasterChainDevices.uidPrefix) {
             return true
         }
@@ -405,20 +414,20 @@ enum CA {
         return uint32(id, kAudioDevicePropertyTransportType) == kAudioDeviceTransportTypeVirtual
     }
 
-    static func deviceID(forUID uid: String) -> AudioDeviceID? {
+    package static func deviceID(forUID uid: String) -> AudioDeviceID? {
         allDeviceIDs().first { string($0, kAudioDevicePropertyDeviceUID) == uid }
     }
 
     /// Makes a device the system output (like choosing it in System Settings → Sound).
     @discardableResult
-    static func setDefaultOutputDevice(uid: String) -> Bool {
+    package static func setDefaultOutputDevice(uid: String) -> Bool {
         guard var device = deviceID(forUID: uid) else { return false }
         var addr = address(kAudioHardwarePropertyDefaultOutputDevice)
         return AudioObjectSetPropertyData(system, &addr, 0, nil, UInt32(MemoryLayout<AudioDeviceID>.size), &device) == noErr
     }
 
     /// Number of channels a process tap delivers.
-    static func tapChannelCount(_ tap: AudioObjectID) -> Int? {
+    package static func tapChannelCount(_ tap: AudioObjectID) -> Int? {
         var addr = address(kAudioTapPropertyFormat)
         var format = AudioStreamBasicDescription()
         var size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
@@ -428,7 +437,7 @@ enum CA {
     }
 
     /// A tap's description as Core Audio has it now (nil if it can't tell).
-    static func tapDescription(_ tap: AudioObjectID) -> CATapDescription? {
+    package static func tapDescription(_ tap: AudioObjectID) -> CATapDescription? {
         var addr = address(kAudioTapPropertyDescription)
         var value: Unmanaged<CATapDescription>?
         var size = UInt32(MemoryLayout<Unmanaged<CATapDescription>?>.size)
@@ -440,7 +449,7 @@ enum CA {
     }
 
     /// Core Audio process object of our own process (so we don't capture ourselves).
-    static func processObject(for pid: pid_t) -> AudioObjectID? {
+    package static func processObject(for pid: pid_t) -> AudioObjectID? {
         var addr = address(kAudioHardwarePropertyTranslatePIDToProcessObject)
         var pid = pid
         var object = AudioObjectID(kAudioObjectUnknown)
@@ -451,7 +460,7 @@ enum CA {
     }
 
     /// Core Audio's process objects (every process that uses audio), with their bundle IDs.
-    static func audioProcesses() -> [(object: AudioObjectID, bundleID: String)] {
+    package static func audioProcesses() -> [(object: AudioObjectID, bundleID: String)] {
         var addr = address(kAudioHardwarePropertyProcessObjectList)
         var size: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(system, &addr, 0, nil, &size) == noErr, size > 0 else { return [] }
@@ -464,30 +473,30 @@ enum CA {
     }
 
     /// The process objects of an application: the app and its helpers.
-    static func processObjects(ofApp bundleID: String,
+    package static func processObjects(ofApp bundleID: String,
                                in processes: [(object: AudioObjectID, bundleID: String)]) -> [AudioObjectID]
     {
         processes.filter { InputMixStorage.process($0.bundleID, belongsTo: bundleID) }.map(\.object).sorted()
     }
 
     /// A process Core Audio knows (diagnosis): what it is and whether it plays or records now.
-    struct AudioProcessInfo: Identifiable, Sendable {
-        let object: AudioObjectID
-        let pid: pid_t
-        let bundleID: String
+    package struct AudioProcessInfo: Identifiable, Sendable {
+        package let object: AudioObjectID
+        package let pid: pid_t
+        package let bundleID: String
         /// The executable's name (e.g. "plugin-container" for a Firefox content process).
-        let executable: String
-        let playing: Bool
-        let recording: Bool
+        package let executable: String
+        package let playing: Bool
+        package let recording: Bool
         /// The devices it plays to now (UIDs).
-        let outputDevices: [String]
-        var id: AudioObjectID {
+        package let outputDevices: [String]
+        package var id: AudioObjectID {
             object
         }
     }
 
     /// The devices a process does output on now (UIDs).
-    static func outputDevices(ofProcess process: AudioObjectID) -> [String] {
+    package static func outputDevices(ofProcess process: AudioObjectID) -> [String] {
         var addr = address(kAudioProcessPropertyDevices, scope: kAudioObjectPropertyScopeOutput)
         var size: UInt32 = 0
         guard AudioObjectHasProperty(process, &addr),
@@ -497,7 +506,7 @@ enum CA {
         return ids.compactMap { string($0, kAudioDevicePropertyDeviceUID) }
     }
 
-    static func audioProcessInfos() -> [AudioProcessInfo] {
+    package static func audioProcessInfos() -> [AudioProcessInfo] {
         var addr = address(kAudioHardwarePropertyProcessObjectList)
         var size: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(system, &addr, 0, nil, &size) == noErr, size > 0 else { return [] }
@@ -522,14 +531,14 @@ enum CA {
 
     /// Sets a UInt32 property (e.g. a device's buffer size); true if it was taken.
     @discardableResult
-    static func setUInt32(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ value: UInt32) -> Bool {
+    package static func setUInt32(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ value: UInt32) -> Bool {
         var addr = address(selector)
         var value = value
         return AudioObjectSetPropertyData(object, &addr, 0, nil, UInt32(MemoryLayout<UInt32>.size), &value) == noErr
     }
 
     /// The buffer sizes a device takes (frames).
-    static func bufferFrameRange(_ object: AudioObjectID) -> ClosedRange<UInt32>? {
+    package static func bufferFrameRange(_ object: AudioObjectID) -> ClosedRange<UInt32>? {
         var addr = address(kAudioDevicePropertyBufferFrameSizeRange)
         var range = AudioValueRange()
         var size = UInt32(MemoryLayout<AudioValueRange>.size)
@@ -538,7 +547,7 @@ enum CA {
         return UInt32(range.mMinimum) ... UInt32(range.mMaximum)
     }
 
-    static func uint32(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> UInt32 {
+    package static func uint32(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> UInt32 {
         var addr = address(selector)
         var value: UInt32 = 0
         var size = UInt32(MemoryLayout<UInt32>.size)
@@ -548,7 +557,7 @@ enum CA {
     }
 
     /// The channels of each of a device's streams in a scope, in order.
-    static func streamChannelCounts(_ device: AudioDeviceID, scope: AudioObjectPropertyScope) -> [Int] {
+    package static func streamChannelCounts(_ device: AudioDeviceID, scope: AudioObjectPropertyScope) -> [Int] {
         var addr = address(kAudioDevicePropertyStreams, scope: scope)
         var size: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(device, &addr, 0, nil, &size) == noErr, size > 0 else { return [] }

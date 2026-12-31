@@ -3,6 +3,7 @@ import Carbon.HIToolbox
 import CoreAudio
 import CryptoKit
 import Foundation
+import MasterChainAudio
 import MasterChainCore
 import MasterChainFoundation
 import Observation

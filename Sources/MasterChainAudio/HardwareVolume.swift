@@ -4,7 +4,7 @@ import Foundation
 /// An interface's own output level per channel (its driver's volume control), where it has one
 /// that can be set: MasterChain's output faders set it instead of scaling the signal (Settings →
 /// Audio; "Always use MasterChain's own volume" turns it off).
-enum HardwareVolume {
+package enum HardwareVolume {
     private static func address(_ selector: AudioObjectPropertySelector, channel: Int) -> AudioObjectPropertyAddress {
         AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioDevicePropertyScopeOutput,
                                    mElement: AudioObjectPropertyElement(channel))
@@ -20,7 +20,7 @@ enum HardwareVolume {
     /// The element whose level sets the interface's channel (1-based): the channel's own, else
     /// the interface's main level (element 0 – Bluetooth speakers and headphones often have only
     /// that); nil if neither can be set.
-    static func element(_ id: AudioObjectID, channel: Int) -> Int? {
+    package static func element(_ id: AudioObjectID, channel: Int) -> Int? {
         if settable(id, kAudioDevicePropertyVolumeScalar, channel: channel) { return channel }
         if settable(id, kAudioDevicePropertyVolumeScalar, channel: 0) { return 0 }
         return nil
@@ -28,13 +28,13 @@ enum HardwareVolume {
 
     /// Whether the interface's channel (1-based) has a level that can be set (its own or the
     /// interface's main level).
-    static func canSet(_ id: AudioObjectID, channel: Int) -> Bool {
+    package static func canSet(_ id: AudioObjectID, channel: Int) -> Bool {
         element(id, channel: channel) != nil
     }
 
     /// Sets the channel's level (0…1, the driver's own scale) and mute – on the interface's main
     /// level where the channel has none of its own.
-    static func set(_ id: AudioObjectID, channel requested: Int, level: Double, muted: Bool) {
+    package static func set(_ id: AudioObjectID, channel requested: Int, level: Double, muted: Bool) {
         guard let channel = element(id, channel: requested) else { return }
         var addr = address(kAudioDevicePropertyVolumeScalar, channel: channel)
         var scalar = Float32(min(max(level, 0), 1))
@@ -58,7 +58,7 @@ enum HardwareVolume {
     }
 
     /// The level (0…1) and mute of an element.
-    static func read(_ id: AudioObjectID, element: Int) -> (level: Double, muted: Bool)? {
+    package static func read(_ id: AudioObjectID, element: Int) -> (level: Double, muted: Bool)? {
         var addr = address(kAudioDevicePropertyVolumeScalar, channel: element)
         var scalar: Float32 = 0
         var size = UInt32(MemoryLayout<Float32>.size)
@@ -73,7 +73,7 @@ enum HardwareVolume {
 
     /// Calls `changed` (main queue) when the element's level or mute changes – on the hardware,
     /// in the system, or by us; returns how to stop.
-    static func watch(_ id: AudioObjectID, element: Int, changed: @escaping () -> Void) -> () -> Void {
+    package static func watch(_ id: AudioObjectID, element: Int, changed: @escaping () -> Void) -> () -> Void {
         var stops: [() -> Void] = []
         for selector in [kAudioDevicePropertyVolumeScalar, kAudioDevicePropertyMute] {
             var addr = address(selector, channel: element)

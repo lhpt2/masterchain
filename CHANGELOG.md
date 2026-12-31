@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Code: Core Audio is a module of its own, MasterChainAudio (the router, the devices, the effect chains' engine, hardware volume, delays) – it needs nothing of the app's UI or model. What the app uses of it is `package`; `EffectNode` is `open`, for the plugin nodes in the app. The code map's generator knows the new modules.
 - Code: the keys of three settings (glass windows, reduce graphics load, real-time mode) are with all the others in `Keys` now, instead of in `WindowGlass` and `GraphicsLoad` – the key check sees them too, and the audio part no longer needs the windows' code for one.
 - Code: a module of its own, MasterChainFoundation, for what every part of the app uses (the settings' keys and storage, the app's folders, the log, following the model from AppKit code, the main thread) – the first step of splitting the app into modules. The files that use it import it.
 - Tests: `make test` no longer hangs on macOS in the FFI's CLAP test (looking for an installed plugin waits for the main queue, which a test never serves; that part runs on Linux only).

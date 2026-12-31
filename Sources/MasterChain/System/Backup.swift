@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import MasterChainAudio
 import MasterChainCore
 import MasterChainFoundation
 import UniformTypeIdentifiers

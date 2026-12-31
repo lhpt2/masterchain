@@ -12,8 +12,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # (title, folder, extensions, what it is)
 MODULES = [
-    ("MasterChain – the macOS app (Swift, UI and Core Audio)", "Sources/MasterChain", (".swift",),
-     "Executable target. SwiftUI/AppKit windows, the model (`RouterModel`), Core Audio set-up."),
+    ("MasterChain – the macOS app (Swift, UI and model)", "Sources/MasterChain", (".swift",),
+     "Executable target. SwiftUI/AppKit windows, the model (`RouterModel`)."),
+    ("MasterChainAudio – Core Audio (Swift)", "Sources/MasterChainAudio", (".swift",),
+     "Devices, the router (taps, aggregate, IOProc), the effect chains' engine, hardware volume, delays. No UI."),
+    ("MasterChainFoundation – what every part uses (Swift)", "Sources/MasterChainFoundation", (".swift",),
+     "Settings keys and storage, the app's folders, the log, following the model, the main thread."),
     ("MasterChainCore – UI-free logic (Swift, tested)", "Sources/MasterChainCore", (".swift",),
      "No Core Audio, no AppKit: data types, file formats through Rust, rules. `swift test`."),
     ("MasterChainRust – the C module of the Rust foundation", "Sources/MasterChainRust", (".h", ".c", ".modulemap"),
@@ -64,7 +68,7 @@ def types(path):
     try:
         with open(path, encoding="utf-8") as f:
             for line in f:
-                m = re.match(r"^(?:@\w+\s+)*(?:public |private |fileprivate |final |internal )*(struct|enum|class|extension|actor)\s+([A-Za-z_][\w.]*)", line)
+                m = re.match(r"^(?:@\w+\s+)*(?:public |package |open |private |fileprivate |final |internal )*(struct|enum|class|extension|actor)\s+([A-Za-z_][\w.]*)", line)
                 if m and m.group(2) not in found:
                     found.append(m.group(2))
     except (OSError, UnicodeDecodeError):

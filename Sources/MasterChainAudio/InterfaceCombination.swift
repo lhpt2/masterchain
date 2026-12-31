@@ -6,7 +6,7 @@ import MasterChainFoundation
 /// The combination as kept and as Core Audio has it (its data and rules: MasterChainCore).
 extension InterfaceCombination {
     /// The name of an interface's channel as last seen.
-    func channelName(_ channel: Channel, inputs: Bool) -> String? {
+    package func channelName(_ channel: Channel, inputs: Bool) -> String? {
         // Your name for MasterChain's channel – whatever interface it is on.
         if let own = channel.name, !own.isEmpty {
             return own
@@ -16,7 +16,7 @@ extension InterfaceCombination {
 
     /// The name of the interface channel a channel is on (your name for that interface channel,
     /// else the interface's and the driver's), nil for a placeholder.
-    func interfaceChannelName(_ channel: Channel, inputs: Bool) -> String? {
+    package func interfaceChannelName(_ channel: Channel, inputs: Bool) -> String? {
         guard let device = channel.device, let index = channel.index,
               let member = members.first(where: { $0.uid == device }) else { return nil }
         // The interface channel's own name (Settings → Channel names) – one name for both.
@@ -29,7 +29,7 @@ extension InterfaceCombination {
 
     private static let defaultsKey = "interfaceCombination"
 
-    static var current: InterfaceCombination? {
+    package static var current: InterfaceCombination? {
         get {
             Stored.defaults.data(forKey: defaultsKey).flatMap { try? JSONDecoder().decode(InterfaceCombination.self, from: $0) }
         }
@@ -42,18 +42,18 @@ extension InterfaceCombination {
         }
     }
 
-    static func isPresent(_ uid: String) -> Bool {
+    package static func isPresent(_ uid: String) -> Bool {
         CA.deviceID(forUID: uid) != nil
     }
 
     /// The members there now, in order.
-    var presentUIDs: [String] {
+    package var presentUIDs: [String] {
         members.map(\.uid).filter(Self.isPresent)
     }
 
     /// The interfaces' names and channels as they are now (when there). The combined device's
     /// own channels stay as they are (set up once from the interfaces, then by hand).
-    mutating func refreshMembers(from devices: [OutputDevice]) {
+    package mutating func refreshMembers(from devices: [OutputDevice]) {
         if outputChannels == nil {
             outputChannels = Self.inOrder(members, inputs: false)
         }
@@ -69,14 +69,14 @@ extension InterfaceCombination {
     }
 
     /// How many of a member's channels the interface has now (outputs, inputs); nil: not there.
-    func liveChannels(of member: Member) -> (outputs: Int, inputs: Int)? {
+    package func liveChannels(of member: Member) -> (outputs: Int, inputs: Int)? {
         guard let id = CA.deviceID(forUID: member.uid) else { return nil }
         return (CA.channelCount(id, scope: kAudioObjectPropertyScopeOutput), CA.channelCount(id, scope: kAudioObjectPropertyScopeInput))
     }
 
     /// The combined device's channel names: where each plays; a placeholder, or an interface
     /// (channel) that isn't there now, marked.
-    func channelNames(inputs: Bool) -> [String] {
+    package func channelNames(inputs: Bool) -> [String] {
         channels(inputs: inputs).enumerated().map { number, channel in
             guard let name = channelName(channel, inputs: inputs) else {
                 return inputs ? String(localized: "Input \(number + 1) (placeholder)") : String(localized: "Output \(number + 1) (placeholder)")
@@ -106,14 +106,14 @@ extension InterfaceCombination {
 
     /// For each channel of the combined device (outputs or inputs): its channel on the aggregate
     /// made of the interfaces there (in order), or -1 for a placeholder or one not there now.
-    func channelMap(inputs: Bool) -> [Int] {
+    package func channelMap(inputs: Bool) -> [Int] {
         let known = offsets(inputs: inputs)
         return channels(inputs: inputs).map { physicalIndex($0, inputs: inputs, offsets: known) ?? -1 }
     }
 
     /// Makes (or makes anew) the aggregate device of the members there. Returns an error text.
     @discardableResult
-    func apply() -> String? {
+    package func apply() -> String? {
         Self.destroyDevice()
         guard publishes else { return nil }
         let uids = presentUIDs
@@ -136,12 +136,12 @@ extension InterfaceCombination {
     }
 
     /// Whether the aggregate device is made of exactly the members there (else it is made anew).
-    var deviceIsCurrent: Bool {
+    package var deviceIsCurrent: Bool {
         guard publishes else { return CA.deviceID(forUID: Self.uid) == nil }
         return CA.aggregateSubDevices(ofUID: Self.uid)?.uids == presentUIDs
     }
 
-    static func destroyDevice() {
+    package static func destroyDevice() {
         if let id = CA.deviceID(forUID: uid) {
             AudioHardwareDestroyAggregateDevice(id)
         }

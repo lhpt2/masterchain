@@ -10,11 +10,12 @@ import MasterChainRust
 /// Effects of the shared engine (EQ, JSFX) run there entirely. Others (Audio Units) override
 /// `process`, which the engine calls on the real-time audio thread: no allocations, no
 /// blocking locks, no Objective-C/Swift runtime work that may take locks.
-class EffectNode {
+/// `open`: the plugin nodes (Audio Units, JSFX, CLAP) in the app subclass it.
+open class EffectNode {
     /// Gain staging and meters, shared with the engine's chains.
-    let stage: OpaquePointer
+    public let stage: OpaquePointer
 
-    init() {
+    public init() {
         stage = mc_stage_new(0, 0)!
     }
 
@@ -24,50 +25,50 @@ class EffectNode {
 
     /// Main thread: output gain in dB that makes the effect as loud as its input (based on the
     /// last few seconds of audio), or `nil` if it got no signal.
-    var matchingOutputGainDB: Double? {
+    package var matchingOutputGainDB: Double? {
         var db = 0.0
         return mc_stage_matching_output_gain_db(stage, &db) ? db : nil
     }
 
     /// Main thread: gains in dB before and after the effect (live).
     /// Dry/wet, 0 (dry) … 1 (wet).
-    func setWet(_ wet: Double) {
+    package func setWet(_ wet: Double) {
         mc_stage_set_mix(stage, wet)
     }
 
     /// Main thread: the effect's latency in frames at this sample rate (0: none); its dry
     /// signal is delayed as much.
-    func latencyFrames(sampleRate _: Double) -> Int {
+    open func latencyFrames(sampleRate _: Double) -> Int {
         0
     }
 
-    func setLatency(_ frames: Int) {
+    package func setLatency(_ frames: Int) {
         mc_stage_set_latency(stage, UInt32(clamping: max(frames, 0)))
     }
 
-    func setGainStaging(inputDB: Double, outputDB: Double) {
+    package func setGainStaging(inputDB: Double, outputDB: Double) {
         mc_stage_set_gains(stage, inputDB, outputDB)
     }
 
     /// Peak levels (linear) after the input gain and after the output gain, falling smoothly.
-    var inputPeak: Float {
+    package var inputPeak: Float {
         mc_stage_input_peak(stage)
     }
 
-    var outputPeak: Float {
+    package var outputPeak: Float {
         mc_stage_output_peak(stage)
     }
 
     /// Main thread: appends this effect to a pair's chain for the engine. By default the
     /// engine calls `process` (and keeps the node alive while a chain uses it).
-    func addToChain(_ chains: OpaquePointer, pair: Int) {
+    open func addToChain(_ chains: OpaquePointer, pair: Int) {
         let context = Unmanaged.passRetained(self).toOpaque()
         mc_chains_add_external(chains, pair, EffectNode.processCallback, EffectNode.releaseCallback, context, stage)
     }
 
     /// Processes one stereo block in place (audio thread). For a mono "pair" (odd last
     /// channel), `right` is a scratch buffer whose result is discarded.
-    func process(left _: UnsafeMutablePointer<Float>, right _: UnsafeMutablePointer<Float>, frames _: Int) {}
+    open func process(left _: UnsafeMutablePointer<Float>, right _: UnsafeMutablePointer<Float>, frames _: Int) {}
 
     private static let processCallback: McProcess = { context, left, right, frames in
         guard let context, let left, let right else { return }
@@ -84,7 +85,7 @@ class EffectNode {
 }
 
 /// The built-in 10-band graphic EQ as a chain effect: the shared engine's EQ (Rust).
-final class EQNode: EffectNode {
+package final class EQNode: EffectNode {
     private let bands = GraphicEQ.bandCount
     private let eq: OpaquePointer = mc_eq_new(nil, nil, 0, 48000)!
 
@@ -93,13 +94,13 @@ final class EQNode: EffectNode {
     }
 
     /// Main thread: new settings; the engine takes them over, keeping the filter memory.
-    func update(profile: EQProfile, sampleRate: Double) {
+    package func update(profile: EQProfile, sampleRate: Double) {
         let gains = (0 ..< bands).map { $0 < profile.gains.count ? profile.gains[$0] : 0 }
         let qs = (0 ..< bands).map { $0 < profile.qs.count ? profile.qs[$0] : GraphicEQ.q }
         mc_eq_update(eq, gains, qs, profile.preamp, sampleRate)
     }
 
-    override func addToChain(_ chains: OpaquePointer, pair: Int) {
+    package override func addToChain(_ chains: OpaquePointer, pair: Int) {
         mc_chains_add_eq(chains, pair, eq, stage)
     }
 }
@@ -108,24 +109,24 @@ final class EQNode: EffectNode {
 /// runs (`attach`); the chains and settings are kept here and handed over whenever either
 /// changes. Chains the engine replaces are freed by it later, on the main thread – nodes stay
 /// alive as long as a chain uses them.
-final class EffectEngine {
+package final class EffectEngine {
     /// The mix sources' chains (input mixer) come after the pairs' (from this index on).
-    static let sourceChainBase = Int(MC_SOURCE_CHAIN_BASE)
+    package static let sourceChainBase = Int(MC_SOURCE_CHAIN_BASE)
     /// The input mixes' chains after the sources' (from this index on), the stereo mix's last.
-    static let mixChainBase = Int(MC_MIX_CHAIN_BASE)
+    package static let mixChainBase = Int(MC_MIX_CHAIN_BASE)
     /// How many input mixes there can be, and the stereo mix's place after them.
-    static let maxMixes = Int(MC_MAX_MIXES)
+    package static let maxMixes = Int(MC_MAX_MIXES)
     /// How many chains there can be: the pairs', the mix sources', the mixes', the stereo mix's.
-    static let maxChains = Int(MC_CHAINS)
+    package static let maxChains = Int(MC_CHAINS)
     /// The output pairs' post-fader chains (after their volume), from this index on.
-    static let postChainBase = Int(MC_POST_CHAIN_BASE)
-    static let maxPostPairs = mixPostChainBase - postChainBase
+    package static let postChainBase = Int(MC_POST_CHAIN_BASE)
+    package static let maxPostPairs = mixPostChainBase - postChainBase
     /// The input mixes' post-fader chains (after their gain and balance), from this index on.
-    static let mixPostChainBase = Int(MC_MIX_POST_CHAIN_BASE)
-    static let maxSlots = EffectChain.maxSlotsPerPair
+    package static let mixPostChainBase = Int(MC_MIX_POST_CHAIN_BASE)
+    package static let maxSlots = EffectChain.maxSlotsPerPair
     /// Block size for chain processing; longer device buffers are processed in pieces (the
     /// shared engine's block size).
-    static let maxFrames = 4096
+    package static let maxFrames = 4096
 
     private var engine: OpaquePointer?
     private var chains: [[EffectNode]] = []
@@ -133,7 +134,7 @@ final class EffectEngine {
     private var sampleRate: Double = 48000
 
     /// Main thread: the engine that runs (`nil` when audio stops); gets everything set so far.
-    func attach(_ engine: OpaquePointer?) {
+    package func attach(_ engine: OpaquePointer?) {
         self.engine = engine
         guard engine != nil else { return }
         pushSampleRate()
@@ -142,7 +143,7 @@ final class EffectEngine {
     }
 
     /// Main thread: the device's sample rate (set when audio starts).
-    func setSampleRate(_ rate: Double) {
+    package func setSampleRate(_ rate: Double) {
         if rate > 0 {
             sampleRate = rate
         }
@@ -151,20 +152,20 @@ final class EffectEngine {
 
     /// Main thread: automatic gain compensation for the whole chain, per chain (the pairs',
     /// then from `sourceChainBase` the mix sources').
-    func setAutoGain(_ enabled: [Bool]) {
+    package func setAutoGain(_ enabled: [Bool]) {
         autoGain = enabled
         pushAutoGain()
     }
 
     /// Main thread: the correction the automatic gain compensation applies right now, in dB.
-    func autoGainDB(pair: Int) -> Double {
+    package func autoGainDB(pair: Int) -> Double {
         guard let engine else { return 0 }
         return mc_engine_auto_gain_db(engine, pair)
     }
 
     /// Main thread: the (non-bypassed) effects per pair, in processing order; from
     /// `sourceChainBase` on the mix sources'.
-    func setChains(_ chains: [[EffectNode]]) {
+    package func setChains(_ chains: [[EffectNode]]) {
         self.chains = chains
         pushChains()
     }

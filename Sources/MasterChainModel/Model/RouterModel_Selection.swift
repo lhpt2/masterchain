@@ -2,41 +2,6 @@ import AppKit
 import MasterChainCore
 import SwiftUI
 
-/// A strip in the mixer: a source's, a mix's or an output pair's.
-package enum StripRef: Hashable {
-    case source(mix: UUID, source: UUID)
-    case mix(UUID)
-    case output(Int)
-
-    /// Its ID in mixer groups (`MixerGroup.members`).
-    package var groupMember: UUID {
-        switch self {
-        case let .source(_, source): source
-        case let .mix(id): id
-        case let .output(pair): RouterModel.outputStripID(pair)
-        }
-    }
-}
-
-/// What a control did on one strip, to do on the other marked ones: the level by the same dB,
-/// the rest to the same state.
-package struct StripChange {
-    package var db: Double?
-    package var mute: Bool?
-    package var solo: Bool?
-    package var pan: Double?
-    package var mono: Bool?
-
-    /// (Written out: a struct's own initializer isn't seen outside its module.)
-    package init(db: Double? = nil, mute: Bool? = nil, solo: Bool? = nil, pan: Double? = nil, mono: Bool? = nil) {
-        self.db = db
-        self.mute = mute
-        self.solo = solo
-        self.pan = pan
-        self.mono = mono
-    }
-}
-
 /// Strips marked by clicking them (⌘: add or take out, ⇧: a range): a fader, mute, solo, pan or
 /// mono on one of them does the same on all.
 extension RouterModel {
@@ -44,36 +9,30 @@ extension RouterModel {
         mixerState.selectedStrips
     }
 
-    /// Shown marked: only with others (a plain click marks just the one clicked, unseen).
-    package func isSelected(_ ref: StripRef) -> Bool {
-        mixerState.selectedStrips.count > 1 && mixerState.selectedStrips.contains(ref)
+    /// The marked strips and the anchor, for `StripSelection`'s rules.
+    private var stripSelection: StripSelection {
+        get { StripSelection(strips: mixerState.selectedStrips, anchor: mixerState.selectionAnchor) }
+        set {
+            if newValue.anchor != mixerState.selectionAnchor { mixerState.selectionAnchor = newValue.anchor }
+            if newValue.strips != mixerState.selectedStrips { mixerState.selectedStrips = newValue.strips }
+        }
     }
 
-    /// Every strip in the mixer's order (for ⇧-click ranges): each mix's sources, the mix, then
-    /// the outputs.
+    /// Shown marked: only with others (a plain click marks just the one clicked, unseen).
+    package func isSelected(_ ref: StripRef) -> Bool {
+        stripSelection.shows(ref)
+    }
+
+    /// Every strip in the mixer's order (for ⇧-click ranges).
     private var allStrips: [StripRef] {
-        inputMixes.flatMap { mix in
-            mix.sources.filter { $0.kind != .others }.map { StripRef.source(mix: mix.id, source: $0.id) } + [.mix(mix.id)]
-        } + chainPairs.map { .output($0) }
+        StripRef.order(mixes: inputMixes, outputs: chainPairs)
     }
 
     /// A click anywhere on a strip: ⌘ adds or takes it out, ⇧ marks the range from the last one,
     /// a plain click marks only it (the others' marks go).
     package func clickStrip(_ ref: StripRef) {
         let flags = NSEvent.modifierFlags
-        var selection = mixerState.selectedStrips
-        if flags.contains(.command) {
-            if selection.remove(ref) == nil { selection.insert(ref) }
-        } else if flags.contains(.shift), let anchor = mixerState.selectionAnchor,
-                  let from = allStrips.firstIndex(of: anchor), let to = allStrips.firstIndex(of: ref)
-        {
-            mixerState.selectedStrips = selection.union(allStrips[min(from, to) ... max(from, to)])
-            return
-        } else {
-            selection = [ref]
-        }
-        mixerState.selectionAnchor = ref
-        mixerState.selectedStrips = selection
+        stripSelection.click(ref, command: flags.contains(.command), shift: flags.contains(.shift), order: allStrips)
     }
 
     package func clearStripSelection() {
@@ -116,70 +75,34 @@ extension RouterModel {
     }
 
     private func apply(_ change: StripChange, to ref: StripRef) {
-        func clamped(_ db: Double, _ range: ClosedRange<Double>) -> Double {
-            min(max(db, range.lowerBound), range.upperBound)
-        }
         switch ref {
-        case let .source(mixID, sourceID):
-            updateSource(sourceID, in: mixID) { source in
-                if let db = change.db { source.gainDB = clamped(source.gainDB + db, MixSource.gainRange) }
-                if let mute = change.mute { source.muted = mute }
-                if let solo = change.solo { source.solo = solo }
-                if let pan = change.pan { source.pan = pan }
-            }
-        case let .mix(id):
-            updateMix(id) { mix in
-                if let db = change.db { mix.volumeDB = clamped(mix.volumeDB + db, InputMix.volumeRange) }
-                if let mute = change.mute { mix.muted = mute }
-                if let solo = change.solo { mix.solo = solo }
-                if let pan = change.pan { mix.pan = pan }
-            }
-        case let .output(pair):
-            updateVolume(for: pair) { volume in
-                if let db = change.db {
-                    volume.level = Volume.level(forDecibels: clamped(Volume.decibels(forLevel: volume.level) + db, Volume.decibelRange))
-                }
-                if let mute = change.mute { volume.muted = mute }
-                if let mono = change.mono { volume.mono = mono }
-            }
+        case let .source(mixID, sourceID): updateSource(sourceID, in: mixID) { change.apply(to: &$0) }
+        case let .mix(id): updateMix(id) { change.apply(to: &$0) }
+        case let .output(pair): updateVolume(for: pair) { change.apply(to: &$0) }
         }
     }
 
     /// A source changed (`updateSource`).
     package func spreadSourceChange(mix: UUID, before: MixSource, after: MixSource) {
-        guard mixerState.selectedStrips.count > 1, !mixerState.spreading else { return }
-        let change = StripChange(db: after.gainDB != before.gainDB ? after.gainDB - before.gainDB : nil,
-                                 mute: after.muted != before.muted ? after.muted : nil,
-                                 solo: after.solo != before.solo ? after.solo : nil,
-                                 pan: after.pan != before.pan ? after.pan : nil)
-        guard change.db != nil || change.mute != nil || change.solo != nil || change.pan != nil else { return }
+        guard mixerState.selectedStrips.count > 1, !mixerState.spreading, let change = StripChange.between(before, after) else { return }
         spread(change, from: .source(mix: mix, source: after.id))
     }
 
     /// A mix changed (`updateMix`).
     package func spreadMixChange(before: InputMix, after: InputMix) {
-        guard mixerState.selectedStrips.count > 1, !mixerState.spreading else { return }
-        let change = StripChange(db: after.volumeDB != before.volumeDB ? after.volumeDB - before.volumeDB : nil,
-                                 mute: after.muted != before.muted ? after.muted : nil,
-                                 solo: after.solo != before.solo ? after.solo : nil,
-                                 pan: after.pan != before.pan ? after.pan : nil)
-        guard change.db != nil || change.mute != nil || change.solo != nil || change.pan != nil else { return }
+        guard mixerState.selectedStrips.count > 1, !mixerState.spreading, let change = StripChange.between(before, after) else { return }
         spread(change, from: .mix(after.id))
     }
 
     /// An output pair's volume changed (`updateVolume`).
     package func spreadOutputChange(_ pair: Int, before: PairVolume, after: PairVolume) {
-        guard mixerState.selectedStrips.count > 1, !mixerState.spreading else { return }
-        let change = StripChange(db: after.level != before.level ? Volume.decibels(forLevel: after.level) - Volume.decibels(forLevel: before.level) : nil,
-                                 mute: after.muted != before.muted ? after.muted : nil,
-                                 mono: after.mono != before.mono ? after.mono : nil)
-        guard change.db != nil || change.mute != nil || change.mono != nil else { return }
+        guard mixerState.selectedStrips.count > 1, !mixerState.spreading, let change = StripChange.between(before, after) else { return }
         spread(change, from: .output(pair))
     }
 
     /// A linked-fader or mute group of the marked strips.
     package func groupSelection(_ kind: MixerGroup.Kind) {
-        let members = allStrips.filter(mixerState.selectedStrips.contains).map(\.groupMember)
+        let members = stripSelection.ordered(allStrips).map(\.groupMember)
         guard !members.isEmpty else { return }
         addGroup(kind, members: members)
     }

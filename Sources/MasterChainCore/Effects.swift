@@ -232,7 +232,7 @@ public enum EffectStorage {
 public enum LevelMeter {
     /// dBFS of a linear level, limited to `floor`.
     public static func decibels(_ level: Float, floor: Double = -60) -> Double {
-        level > 0 ? Swift.max(20 * log10(Double(level)), floor) : floor
+        Decibels.of(Double(level), floor: floor)
     }
 
     /// Position 0…1 on a meter from `floor` dB to `ceiling` dB.

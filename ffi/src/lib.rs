@@ -50,6 +50,23 @@ pub(crate) unsafe fn text_of(text: *const c_char) -> Option<String> {
     (!text.is_null()).then(|| std::ffi::CStr::from_ptr(text).to_string_lossy().into_owned())
 }
 
+/// Writes `text` to the app's buffer (`size` bytes), cut to fit and NUL-terminated; nothing if
+/// the buffer is null or empty. Returns whether it was written.
+///
+/// # Safety
+/// `buffer`: null or `size` writable bytes.
+#[cfg(any(feature = "jsfx", feature = "clap"))]
+pub(crate) unsafe fn write_text(buffer: *mut c_char, size: usize, text: &str) -> bool {
+    if buffer.is_null() || size == 0 {
+        return false;
+    }
+    let bytes = text.as_bytes();
+    let n = bytes.len().min(size - 1);
+    std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer as *mut u8, n);
+    *buffer.add(n) = 0;
+    true
+}
+
 /// Runs `f`, turning a panic into `fallback`.
 pub(crate) fn guarded<T>(fallback: T, f: impl FnOnce() -> T) -> T {
     catch_unwind(AssertUnwindSafe(f)).unwrap_or(fallback)
@@ -78,4 +95,22 @@ pub unsafe extern "C" fn mc_string_free(text: *mut c_char) {
             drop(std::ffi::CString::from_raw(text));
         }
     })
+}
+
+#[cfg(all(test, any(feature = "jsfx", feature = "clap")))]
+mod write_text_tests {
+    use super::write_text;
+    use std::ffi::{c_char, CStr};
+
+    #[test]
+    fn cut_to_fit_and_terminated() {
+        let mut buffer = [0x55 as c_char; 6];
+        assert!(unsafe { write_text(buffer.as_mut_ptr(), buffer.len(), "MasterChain") });
+        assert_eq!(unsafe { CStr::from_ptr(buffer.as_ptr()) }.to_str(), Ok("Maste"));
+        let mut buffer = [0x55 as c_char; 8];
+        assert!(unsafe { write_text(buffer.as_mut_ptr(), buffer.len(), "EQ") });
+        assert_eq!(unsafe { CStr::from_ptr(buffer.as_ptr()) }.to_str(), Ok("EQ"));
+        assert!(!unsafe { write_text(std::ptr::null_mut(), 8, "x") });
+        assert!(!unsafe { write_text(buffer.as_mut_ptr(), 0, "x") });
+    }
 }

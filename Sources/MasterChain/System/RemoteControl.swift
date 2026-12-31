@@ -191,18 +191,18 @@ final class RemoteControl {
             guard let target else { return }
             switch target {
             case let .mix(id):
-                let db = command.db ?? command.position.map { VerticalFader.decibels(at: $0, range: InputMix.volumeRange) }
+                let db = command.db ?? command.position.map { FaderCurve.decibels(at: $0, range: InputMix.volumeRange) }
                 if let db {
                     model.updateMix(id) { $0.volumeDB = min(max(db, InputMix.volumeRange.lowerBound), InputMix.volumeRange.upperBound) }
                 }
             case let .source(id, mix):
-                let db = command.db ?? command.position.map { VerticalFader.decibels(at: $0, range: MixSource.gainRange) }
+                let db = command.db ?? command.position.map { FaderCurve.decibels(at: $0, range: MixSource.gainRange) }
                 if let db {
                     model.updateSource(id, in: mix) { $0.gainDB = min(max(db, MixSource.gainRange.lowerBound), MixSource.gainRange.upperBound) }
                 }
             case let .output(pair):
                 // the slider's position; from dB: its gain is the position squared
-                let level = command.position ?? command.db.map { sqrt(pow(10, $0 / 20)) }
+                let level = command.position ?? command.db.map { sqrt(Decibels.gain($0)) }
                 if let level {
                     model.updateVolume(for: pair) { $0.level = min(max(level, 0), 1) }
                 }
@@ -388,7 +388,7 @@ final class RemoteControl {
 
     /// A linear level on the meter's scale: -60 … +6 dB as 0 … 1.
     private static func meter(_ level: Float) -> Double {
-        level > 0 ? min(max((20 * log10(Double(level)) + 60) / 66, 0), 1) : 0
+        LevelMeter.meterPosition(level, floor: -60, ceiling: 6)
     }
 
     private func withMeters(_ strip: State.Strip, _ levels: (left: Float, right: Float)) -> State.Strip {
@@ -412,7 +412,7 @@ final class RemoteControl {
             if let sourceID = track.source {
                 guard let source = mix.sources.first(where: { $0.id == sourceID }) else { return nil }
                 let strip = State.Strip(name: model.sourceName(source.kind),
-                                        position: VerticalFader.position(source.gainDB, range: MixSource.gainRange), db: source.gainDB,
+                                        position: FaderCurve.position(source.gainDB, range: MixSource.gainRange), db: source.gainDB,
                                         pan: source.pan, muted: source.muted, solo: source.solo,
                                         fx: effects(model.sourceChain(of: source)))
                 // a source's level after its chain (shared by the mixes it is in)
@@ -421,7 +421,7 @@ final class RemoteControl {
                 return withMeters(strip, falling(peaks, key: "source-" + source.chainKey))
             }
             let strip = State.Strip(name: model.displayName(ofMix: mix.id),
-                                    position: VerticalFader.position(mix.volumeDB, range: InputMix.volumeRange), db: mix.volumeDB,
+                                    position: FaderCurve.position(mix.volumeDB, range: InputMix.volumeRange), db: mix.volumeDB,
                                     pan: mix.pan, muted: mix.muted, solo: mix.solo, fx: effects(model.mixChain(of: mix.id)))
             let peaks = model.inputMixes.firstIndex(where: { $0.id == mix.id })
                 .map { model.router.takeMixMeters($0, reader: .remote) } ?? (0, 0)
@@ -433,7 +433,7 @@ final class RemoteControl {
             let volume = pair < volumes.count ? volumes[pair] : PairVolume()
             let gain = volume.level * volume.level
             let strip = State.Strip(name: model.pairLabel(pair), position: volume.level,
-                                    db: gain > 0 ? 20 * log10(gain) : -150, muted: volume.muted, fx: effects(pair))
+                                    db: Decibels.of(gain, floor: -150), muted: volume.muted, fx: effects(pair))
             let left = 2 * pair < channels.count ? channels[2 * pair] : 0
             let right = 2 * pair + 1 < channels.count ? channels[2 * pair + 1] : left
             return withMeters(strip, falling((left, right), key: "out-\(pair)"))

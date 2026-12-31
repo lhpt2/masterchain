@@ -3,7 +3,7 @@
 //! the app only shows them. Everything here but `mc_clap_set` runs on the main thread (the
 //! plugins' main thread on macOS).
 
-use crate::guarded;
+use crate::{guarded, write_text};
 use masterchain_clap::{Clap, Plugin};
 use std::ffi::{c_char, CStr, CString};
 use std::sync::{Arc, Mutex};
@@ -151,13 +151,7 @@ pub extern "C" fn mc_clap_search_path_count() -> usize {
 pub unsafe extern "C" fn mc_clap_search_path(index: usize, buffer: *mut c_char, size: usize) -> bool {
     guarded(false, || {
         let paths = masterchain_clap::search_paths();
-        let (Some(path), false) = (paths.get(index), buffer.is_null() || size == 0) else { return false };
-        let text = path.to_string_lossy();
-        let bytes = text.as_bytes();
-        let n = bytes.len().min(size - 1);
-        std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer as *mut u8, n);
-        *buffer.add(n) = 0;
-        true
+        paths.get(index).is_some_and(|path| write_text(buffer, size, &path.to_string_lossy()))
     })
 }
 
@@ -175,12 +169,7 @@ pub unsafe extern "C" fn mc_clap_load(id: *const c_char, sample_rate: f64, block
                                       error: *mut c_char, error_size: usize) -> *mut McClap {
     guarded(std::ptr::null_mut(), || {
         let write_error = |message: &str| {
-            if !error.is_null() && error_size > 0 {
-                let bytes = message.as_bytes();
-                let n = bytes.len().min(error_size - 1);
-                std::ptr::copy_nonoverlapping(bytes.as_ptr(), error as *mut u8, n);
-                *error.add(n) = 0;
-            }
+            write_text(error, error_size, message);
         };
         if id.is_null() {
             write_error("no plugin ID");
@@ -362,12 +351,7 @@ pub unsafe extern "C" fn mc_clap_gui_open(clap: *mut McClap, nsview: *mut std::f
                 true
             }
             Err(message) => {
-                if !error.is_null() && error_size > 0 {
-                    let bytes = message.as_bytes();
-                    let n = bytes.len().min(error_size - 1);
-                    std::ptr::copy_nonoverlapping(bytes.as_ptr(), error as *mut u8, n);
-                    *error.add(n) = 0;
-                }
+                write_text(error, error_size, &message);
                 false
             }
         }

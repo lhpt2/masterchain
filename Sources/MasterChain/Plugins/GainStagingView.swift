@@ -215,15 +215,11 @@ struct MeterScale {
 
     /// Height of a level (linear) in a meter this high; 0 at the bottom of the range.
     func height(_ level: Float, in meterHeight: CGFloat) -> CGFloat {
-        guard level > 0 else { return 0 }
-        let db = 20 * log10(Double(level))
+        let db = Decibels.of(Double(level), floor: range.lowerBound)
         guard db > range.lowerBound else { return 0 }
         let travel = max(meterHeight + topExtra - 2 * inset, 1)
         // Over the fader's top: on along the same curve, up to the meter's own top.
-        let top = pow(10, range.upperBound / 20)
-        let bottom = pow(pow(10, range.lowerBound / 20) / top, 0.25)
-        let position = max(0, (pow(pow(10, db / 20) / top, 0.25) - bottom) / (1 - bottom))
-        return min(meterHeight, inset + travel * position)
+        return min(meterHeight, inset + travel * FaderCurve.position(db, range: range, beyondTop: true))
     }
 }
 
@@ -340,11 +336,11 @@ struct LoudnessMeter: View {
     var width: CGFloat = 5
 
     static func position(_ lufs: Float) -> Double {
-        LevelMeter.meterPosition(pow(10, lufs / 20))
+        LevelMeter.meterPosition(Float(Decibels.gain(Double(lufs))))
     }
 
     private func y(_ lufs: Float, _ height: CGFloat) -> CGFloat {
-        scale?.height(pow(10, lufs / 20), in: height) ?? height * Self.position(lufs)
+        scale?.height(Float(Decibels.gain(Double(lufs))), in: height) ?? height * Self.position(lufs)
     }
 
     var body: some View {

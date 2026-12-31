@@ -2,7 +2,7 @@
 //! Rust. The app draws the plugin's window itself, with ysfx's C API on the instance this
 //! returns (`mc_jsfx_handle`) – ysfx is in this library once, for both.
 
-use crate::guarded;
+use crate::{guarded, write_text};
 use masterchain_ysfx::Jsfx;
 use std::ffi::{c_char, c_void, CStr};
 use std::sync::Arc;
@@ -53,12 +53,7 @@ pub unsafe extern "C" fn mc_jsfx_scan(folders: *const c_char, max_files: usize) 
 pub unsafe extern "C" fn mc_jsfx_load(path: *const c_char, sample_rate: f64, block_size: usize, error: *mut c_char, error_size: usize) -> *mut McJsfx {
     guarded(std::ptr::null_mut(), || {
         let write_error = |message: &str| {
-            if !error.is_null() && error_size > 0 {
-                let bytes = message.as_bytes();
-                let n = bytes.len().min(error_size - 1);
-                std::ptr::copy_nonoverlapping(bytes.as_ptr(), error as *mut u8, n);
-                *error.add(n) = 0;
-            }
+            write_text(error, error_size, message);
         };
         if path.is_null() {
             write_error("no path");

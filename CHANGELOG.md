@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Code: how output pairs and mixes get their colors (chosen preset or color, automatic presets in turn or spread hues) is `PairColoring` in MasterChainCore, with tests; the model only turns its result into a color. First piece of moving logic out of `RouterModel` into tested functions.
 - Code: the model imports CoreAudioKit where it asks Audio Units for their interfaces (in the app target, another file's import had covered it).
 - Code: the EQ curves' names (`EQCurve.localizedName`) are the model's – its presets use them (MasterChainModel didn't build without).
 - Code: the program logic is a module of its own, MasterChainModel – the model (`Model/`), the services (`System/`), the plugin hosts' nodes and presets (`Plugins/`) and `Features.swift`. The app target keeps only windows and views. What the app uses of it is `package`; two structs and one class got their initializers written out, `relaunch()` moved from the settings window into the model, the CLAP presets menu (a view) into the app. The key check looks at all of `Sources/`.

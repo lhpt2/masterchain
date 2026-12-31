@@ -14,9 +14,14 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 extension RouterModel {
+    /// Which chain index is whose, for the outputs, sources and mixes there are now.
+    package var chainLayout: ChainLayout {
+        ChainLayout(pairs: pairCount, sources: mixSources.count, mixes: inputMixes.count)
+    }
+
     /// The chain index ("pair") of mix source `index` (in `mixSources`).
     package func sourceChain(_ index: Int) -> Int {
-        Self.sourceChainBase + index
+        chainLayout.sourceChain(index)
     }
 
     /// The chain index of a mix's source.
@@ -51,8 +56,7 @@ extension RouterModel {
 
     /// The mix source whose chain this is, if it is one.
     package func sourceIndex(ofChain pair: Int) -> Int? {
-        let index = pair - Self.sourceChainBase
-        return index >= 0 && index < mixSources.count ? index : nil
+        chainLayout.source(ofChain: pair)
     }
 
     /// The key of a mix's chain among `sourceChains` (where it is kept, like a source's).
@@ -62,18 +66,17 @@ extension RouterModel {
 
     /// The chain index of a mix.
     package func mixChain(of mixID: UUID) -> Int? {
-        inputMixes.firstIndex { $0.id == mixID }.map { Self.mixChainBase + $0 }
+        inputMixes.firstIndex { $0.id == mixID }.map(chainLayout.mixChain)
     }
 
     /// The mix whose chain this is, if it is one.
     package func mix(ofChain index: Int) -> InputMix? {
-        let m = index - Self.mixChainBase
-        return m >= 0 && m < inputMixes.count && m < EffectEngine.maxMixes ? inputMixes[m] : nil
+        chainLayout.mix(ofChain: index).map { inputMixes[$0] }
     }
 
     /// The chain indices of all mixes.
     package var mixChainIndices: [Int] {
-        (0 ..< min(inputMixes.count, EffectEngine.maxMixes)).map { Self.mixChainBase + $0 }
+        chainLayout.mixChains
     }
 
     // MARK: Post-fader chains
@@ -82,23 +85,22 @@ extension RouterModel {
 
     /// The chain index of an output pair's post-fader chain (after its volume).
     package func postChain(_ pair: Int) -> Int {
-        Self.postChainBase + pair
+        chainLayout.postChain(pair)
     }
 
     /// The output pair whose post-fader chain this is, if it is one.
     package func pair(ofPostChain index: Int) -> Int? {
-        let pair = index - Self.postChainBase
-        return pair >= 0 && pair < min(pairCount, EffectEngine.maxPostPairs) ? pair : nil
+        chainLayout.pair(ofPostChain: index)
     }
 
     /// The output pair whose chain this is: its own (pre-fader) or its post-fader chain.
     package func outputPair(ofChain index: Int) -> Int? {
-        index < pairCount ? index : pair(ofPostChain: index)
+        chainLayout.outputPair(ofChain: index)
     }
 
     /// The post-fader chains of all output pairs.
     package var postChainIndices: [Int] {
-        (0 ..< min(pairCount, EffectEngine.maxPostPairs)).map { postChain($0) }
+        chainLayout.postChains
     }
 
     // MARK: Mixes' post-fader chains
@@ -112,34 +114,27 @@ extension RouterModel {
 
     /// The chain index of a mix's post-fader chain (after its gain and balance).
     package func mixPostChain(of mixID: UUID) -> Int? {
-        mixChain(of: mixID).map { $0 - Self.mixChainBase + Self.mixPostChainBase }
+        inputMixes.firstIndex { $0.id == mixID }.map(chainLayout.mixPostChain)
     }
 
     /// The mix whose post-fader chain this is, if it is one.
     package func mix(ofPostChain index: Int) -> InputMix? {
-        let m = index - Self.mixPostChainBase
-        return m >= 0 && m < inputMixes.count && m < EffectEngine.maxMixes ? inputMixes[m] : nil
+        chainLayout.mix(ofPostChain: index).map { inputMixes[$0] }
     }
 
     /// The post-fader chains of all mixes.
     package var mixPostChainIndices: [Int] {
-        mixChainIndices.map { $0 - Self.mixChainBase + Self.mixPostChainBase }
+        chainLayout.mixPostChains
     }
 
     /// The chain after the fader of an output's or a mix's chain (before it), if it has one.
     package func postFaderChain(of chain: Int) -> Int? {
-        if chain < pairCount {
-            return postChain(chain)
-        }
-        return mix(ofChain: chain).flatMap { mixPostChain(of: $0.id) }
+        chainLayout.postFaderChain(of: chain)
     }
 
     /// The chain before the fader of an output's or a mix's post-fader chain.
     package func preFaderChain(of chain: Int) -> Int? {
-        if let pair = pair(ofPostChain: chain) {
-            return pair
-        }
-        return mix(ofPostChain: chain).flatMap { mixChain(of: $0.id) }
+        chainLayout.preFaderChain(of: chain)
     }
 
     /// Every chain there is: the pairs', the mix sources', the mixes', the post-fader ones.
@@ -147,10 +142,9 @@ extension RouterModel {
         #if MINIMAL
             // Only the outputs' chains (the effects window shows them); the sources' and mixes'
             // chains of the full version – effects and gains not shown here – are ignored.
-            Array(0 ..< pairCount) + postChainIndices
+            chainLayout.all(minimal: true)
         #else
-            Array(0 ..< pairCount) + mixSources.indices.map { sourceChain($0) } + mixChainIndices + postChainIndices
-                + mixPostChainIndices
+            chainLayout.all()
         #endif
     }
 
@@ -158,7 +152,7 @@ extension RouterModel {
     /// post-fader chain ("post:<pair>").
     package func chainKey(ofChain index: Int) -> String? {
         if let output = self.pair(ofPostChain: index) {
-            return "post:\(output)"
+            return ChainLayout.postChainKey(output)
         }
         if let mix = mix(ofPostChain: index) {
             return Self.mixPostChainKey(mix.id)

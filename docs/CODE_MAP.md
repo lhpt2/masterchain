@@ -269,6 +269,7 @@ No Core Audio, no AppKit: data types, file formats through Rust, rules. `swift t
 |---|---|---|
 | [AppRule.swift](../Sources/MasterChainCore/AppRule.swift) | A rule for an application: | `AppRule` |
 | [CSON.swift](../Sources/MasterChainCore/CSON.swift) | MasterChain's files are CSON (readable, with comments; | `CSON` |
+| [ChainLayout.swift](../Sources/MasterChainCore/ChainLayout.swift) | The chains' indices ("pairs" in the engine's API): | `ChainLayout` |
 | [ChainLibrary.swift](../Sources/MasterChainCore/ChainLibrary.swift) | The saved chains (REAPER FX chains): | `ChainLibrary` |
 | [ChainPreset.swift](../Sources/MasterChainCore/ChainPreset.swift) | A saved effect chain, self-contained so it can be loaded on any pair, device or Mac: | `ChainPreset` |
 | [ChannelSource.swift](../Sources/MasterChainCore/ChannelSource.swift) | What gets played on an output channel: | `ChannelSource`, `RoutingPreset`, `RoutingStorage` |
@@ -470,6 +471,7 @@ MasterChainCoreTests, RustFoundationTests.
 | File | Holds | Types |
 |---|---|---|
 | [AppRuleTests.swift](../Tests/MasterChainCoreTests/AppRuleTests.swift) | *(no doc comment)* `testExcluded`, `testMixToJoin` | `AppRuleTests` |
+| [ChainLayoutTests.swift](../Tests/MasterChainCoreTests/ChainLayoutTests.swift) | *(no doc comment)* `bases`, `testSources`, `testMixes`, `testPostChains`, `testPostChainsAtMost`, `testBeforeAndAfterTheFader`, `testAll`, `testEngineBases` | `ChainLayoutTests` |
 | [ChainLibraryTests.swift](../Tests/MasterChainCoreTests/ChainLibraryTests.swift) | *(no doc comment)* `root`, `setUpWithError`, `tearDownWithError`, `testBothFoldersSameNameOnceOrWithItsFolder` | `ChainLibraryTests` |
 | [ChainPresetTests.swift](../Tests/MasterChainCoreTests/ChainPresetTests.swift) | *(no doc comment)* `sub`, `chain`, `testCaptureEmbedsProfilesAndDropsMissingOnes`, `encoded`, `decoded`, `testJSONRoundTrip`, `testInstantiateGivesEachEQItsOwnSettings`, `testFileName` … | `ChainPresetTests` |
 | [DecibelsTests.swift](../Tests/MasterChainCoreTests/DecibelsTests.swift) | *(no doc comment)* `testGainAndDecibels`, `testFaderCurve`, `testMeterPosition` | `DecibelsTests` |

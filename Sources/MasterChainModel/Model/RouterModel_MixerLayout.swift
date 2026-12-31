@@ -74,16 +74,13 @@ extension RouterModel {
 
     /// A stable strip ID for an output pair's plugin views.
     package nonisolated static func outputStripID(_ pair: Int) -> UUID {
-        UUID(uuidString: String(format: "0000FFFF-0000-0000-0000-%012d", pair)) ?? UUID()
+        OutputStripID.id(pair)
     }
 
     /// The output pair a strip ID stands for (an output in a mute group or fader link), nil for
     /// a mix.
     package static func outputPair(ofStrip id: UUID) -> Int? {
-        let text = id.uuidString
-        let prefix = "0000FFFF-0000-0000-0000-"
-        guard text.hasPrefix(prefix) else { return nil }
-        return Int(text.dropFirst(prefix.count))
+        OutputStripID.pair(of: id)
     }
 
     /// Every mixer strip with its effects: the outputs', the mixes' own and their sources'.

@@ -291,6 +291,7 @@ No Core Audio, no AppKit: data types, file formats through Rust, rules. `swift t
 | [MixerCore.swift](../Sources/MasterChainCore/MixerCore.swift) | What the input mixer does to the mixes, by the Rust foundation (`masterchain_core::mixer`, the same for every system): | `MixerCore` |
 | [MixerGroup.swift](../Sources/MasterChainCore/MixerGroup.swift) | A group of mixes: | `MixerGroup` |
 | [NewItemDefaults.swift](../Sources/MasterChainCore/NewItemDefaults.swift) | How the menu shows each pair's effects (labels and symbols: | `MenuEffectsMode`, `NewItemDefaults` |
+| [OutputLatency.swift](../Sources/MasterChainCore/OutputLatency.swift) | *(no doc comment)* `frames`, `ms`, `engineFrames`, `references`, `outputName`, `rate`, `inputFrames`, `bufferFrames` … | `DelayMath`, `OutputLatency` |
 | [PairColoring.swift](../Sources/MasterChainCore/PairColoring.swift) | The colors of output pairs and mixes, worked out without AppKit or SwiftUI: | `PairColoring` |
 | [PluginFormats.swift](../Sources/MasterChainCore/PluginFormats.swift) | The same plugin in another format (Audio Unit ↔ CLAP): | `PluginFormats` |
 | [RPL.swift](../Sources/MasterChainCore/RPL.swift) | REAPER's preset library format (`.rpl`): | `RPL` |
@@ -484,6 +485,7 @@ MasterChainCoreTests, RustFoundationTests.
 | [MixerGroupTests.swift](../Tests/MasterChainCoreTests/MixerGroupTests.swift) | *(no doc comment)* `a`, `testLinksAndMutes`, `testShortName`, `testStoredGroupsOfAnOldKindAreLeftOut` | `MixerGroupTests` |
 | [MixerTests.swift](../Tests/MasterChainCoreTests/MixerTests.swift) | *(no doc comment)* `testDeviceInputsComeBeforeTheTap`, `testNoInput`, `testMonoInputFeedsBothSides`, `testTapOnly`, `testMultichannelTapUsesItsFirstTwoChannels`, `testMonoTapFeedsBothSides`, `testTapChannelCountLargerThanInputIsClamped`, `testTapComesAfterDeviceInputs` | `TapChannelIndexTests` |
 | [NewItemDefaultsTests.swift](../Tests/MasterChainCoreTests/NewItemDefaultsTests.swift) | *(no doc comment)* `testTypedFieldsKeepTheStoredTable`, `testEmptyAndClearedValues`, `testMenuShows` | `NewItemDefaultsTests` |
+| [OutputLatencyTests.swift](../Tests/MasterChainCoreTests/OutputLatencyTests.swift) | *(no doc comment)* `testFramesAndMilliseconds`, `testEngineFrames`, `testReferences`, `testOutputName`, `testOutputLatency` | `OutputLatencyTests` |
 | [PairColoringTests.swift](../Tests/MasterChainCoreTests/PairColoringTests.swift) | *(no doc comment)* `testStandardGoesRound`, `testAutomaticWithoutDistinctIsThePresetInTurn`, `testAutomaticDistinctSpreadsTheHues`, `testAutomaticDistinctDarkerRound`, `testAutomaticWithNoEntitiesDoesNotDivideByZero`, `testShadeCustomPresetOrAutomatic`, `testPresetChoice`, `testHexRoundTrip` … | `PairColoringTests` |
 | [PluginFormatsTests.swift](../Tests/MasterChainCoreTests/PluginFormatsTests.swift) | *(no doc comment)* `testSamePlugin`, `testJUCEStateBothWays`, `testParametersByNameAndShare` | `PluginFormatsTests` |
 | [RPLTests.swift](../Tests/MasterChainCoreTests/RPLTests.swift) | *(no doc comment)* `testRoundTrip`, `testValuesCrossToRust`, `testReadsREAPERStyleLibrary`, `testNotALibrary`, `testEQPresetSurvivesTheFile` | `RPLTests` |

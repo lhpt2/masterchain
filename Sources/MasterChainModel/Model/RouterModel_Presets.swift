@@ -197,3 +197,17 @@ extension RouterModel {
         NSWorkspace.shared.open(JSFXPresets.folder)
     }
 }
+
+extension EQCurve {
+    /// The curve's name as the EQ's presets show it.
+    package var localizedName: String {
+        switch self {
+        case .flat: String(localized: "Flat")
+        case .bassBoost: String(localized: "Bass boost")
+        case .trebleBoost: String(localized: "Treble boost")
+        case .loudness: String(localized: "Loudness")
+        case .vocal: String(localized: "Vocal")
+        case .bassCut: String(localized: "Bass cut")
+        }
+    }
+}

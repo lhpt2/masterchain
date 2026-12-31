@@ -56,19 +56,6 @@ struct EQPresetsMenu: View {
     }
 }
 
-extension EQCurve {
-    var localizedName: String {
-        switch self {
-        case .flat: String(localized: "Flat")
-        case .bassBoost: String(localized: "Bass boost")
-        case .trebleBoost: String(localized: "Treble boost")
-        case .loudness: String(localized: "Loudness")
-        case .vocal: String(localized: "Vocal")
-        case .bassCut: String(localized: "Bass cut")
-        }
-    }
-}
-
 /// The bands of an EQ profile (gain fader and Q knob each) and the preamp.
 /// Used in the effects editor and, `compact`, in the rack.
 struct EQBandControls: View {

@@ -40,26 +40,7 @@ extension RouterModel {
     /// interface's), shortened where they share a beginning ("Monitor L", "Monitor R": "Monitor
     /// L/R"); nil while they are only numbered.
     package func outputPairName(_ pair: Int) -> String? {
-        let names = selectedDevice?.channelNames ?? []
-        let channels = [pair * 2, pair * 2 + 1].filter { $0 < names.count }
-        // The lists say "3: Monitor L" (or "Output 3" without a name): the name alone.
-        func nameOf(_ channel: Int) -> String? {
-            let name = names[channel], number = "\(channel + 1): "
-            if name.hasPrefix(number) {
-                return String(name.dropFirst(number.count))
-            }
-            return name == String(localized: "Output \(channel + 1)") ? nil : name
-        }
-        guard channels.contains(where: { nameOf($0) != nil }) else { return nil }
-        let given = channels.map { nameOf($0) ?? String($0 + 1) }
-        guard given.count == 2 else { return given.first }
-        let common = given[0].commonPrefix(with: given[1])
-        // Cut where a word ends, so "Main L" / "Main R" keeps "Main " and not "Main L"'s half.
-        if let space = common.lastIndex(of: " "), common.distance(from: common.startIndex, to: space) >= 2 {
-            let prefix = String(common[...space])
-            return prefix + given.map { String($0.dropFirst(prefix.count)) }.joined(separator: "/")
-        }
-        return given.joined(separator: " / ")
+        OutputNames.pairName(pair, channelNames: selectedDevice?.channelNames ?? []) { String(localized: "Output \($0)") }
     }
 
     /// An output pair as the mixer names it: its channels' names if they have any, else its
@@ -206,21 +187,7 @@ extension RouterModel {
         setSource(a, for: right)
         // The mixes' points: what went to the pair's left goes to its right, and back.
         for index in mixes(onPair: pair) {
-            let bits = inputMixes[index].routes(onPair: pair)
-            typealias Bit = InputMix.RouteBit
-            var swapped = 0
-            if bits & Bit.leftToLeft != 0 {
-                swapped |= Bit.leftToRight
-            }
-            if bits & Bit.leftToRight != 0 {
-                swapped |= Bit.leftToLeft
-            }
-            if bits & Bit.rightToLeft != 0 {
-                swapped |= Bit.rightToRight
-            }
-            if bits & Bit.rightToRight != 0 {
-                swapped |= Bit.rightToLeft
-            }
+            let swapped = InputMix.RouteBit.mirrored(inputMixes[index].routes(onPair: pair))
             setMixRoutes(index, onPair: pair, swapped)
         }
     }

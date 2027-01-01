@@ -75,7 +75,7 @@ extension RouterModel {
     }
 
     /// Whether a JSFX plugin's embedded view in the strips is as wide as the plugin asks for
-    /// ("Plugin's width", the default) instead of the strip's width.
+    /// (the default) instead of the strip's width ("Fill the strip").
     package func usesJSFXPluginWidth(_ slotID: UUID) -> Bool {
         !mixerState.mixerJSFXStripWidths.contains(slotID.uuidString)
     }
@@ -88,7 +88,7 @@ extension RouterModel {
         }
     }
 
-    /// The width of a JSFX plugin's embedded view with "Plugin's width": the width in its
+    /// The width of a JSFX plugin's embedded view (unless it fills the strip): the width in its
     /// `@gfx` line, else `defaultJSFXPluginWidth`; nil when it takes the strip's width.
     package func jsfxEmbeddedWidth(_ slotID: UUID) -> CGFloat? {
         guard usesJSFXPluginWidth(slotID) else { return nil }

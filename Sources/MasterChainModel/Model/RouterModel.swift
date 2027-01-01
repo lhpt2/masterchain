@@ -455,7 +455,7 @@ package final class RouterModel {
     /// (high enough for plugins drawn as a whole channel strip, as in REAPER's mixer).
     package static let defaultMixerJSFXHeight: CGFloat = 60
     package static let mixerJSFXHeightRange: ClosedRange<CGFloat> = 30 ... 600
-    /// "Plugin's width" for a plugin whose `@gfx` line names no width.
+    /// A JSFX plugin's embedded view width when its `@gfx` line names none.
     package static let defaultJSFXPluginWidth: CGFloat = 100
 
     package static let defaultMixerFaderShare = 0.6

@@ -387,7 +387,7 @@ package final class MixerState {
     }
 
     /// JSFX plugins whose embedded view in the strips takes the strip's width (by slot ID;
-    /// "Plugin's width" turned off) – the others are as wide as they ask for in their `@gfx` line.
+    /// "Fill the strip") – the others are as wide as they ask for in their `@gfx` line.
     package var mixerJSFXStripWidths: Set<String> = Set(Stored.strings(Keys.mixerJSFXStripWidths)) {
         didSet { Stored.defaults.set(mixerJSFXStripWidths.sorted(), forKey: Keys.mixerJSFXStripWidths) }
     }

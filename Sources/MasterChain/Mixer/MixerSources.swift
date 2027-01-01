@@ -395,7 +395,7 @@ struct JSFXFillStripToggle: View {
     let slotID: UUID
 
     var body: some View {
-        // A plugin that names no width fills the strip anyway.
+        // A plugin not drawn as a mixer strip (wide, or no size) fills the strip anyway.
         Toggle("Fill the strip", isOn: Binding(
             get: { !model.usesJSFXPluginWidth(slotID) || !model.jsfxNamesSize(slotID) },
             set: { model.setUsesJSFXPluginWidth(!$0, for: slotID) }

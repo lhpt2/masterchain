@@ -31,12 +31,8 @@
   UDP and ALSA/JACK MIDI in its service), the selected-track and bank messages of REAPER's
   config (`/track/volume`, `DEVICE_TRACK_BANK_SELECT` …), Mackie Control for control surfaces,
   `masterchain://` URLs through the same command set.
-- **modue** (github.com/modue/modue-sdk) – a JavaScript plugin platform for hardware controllers
-  (keys, knobs, sliders, LED clusters, touch displays) in its own host app (macOS, Windows; no
-  Linux). Integration as a modue plugin that talks to MasterChain over the remote-control
-  commands: OSC for actions and feedback (levels on LEDs, names on displays) – OSC with feedback
-  is there on the Mac now, so this can start (a WebSocket would only be needed if modue can't
-  speak UDP).
+- **modue** (github.com/modue/modue-sdk) – the MasterChain plugin for modue control decks (over
+  OSC) is on the branch `modue-plugin`, to become a repository of its own.
 
 
 ## Architecture (macOS)

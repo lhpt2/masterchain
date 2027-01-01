@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- The modue plugin moved out of this repository: it is on the branch `modue-plugin` (with its history), to become a repository of its own; `integrations/modue` is gone.
 - modue plugin 1.0.1.
 - modue plugin: Slide's LEDs and motor fader no longer jump back while moving (late feedback ignored for a moment), and feedback arrives sooner (see integrations/modue/CHANGELOG.md).
 ## 9.1.1 – 2027-01-01

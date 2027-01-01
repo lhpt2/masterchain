@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Slide's LEDs and the motor fader no longer jump back while the fader moves: MasterChain's late feedback for a fader moved here is ignored for 1.2 s after its last move (then asked for once). The same for Spin's knobs and the 0 dB double tap.
+- Feedback from MasterChain arrives sooner: the listener runs 0.3 s every 150 ms (was 0.6 s every 300 ms), so at most about 0.45 s after a change.
 - A LICENSE file (MIT).
 ## 1.0.0 – 2026-12-30
 

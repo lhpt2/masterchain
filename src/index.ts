@@ -73,8 +73,14 @@ const SEND =
 // The feedback for a moment (LISTEN_SECONDS): every packet as a hex line. A new listener starts
 // before the last one ends (SO_REUSEPORT), so no packet falls into a gap between them: macOS gives
 // a packet to the socket bound last, and the one before reads what it already has.
-const LISTEN_SECONDS = 0.6;
-const LISTEN_EVERY_MS = 300;
+// Short, so feedback comes soon (a listener's packets arrive when it ends): at most about
+// LISTEN_SECONDS + LISTEN_EVERY_MS after MasterChain sent them.
+const LISTEN_SECONDS = 0.3;
+const LISTEN_EVERY_MS = 150;
+// A fader moved here: MasterChain's feedback for it is ignored this long after its last move (it
+// is the fader's older positions, arriving late – the LEDs and the motor fader would jump back),
+// then all of it is asked for once (its dB value, the 0 dB marker).
+const LOCAL_WINS_MS = 1200;
 const LISTEN =
   `perl -MSocket -MTime::HiRes=time -e 'socket(S,PF_INET,SOCK_DGRAM,0);setsockopt(S,SOL_SOCKET,SO_REUSEADDR,1);setsockopt(S,SOL_SOCKET,SO_REUSEPORT,1);bind(S,sockaddr_in($ARGV[0],inet_aton("127.0.0.1")))||exit;$|=1;$t=time+$ARGV[1];while(time<$t){vec($r="",fileno(S),1)=1;if(select($r,undef,undef,0.05)){recv(S,$p,65536,0);print unpack("H*",$p),"\\n"}}'`;
 
@@ -379,14 +385,28 @@ const plugin: PluginStartup = (configuration, store, log) => {
   let listener: ReturnType<typeof setInterval> | undefined;
   const receive = (output: unknown) => {
     const changed = new Set<string>();
+    const now = Date.now();
     for (const line of String(output ?? '').split('\n')) {
       if (!/^[0-9a-f]+$/.test(line)) continue;
       for (const { address: a, value } of decode(fromHex(line))) {
+        if (now - (movedAt.get(a.replace(/\/(db|str)$/, '')) ?? 0) < LOCAL_WINS_MS) continue;
         values.set(a, value);
         changed.add(a);
       }
     }
     if (changed.size) show(changed);
+  };
+
+  // Faders moved here (by address): when, and the one refresh after the last move.
+  const movedAt = new Map<string, number>();
+  let refreshAfterMove: ReturnType<typeof setTimeout> | undefined;
+  const moved = (a: string) => {
+    movedAt.set(a, Date.now());
+    if (refreshAfterMove) clearTimeout(refreshAfterMove);
+    refreshAfterMove = setTimeout(() => {
+      refreshAfterMove = undefined;
+      refresh();
+    }, LOCAL_WINS_MS);
   };
   let listeningOn = 0;
   const listen = (restart = false) => {
@@ -414,6 +434,7 @@ const plugin: PluginStartup = (configuration, store, log) => {
     if (/^\/track\/\d+\/volume$/.test(a)) send(`${a}/db`, 0);
     else if (a === '/master/volume' || /^\/masterchain\/output\/\d+\/volume$/.test(a)) send(a, 1);
     else return; // the master of the volume keys: no one 0 dB for outputs and mixes together
+    moved(a);
     show();
   };
 
@@ -457,6 +478,7 @@ const plugin: PluginStartup = (configuration, store, log) => {
       faders.set(instance.id, instance as unknown as Instance);
       const a = address(instance);
       if (!a) return;
+      moved(a);
       send(a, value / 100);
       for (const led of fills.values()) if (address(led) === a) fill(led);
     });
@@ -548,7 +570,11 @@ const plugin: PluginStartup = (configuration, store, log) => {
     .addInput(customField)
     .registerOnChangeHandler((value, instance) => {
       const a = address(instance);
-      if (a) send(a, Math.min(1, Math.max(0, (number(a) ?? 0.75) + value * 0.02)));
+      if (a) {
+        // turned on from the value shown here, not from late feedback
+        moved(a);
+        send(a, Math.min(1, Math.max(0, (number(a) ?? 0.75) + value * 0.02)));
+      }
       show(new Set([a]));
     });
 

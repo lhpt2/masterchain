@@ -68,10 +68,23 @@ extension RouterModel {
         mixerState.mixerStripWidths = [:]
     }
 
-    /// The height of a JSFX plugin's embedded view in the strips: the one it was given, or the
-    /// usual one.
+    /// The height of a JSFX plugin's embedded view in the strips: the one it was given, else the
+    /// height its `@gfx` line asks for (within `mixerJSFXHeightRange`), else
+    /// `defaultMixerJSFXHeight` – what a double-click on its handle goes back to.
     package func mixerJSFXHeight(_ slotID: UUID) -> CGFloat {
-        mixerState.mixerJSFXHeights[slotID.uuidString].map { CGFloat($0) } ?? Self.defaultMixerJSFXHeight
+        mixerState.mixerJSFXHeights[slotID.uuidString].map { CGFloat($0) } ?? jsfxRequestedHeight(slotID)
+    }
+
+    /// The height a JSFX plugin asks for in its `@gfx` line, kept within `mixerJSFXHeightRange`
+    /// (`defaultMixerJSFXHeight` if it names none).
+    package func jsfxRequestedHeight(_ slotID: UUID) -> CGFloat {
+        #if JSFX
+            if let node = effectState.effectNodes[slotID] as? JSFXNode, node.preferredGraphicsSize.height > 0 {
+                return min(max(CGFloat(node.preferredGraphicsSize.height), Self.mixerJSFXHeightRange.lowerBound),
+                           Self.mixerJSFXHeightRange.upperBound)
+            }
+        #endif
+        return Self.defaultMixerJSFXHeight
     }
 
     /// Whether a JSFX plugin's embedded view in the strips is as wide as the plugin asks for

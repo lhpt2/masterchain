@@ -403,7 +403,7 @@ struct JSFXFillStripToggle: View {
 }
 
 /// Below a JSFX plugin's embedded view in a strip: drag to change its height, double-click (or
-/// its menu) for the usual one.
+/// its menu) for the height the plugin asks for.
 private struct JSFXHeightHandle: View {
     @Environment(RouterModel.self) private var model
     let slotID: UUID
@@ -453,7 +453,7 @@ private struct JSFXHeightHandle: View {
             JSFXFillStripToggle(slotID: slotID)
             Button("Reset height") { model.setMixerJSFXHeight(nil, for: slotID) }
         }
-        .help("Drag to change the plugin view's height; double-click for its usual height")
+        .help("Drag to change the plugin view's height; double-click for the height the plugin asks for")
     }
 }
 

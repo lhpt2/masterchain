@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Fixed: the ＋ (add an effect) in the FX bar of mix and output strips couldn't be clicked (on its right part): the strip's width handle covered it. The handle is now 8 points wide, centred on the strip's border, and stays out of the strip's controls.
 - Code: the minimal edition builds again (a JSFX plugin's `@gfx` size is asked for only where plugins have graphics).
 - Mixer: strips are at least 120 points wide (was 80; the usual width 120, was 108), so the fader, the meters with their peak readout and the mute group column fit; narrower saved widths are raised.
 - Mixer: a strip's mute group buttons (and its fader link) are a column beside its meters, from the top down, instead of in the row with mute and solo, so none of them crowd each other; an output strip's limiter goes to a second row when the strip is narrow.

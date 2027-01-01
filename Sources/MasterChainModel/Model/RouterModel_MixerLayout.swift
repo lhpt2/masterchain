@@ -79,7 +79,8 @@ extension RouterModel {
 
     /// The size a JSFX plugin asks for in its `@gfx` line (0: none named).
     private func jsfxRequestedSize(_ slotID: UUID) -> (width: Int, height: Int) {
-        #if JSFX
+        // (The minimal edition has no plugin graphics.)
+        #if JSFX && !MINIMAL
             if let node = effectState.effectNodes[slotID] as? JSFXNode {
                 return node.preferredGraphicsSize
             }

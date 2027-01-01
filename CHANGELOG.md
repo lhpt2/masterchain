@@ -13,12 +13,12 @@ version uses too.
 
 ## 9.1.2 – 2027-01-01
 
+- Fixed: the ＋ (add an effect) in the FX bar of mix and output strips couldn't be clicked (on its right part): the strip's width handle covered it. The handle is now 8 points wide, centred on the strip's border, and stays out of the strip's controls.
 - The modue plugin moved out of this repository: it is in its own repository, lhpt2/masterchain-modue (with its history); `integrations/modue` is gone.
 - modue plugin 1.0.1.
 - modue plugin: Slide's LEDs and motor fader no longer jump back while moving (late feedback ignored for a moment), and feedback arrives sooner (see integrations/modue/CHANGELOG.md).
 ## 9.1.1 – 2027-01-01
 
-- Fixed: the ＋ (add an effect) in the FX bar of mix and output strips couldn't be clicked (on its right part): the strip's width handle covered it. The handle is now 8 points wide, centred on the strip's border, and stays out of the strip's controls.
 - Code: the minimal edition builds again (a JSFX plugin's `@gfx` size is asked for only where plugins have graphics).
 
 ## 9.1 – 2027-01-01

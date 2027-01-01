@@ -126,8 +126,9 @@ struct StripBackground: ViewModifier {
     }
 
     /// The edge: drag to change the width, double-click (or its menu) for the default. A zone
-    /// of 12 points at the strip's border (reaching into the gap to the next one), with a grip
-    /// that stands out when the mouse is over it.
+    /// of 8 points centred on the strip's border (half of it in the gap to the next one), with a
+    /// grip that stands out when the mouse is over it. It stays out of the strip's padding (6
+    /// points), so it covers none of its controls (the FX bar's ＋ is at the right edge).
     private func resizeHandle(_ key: String) -> some View {
         ZStack {
             Color.clear
@@ -135,11 +136,11 @@ struct StripBackground: ViewModifier {
                 .fill(handleActive ? Color.accentColor : Color.secondary.opacity(0.35))
                 .frame(width: handleActive ? 4 : 3, height: 36)
         }
-        .frame(width: 12)
+        .frame(width: 8)
         .frame(maxHeight: .infinity)
         .contentShape(Rectangle())
-        // Into the gap between the strips (the next strip would cover more of it).
-        .offset(x: fromLeading ? -2 : 2)
+        // Centred on the border: half of it in the gap between the strips.
+        .offset(x: fromLeading ? -4 : 4)
         .onContinuousHover { phase in
             switch phase {
             case .active:

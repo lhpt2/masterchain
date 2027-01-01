@@ -87,11 +87,12 @@ extension RouterModel {
         return (0, 0)
     }
 
-    /// Whether a JSFX plugin names a size in its `@gfx` line (else it is shown like in REAPER's
-    /// track panel: the strip's width, flat).
+    /// Whether a JSFX plugin is drawn as a mixer strip: its `@gfx` line asks for a size higher
+    /// than wide (like REAPER's mixer panel) – it is shown at that width and height. Any other
+    /// (a wide size, or none) is shown like in REAPER's track panel: the strip's width, flat.
     package func jsfxNamesSize(_ slotID: UUID) -> Bool {
         let size = jsfxRequestedSize(slotID)
-        return size.width > 0 || size.height > 0
+        return size.width > 0 && size.height > size.width
     }
 
     /// How high a JSFX plugin's embedded view can be: `mixerJSFXHeightRange`, or – for a plugin
@@ -104,7 +105,7 @@ extension RouterModel {
     /// (`defaultMixerJSFXHeight` if it names none).
     package func jsfxRequestedHeight(_ slotID: UUID) -> CGFloat {
         let height = jsfxRequestedSize(slotID).height
-        guard height > 0 else { return Self.defaultMixerJSFXHeight }
+        guard jsfxNamesSize(slotID) else { return Self.defaultMixerJSFXHeight }
         let range = mixerJSFXHeightRange(slotID)
         return min(max(CGFloat(height), range.lowerBound), range.upperBound)
     }
@@ -127,9 +128,8 @@ extension RouterModel {
     /// strip's width – when it fills the strip or names no width (then it is shown like in
     /// REAPER's track panel: wide and `defaultMixerJSFXHeight` high).
     package func jsfxEmbeddedWidth(_ slotID: UUID) -> CGFloat? {
-        guard usesJSFXPluginWidth(slotID) else { return nil }
-        let width = jsfxRequestedSize(slotID).width
-        return width > 0 ? CGFloat(width) : nil
+        guard usesJSFXPluginWidth(slotID), jsfxNamesSize(slotID) else { return nil }
+        return CGFloat(jsfxRequestedSize(slotID).width)
     }
 
     /// A JSFX plugin's embedded view height (nil: the one it asks for), kept within its range.

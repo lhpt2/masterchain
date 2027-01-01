@@ -81,14 +81,15 @@ struct StripBackground: ViewModifier {
     @State private var hovering = false
 
     private var defaultWidth: CGFloat {
-        (highlighted ? 124 : 108) + CGFloat(columns - 1) * Self.columnWidth
+        (highlighted ? 136 : RouterModel.stripWidthRange.lowerBound) + CGFloat(columns - 1) * Self.columnWidth
     }
 
     /// What each further channel column adds (and needs at least).
     static let columnWidth: CGFloat = 84
 
     private var minimumWidth: CGFloat {
-        CGFloat(columns) * Self.columnWidth
+        // The first column needs room for the mute group column too (`stripWidthRange`).
+        RouterModel.stripWidthRange.lowerBound + CGFloat(columns - 1) * Self.columnWidth
     }
 
     private var maximumWidth: CGFloat {

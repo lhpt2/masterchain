@@ -6,6 +6,8 @@ import SwiftUI
 struct MuteGroupButton: View {
     @Environment(RouterModel.self) private var model
     let group: MixerGroup
+    /// The column beside the meters they are stacked in (`GroupColumn`).
+    static let width: CGFloat = 26
 
     var body: some View {
         Button {
@@ -14,8 +16,9 @@ struct MuteGroupButton: View {
             Text(verbatim: group.shortName)
                 .font(.caption2.weight(.bold))
                 .lineLimit(1)
-                .frame(minWidth: 22, minHeight: 18)
+                .minimumScaleFactor(0.6)
                 .padding(.horizontal, 2)
+                .frame(width: Self.width, height: 18)
                 .foregroundStyle(group.muted ? Color.white : Color.primary)
                 .background(RoundedRectangle(cornerRadius: 3).fill(group.muted ? Color.orange : Color.secondary.opacity(0.2)))
         }

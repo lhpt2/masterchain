@@ -44,33 +44,45 @@ struct OutputFader: View {
                 }
             }
             .frame(minHeight: 120)
+            GroupColumn(member: RouterModel.outputStripID(pair))
         }
         .meterScale(Volume.decibelRange, retro: true)
     }
 }
 
-/// An output pair's mute, mono and brickwall limiter, in one row.
+/// An output pair's mute, mono and brickwall limiter: in one row, or – in a narrow strip – the
+/// limiter in a second row. (Its mute groups are beside its meters: `GroupColumn`.)
 struct OutputControls: View {
     @Environment(RouterModel.self) private var model
     let pair: Int
 
     var body: some View {
-        let volume = model.volume(for: pair)
-        HStack(spacing: 4) {
-            MuteButton(muted: volume.muted) {
-                model.updateVolume(for: pair) { $0.muted.toggle() }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 4) {
+                muteAndMono
+                LimiterMenu(pair: pair)
             }
-            .midiLearnable(.output(pair), .mute)
-            Toggle(isOn: Binding(get: { volume.mono }, set: { on in model.updateVolume(for: pair) { $0.mono = on } })) {
-                Text("Mono").font(.caption2.weight(.semibold))
+            VStack(spacing: 3) {
+                HStack(spacing: 4) { muteAndMono }
+                LimiterMenu(pair: pair)
             }
-            .toggleStyle(.button)
-            .controlSize(.small)
-            .tint(.orange)
-            .help("Hear these outputs in mono ((L + R) / 2 on both), to check the mix – the routing stays as it is")
-            LimiterMenu(pair: pair)
-            GroupBadges(member: RouterModel.outputStripID(pair))
         }
+    }
+
+    @ViewBuilder
+    private var muteAndMono: some View {
+        let volume = model.volume(for: pair)
+        MuteButton(muted: volume.muted) {
+            model.updateVolume(for: pair) { $0.muted.toggle() }
+        }
+        .midiLearnable(.output(pair), .mute)
+        Toggle(isOn: Binding(get: { volume.mono }, set: { on in model.updateVolume(for: pair) { $0.mono = on } })) {
+            Text("Mono").font(.caption2.weight(.semibold))
+        }
+        .toggleStyle(.button)
+        .controlSize(.small)
+        .tint(.orange)
+        .help("Hear these outputs in mono ((L + R) / 2 on both), to check the mix – the routing stays as it is")
     }
 }
 
@@ -92,6 +104,7 @@ struct MixFader: View {
             }
             .midiLearnable(.mix(mix.id), .volume)
             MixMeters(index: index)
+            GroupColumn(member: mix.id)
         }
         .meterScale(InputMix.volumeRange, retro: true)
     }
@@ -113,6 +126,7 @@ struct SourceFader: View {
             }
             .midiLearnable(.source(source.id, mix: mixID), .volume)
             SourceMeters(mixID: mixID, source: source)
+            GroupColumn(member: source.id)
         }
         .meterScale(MixSource.gainRange, retro: false)
     }
@@ -133,7 +147,7 @@ struct MixPan: View {
     }
 }
 
-/// A mix's mute and solo, its mute groups' buttons and whether its fader is linked.
+/// A mix's mute and solo (its mute groups are beside its meters: `GroupColumn`).
 struct MixButtons: View {
     @Environment(RouterModel.self) private var model
     let mix: InputMix
@@ -147,7 +161,6 @@ struct MixButtons: View {
             SoloButton(solo: mix.solo, help: Text("Solo: only the soloed mixes play")) {
                 model.updateMix(mix.id) { $0.solo.toggle() }
             }
-            GroupBadges(member: mix.id)
         }
     }
 }
@@ -194,26 +207,38 @@ struct SourceButtons: View {
                 .help(source.linkedGain ? Text("Fader linked: it moves with this source's linked faders in the other mixes (click: unlink)")
                     : Text("Link the fader with this source's linked faders in the other mixes"))
             }
-            GroupBadges(member: source.id)
         }
     }
 }
 
 /// A fader strip's mute groups' buttons and whether its fader is linked – the same for mixes,
-/// sources and outputs.
-struct GroupBadges: View {
+/// sources and outputs: a column beside the meters, from the top down (room for any number of
+/// groups, out of the way of mute and solo). Nothing when it is in no group.
+struct GroupColumn: View {
     @Environment(RouterModel.self) private var model
     let member: UUID
 
     var body: some View {
-        ForEach(model.muteGroups(of: member)) { group in
-            MuteGroupButton(group: group)
-        }
-        if !model.linkedMixes(of: member).isEmpty {
-            Image(systemName: "link")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .help("Its fader is linked: it moves with the others of its link")
+        let groups = model.muteGroups(of: member)
+        let linked = !model.linkedMixes(of: member).isEmpty
+        if !groups.isEmpty || linked {
+            ScrollView(.vertical) {
+                VStack(spacing: 3) {
+                    ForEach(groups) { group in
+                        MuteGroupButton(group: group)
+                    }
+                    if linked {
+                        Image(systemName: "link")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .frame(height: 18)
+                            .help("Its fader is linked: it moves with the others of its link")
+                    }
+                }
+            }
+            .scrollIndicators(.never)
+            .frame(width: MuteGroupButton.width)
+            .frame(maxHeight: .infinity, alignment: .top)
         }
     }
 }

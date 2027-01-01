@@ -449,6 +449,10 @@ package final class RouterModel {
     package static let diagnosisMix = UUID()
 
     package static let stripWidthRange: ClosedRange<CGFloat> = 80 ... 420
+    /// A JSFX plugin's embedded view in a strip: its usual height and how far it can be dragged
+    /// (high enough for plugins drawn as a whole channel strip, as in REAPER's mixer).
+    package static let defaultMixerJSFXHeight: CGFloat = 60
+    package static let mixerJSFXHeightRange: ClosedRange<CGFloat> = 30 ... 600
 
     package static let defaultMixerFaderShare = 0.6
     package static let mixerFaderShareRange: ClosedRange<Double> = 0.25 ... 0.85

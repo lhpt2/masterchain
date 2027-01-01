@@ -67,6 +67,20 @@ extension RouterModel {
         mixerState.mixerStripWidths = [:]
     }
 
+    /// The height of a JSFX plugin's embedded view in the strips: the one it was given, or the
+    /// usual one.
+    package func mixerJSFXHeight(_ slotID: UUID) -> CGFloat {
+        mixerState.mixerJSFXHeights[slotID.uuidString].map { CGFloat($0) } ?? Self.defaultMixerJSFXHeight
+    }
+
+    /// A JSFX plugin's embedded view height (nil: the usual one), kept within
+    /// `mixerJSFXHeightRange`.
+    package func setMixerJSFXHeight(_ height: Double?, for slotID: UUID) {
+        mixerState.mixerJSFXHeights[slotID.uuidString] = height.map {
+            min(max($0, Double(Self.mixerJSFXHeightRange.lowerBound)), Double(Self.mixerJSFXHeightRange.upperBound))
+        }
+    }
+
     /// Every plugin view in the mixer closed again (the default).
     package func resetMixerViews() {
         mixerState.mixerShownViews = []

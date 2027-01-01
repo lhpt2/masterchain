@@ -282,6 +282,12 @@ instead. The graphics run at the frame rate the
 plugin asks for. Mouse, mouse wheel, keyboard, context menus (`gfx_showmenu`) and cursors work.
 Dropping files and docking (`gfx_dock`) don't.
 
+In the mixer's strips (the eye next to an effect), a JSFX plugin runs **embedded**, as in
+REAPER's track and mixer panels: it draws at the strip's width and knows it is embedded
+(`gfx_ext_flags & 1`), so plugins with a compact view show that. Drag the handle below the view
+to change its height (kept per effect, the same in every strip; double-click: the usual 60
+points) – plugins drawn as a whole channel strip need a tall place to show all of it.
+
 The **Category** menu filters by the plugins' tags (from their `tags:` lines, e.g. *dynamics*,
 *eq*, *delay*) or by folder. **Only audio effects** hides plugins that don't process the
 incoming audio: MIDI tools, synths, samplers and generators. MasterChain recognizes them by their

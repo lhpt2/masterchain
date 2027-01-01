@@ -57,4 +57,65 @@ final class InterfaceCombinationTests: XCTestCase {
         XCTAssertEqual(combination.feedbackInputs { $0 == "A" }, [0])
         XCTAssertEqual(combination.feedbackInputs { _ in false }, [])
     }
+
+    // MARK: Mono outputs
+
+    func testAMonoOutputPlaysOnItsFirstChannelOnly() {
+        var combination = combination() // A1 A2 B1 B2 B3
+        combination.setMonoOutput(true, pair: 1)
+        let channels = combination.channels(inputs: false)
+        XCTAssertEqual(channels.map(\.device), ["A", "A", "B", nil, "B"])
+        XCTAssertEqual(channels.map(\.mono), [nil, nil, true, nil, nil])
+        XCTAssertTrue(combination.isMonoOutput(1))
+        XCTAssertFalse(combination.isMonoOutput(0))
+        XCTAssertEqual(combination.monoOutputMask, 0b10)
+        // Stereo again: the second channel stays a placeholder until put somewhere.
+        combination.setMonoOutput(false, pair: 1)
+        XCTAssertEqual(combination.monoOutputMask, 0)
+        XCTAssertEqual(combination.channels(inputs: false).map(\.device), ["A", "A", "B", nil, "B"])
+    }
+
+    func testMonoOnlyOnAPairsFirstChannel() {
+        var combination = combination()
+        combination.setChannels([.init(device: "A", index: 0), .init(device: "A", index: 1, mono: true)], inputs: false)
+        XCTAssertEqual(combination.outputChannels?.map(\.mono), [nil, nil])
+        XCTAssertEqual(combination.outputChannels?.map(\.device), ["A", "A"])
+        // A channel put on the mono output's second place plays nowhere.
+        combination.setChannels([.init(device: "A", index: 0, mono: true), .init(device: "B", index: 0)], inputs: false)
+        XCTAssertEqual(combination.outputChannels?.map(\.device), ["A", nil])
+    }
+
+    func testOutputsAddedAndRemovedAsPairs() {
+        var combination = combination() // 5 channels: 1/2, 3/4, 5
+        combination.appendOutput(mono: true)
+        XCTAssertEqual(combination.channels(inputs: false).count, 8)
+        XCTAssertEqual(combination.monoOutputMask, 0b1000)
+        combination.appendOutput(mono: false)
+        XCTAssertEqual(combination.channels(inputs: false).count, 10)
+        XCTAssertEqual(combination.monoOutputMask, 0b1000)
+        // Output 3/4 out: the mono output moves up one.
+        combination.removeOutput(1)
+        XCTAssertEqual(combination.channels(inputs: false).count, 8)
+        XCTAssertEqual(combination.monoOutputMask, 0b100)
+    }
+
+    func testMonoKeptWhenItsInterfaceChannelIsTaken() {
+        var combination = combination()
+        combination.setMonoOutput(true, pair: 0)
+        var channels = combination.channels(inputs: false)
+        channels[2] = .init(device: "A", index: 0) // A1 now also on channel 3
+        combination.setChannels(channels, inputs: false, keeping: 2)
+        XCTAssertEqual(combination.outputChannels?.first?.device, nil)
+        XCTAssertEqual(combination.outputChannels?.first?.mono, true)
+    }
+
+    func testMonoSavedAndReadBack() throws {
+        var combination = combination()
+        combination.setMonoOutput(true, pair: 2)
+        let data = try JSONEncoder().encode(combination)
+        XCTAssertEqual(try JSONDecoder().decode(InterfaceCombination.self, from: data).monoOutputMask, 0b100)
+        // Saved before: no mono outputs.
+        let old = try JSONDecoder().decode(InterfaceCombination.self, from: Data(#"{"members":[],"outputChannels":[{"device":"A","index":0}]}"#.utf8))
+        XCTAssertEqual(old.monoOutputMask, 0)
+    }
 }

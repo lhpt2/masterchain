@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Outputs stereo or mono: in Settings → Audio (and the mixer's Audio tab) the outputs are boxes with their channels – your names and the interface channels they play on – each *Stereo* (two channels) or *Mono* (one; (L + R) / 2, its second channel free). Any interface channels make an output. Outputs are added as stereo or mono and removed whole. An output keeps its number, so its chain, volume, name and OSC address stay with it. Works with one interface too.
 - Mixer window: an Audio tab with the audio settings (the interface, the combined interfaces and their channels, real time, safety, channel names, MasterChain devices), the same as in the settings window.
 
 ## 9.1.2 – 2027-01-01

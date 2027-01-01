@@ -204,6 +204,14 @@ A mix never goes to an output directly; like the stereo mix it always runs throu
 pair's effect chain. Any combination of mixes can play on a pair: choose them with the mixes
 button next to each pair in the menu, or with *Outputs* in a mix's strip – both show the same.
 
+**Stereo and mono outputs.** Settings → Audio (also the mixer window's *Audio* tab), the channel
+list: each output is a box with its channels – your name for each and the interface channel it
+plays on. *Stereo* plays on two channels, *Mono* on one ((L + R) / 2, its second channel free for
+another output; the output strip's *Mono* button stays on). Any interface channels make an
+output: put its channels on them. *Add a stereo output* / *Add a mono output* adds one at the end;
+the minus removes an output (the ones after it move up). An output keeps its number, so its
+chain, volume, name and OSC address stay with it when you switch between stereo and mono.
+
 Each source runs through an **effect chain** (edited in the effects window, under *Mixer sources*);
 these chains work like the pairs' ones, automatic gain compensation included. Each **mix** has a
 chain of its own too, on the sum of its sources before its pan and fader, and so has the **stereo

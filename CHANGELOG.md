@@ -13,7 +13,7 @@ version uses too.
 
 - Mixer: strips are at least 120 points wide (was 80; the usual width 120, was 108), so the fader, the meters with their peak readout and the mute group column fit; narrower saved widths are raised.
 - Mixer: a strip's mute group buttons (and its fader link) are a column beside its meters, from the top down, instead of in the row with mute and solo, so none of them crowd each other; an output strip's limiter goes to a second row when the strip is narrow.
-- Mixer: a JSFX plugin's embedded view in a strip is as wide as its `@gfx` line asks (else 100 points), centered, as in a REAPER mixer strip; *Fill the strip* (the height handle's menu or the effect's) gives it the strip's width (settings file: `mixer.jsfx_strip_widths`).
+- Mixer: a JSFX plugin's embedded view in a strip is as wide as its `@gfx` line asks, centered, as in a REAPER mixer strip (a plugin that names no size, e.g. ReEQ: the strip's width and 60 points, at most 160, like REAPER's track panel); *Fill the strip* (the height handle's menu or the effect's) gives it the strip's width (settings file: `mixer.jsfx_strip_widths`).
 - Mixer: a JSFX plugin's embedded view in a strip gets a handle to change its height (30–600 points, kept per effect; it starts at the height the plugin's `@gfx` line asks for, else 60, and a double-click goes back to it), for plugins drawn as a whole channel strip that only showed their top (settings file: `mixer.jsfx_heights`; reset with the mixer's settings).
 - README: building from a clone with `make` (clone, `make install`, the main make commands).
 - README: installing with Homebrew (`brew install --cask lhpt2/tap/masterchain`), upgrading and removing it.

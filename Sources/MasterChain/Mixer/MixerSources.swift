@@ -562,10 +562,12 @@ struct JSFXFillStripToggle: View {
     let slotID: UUID
 
     var body: some View {
+        // A plugin that names no width fills the strip anyway.
         Toggle("Fill the strip", isOn: Binding(
-            get: { !model.usesJSFXPluginWidth(slotID) },
+            get: { !model.usesJSFXPluginWidth(slotID) || !model.jsfxNamesSize(slotID) },
             set: { model.setUsesJSFXPluginWidth(!$0, for: slotID) }
         ))
+        .disabled(!model.jsfxNamesSize(slotID))
     }
 }
 
@@ -603,8 +605,8 @@ private struct JSFXHeightHandle: View {
             .onChanged { drag in
                 NSCursor.resizeUpDown.set()
                 let start = model.mixerJSFXHeight(slotID)
-                dragHeight = min(max(start + drag.translation.height, RouterModel.mixerJSFXHeightRange.lowerBound),
-                                 RouterModel.mixerJSFXHeightRange.upperBound)
+                let range = model.mixerJSFXHeightRange(slotID)
+                dragHeight = min(max(start + drag.translation.height, range.lowerBound), range.upperBound)
             }
             .onEnded { _ in
                 if let dragHeight {

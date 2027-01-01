@@ -63,11 +63,16 @@ public struct InterfaceCombination: Codable, Equatable, Sendable {
         /// Your name for this channel of MasterChain's: it stays with it whichever interface
         /// (channel) it is put on – and on a placeholder.
         public var name: String? = nil
+        /// An output channel at an odd number (1, 3, …: the left of MasterChain's output pair)
+        /// that is a mono output of its own: the pair plays in mono ((L + R) / 2) and only here;
+        /// the pair's other channel is a placeholder (plays nowhere).
+        public var mono: Bool? = nil
 
-        public init(device: String? = nil, index: Int? = nil, name: String? = nil) {
+        public init(device: String? = nil, index: Int? = nil, name: String? = nil, mono: Bool? = nil) {
             self.device = device
             self.index = index
             self.name = name
+            self.mono = mono
         }
     }
 
@@ -109,7 +114,7 @@ public struct InterfaceCombination: Codable, Equatable, Sendable {
         }
         return channels.enumerated().map { number, channel in
             guard number != keeping, let k = key(channel) else { return channel }
-            return taken.insert(k).inserted ? channel : Channel(device: nil, index: nil, name: channel.name)
+            return taken.insert(k).inserted ? channel : Channel(device: nil, index: nil, name: channel.name, mono: channel.mono)
         }
     }
 
@@ -144,10 +149,80 @@ public struct InterfaceCombination: Codable, Equatable, Sendable {
     public mutating func setChannels(_ channels: [Channel], inputs: Bool, keeping: Int? = nil) {
         let unique = Self.unique(channels, keeping: keeping)
         if inputs {
-            inputChannels = unique
+            inputChannels = unique.map { var c = $0; c.mono = nil; return c }
         } else {
-            outputChannels = unique
+            outputChannels = Self.withMonoOutputs(unique)
         }
+    }
+
+    // MARK: Outputs: stereo (a pair of channels) or mono (one)
+
+    /// MasterChain's outputs are its pairs of channels (1/2, 3/4, …): a pair is a stereo output,
+    /// or a mono one – its first channel marked `mono`, its second a placeholder. So an output's
+    /// number, and what hangs on it (chain, volume, name, OSC address), never changes with this.
+    /// Kept so: `mono` only on a pair's first channel, the channel after it a placeholder.
+    public static func withMonoOutputs(_ channels: [Channel]) -> [Channel] {
+        var result = channels
+        for number in result.indices {
+            let first = number % 2 == 0
+            if !first || result[number].mono != true {
+                result[number].mono = nil
+            }
+            if first, result[number].mono == true, number + 1 < result.count {
+                result[number + 1] = Channel(name: result[number + 1].name)
+            }
+        }
+        return result
+    }
+
+    /// Whether output pair `pair` (0 = 1/2) is a mono output.
+    public func isMonoOutput(_ pair: Int) -> Bool {
+        let channels = channels(inputs: false)
+        return 2 * pair < channels.count && channels[2 * pair].mono == true
+    }
+
+    /// The mono outputs as a bit mask (pairs from 64 on can't be).
+    public var monoOutputMask: UInt64 {
+        let channels = channels(inputs: false)
+        var mask: UInt64 = 0
+        for pair in 0 ..< min((channels.count + 1) / 2, 64) where channels[2 * pair].mono == true {
+            mask |= 1 << UInt64(pair)
+        }
+        return mask
+    }
+
+    /// Output pair `pair` made a mono output (its second channel then plays nowhere: its
+    /// interface channel is free) or a stereo one again (its second channel a placeholder to
+    /// put on an interface channel).
+    public mutating func setMonoOutput(_ on: Bool, pair: Int) {
+        var channels = channels(inputs: false)
+        guard pair >= 0 else { return }
+        while channels.count < 2 * pair + 2 {
+            channels.append(Channel())
+        }
+        channels[2 * pair].mono = on ? true : nil
+        setChannels(channels, inputs: false)
+    }
+
+    /// An output added at the end: stereo (two placeholders) or mono (one, and the pair's
+    /// second channel). A last single channel is made a pair first (its own output stays).
+    public mutating func appendOutput(mono: Bool) {
+        var channels = channels(inputs: false)
+        if channels.count % 2 == 1 {
+            channels.append(Channel())
+        }
+        channels.append(Channel(mono: mono ? true : nil))
+        channels.append(Channel())
+        setChannels(channels, inputs: false)
+    }
+
+    /// Output pair `pair` taken out (both its channels; the outputs after it move up one).
+    public mutating func removeOutput(_ pair: Int) {
+        var channels = channels(inputs: false)
+        let range = (2 * pair) ..< min(2 * pair + 2, channels.count)
+        guard !range.isEmpty else { return }
+        channels.removeSubrange(range)
+        setChannels(channels, inputs: false)
     }
 
     public static let uid = "de.masterchain.combined"

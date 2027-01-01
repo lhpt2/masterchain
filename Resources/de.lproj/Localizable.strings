@@ -997,3 +997,12 @@
 "Hides plugins that have their own graphics but no sliders." = "Blendet Plugins aus, die eine eigene Grafik, aber keine Regler haben.";
 
 "Support MasterChain on Ko-fi" = "MasterChain auf Ko-fi unterstützen";
+
+/* Outputs: stereo or mono */
+"Stereo" = "Stereo";
+"Mono" = "Mono";
+"Add a stereo output" = "Stereo-Ausgang hinzufügen";
+"Add a mono output" = "Mono-Ausgang hinzufügen";
+"Stereo: on two channels. Mono: on one, (L + R) / 2 – its second channel is free then" = "Stereo: auf zwei Kanälen. Mono: auf einem, (L + R) / 2 – der zweite Kanal ist dann frei";
+"Remove this output (the ones after it move up)" = "Diesen Ausgang entfernen (die folgenden rücken nach)";
+"A mono output (Settings → Audio, the channel list): it plays (L + R) / 2 on its one channel" = "Ein Mono-Ausgang (Einstellungen → Audio, Kanalliste): er spielt (L + R) / 2 auf seinem einen Kanal";

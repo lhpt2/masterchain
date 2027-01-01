@@ -63,7 +63,7 @@ extension RouterModel {
         set {
             audioState.pairVolumes = newValue
             applyOutputGains()
-            router.setMonoPairs(Self.monoMask(audioState.pairVolumes))
+            pushMonoPairs()
             router.setLimits(audioState.pairVolumes.map { $0.limitDB.map { Float(Decibels.gain($0)) } ?? 0 })
             if let data = Volume.encode(audioState.pairVolumes) {
                 store(data, Keys.volumes)

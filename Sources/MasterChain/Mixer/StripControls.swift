@@ -76,13 +76,18 @@ struct OutputControls: View {
             model.updateVolume(for: pair) { $0.muted.toggle() }
         }
         .midiLearnable(.output(pair), .mute)
-        Toggle(isOn: Binding(get: { volume.mono }, set: { on in model.updateVolume(for: pair) { $0.mono = on } })) {
+        // A mono output of its own (Settings → Audio): always mono.
+        let monoOutput = model.isMonoOutput(pair)
+        Toggle(isOn: Binding(get: { monoOutput || volume.mono }, set: { on in model.updateVolume(for: pair) { $0.mono = on } })) {
             Text("Mono").font(.caption2.weight(.semibold))
         }
         .toggleStyle(.button)
         .controlSize(.small)
         .tint(.orange)
-        .help("Hear these outputs in mono ((L + R) / 2 on both), to check the mix – the routing stays as it is")
+        .disabled(monoOutput)
+        .help(monoOutput
+            ? Text("A mono output (Settings → Audio, the channel list): it plays (L + R) / 2 on its one channel")
+            : Text("Hear these outputs in mono ((L + R) / 2 on both), to check the mix – the routing stays as it is"))
     }
 }
 

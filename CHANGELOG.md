@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Mixer window: an Audio tab with the audio settings (the interface, the combined interfaces and their channels, real time, safety, channel names, MasterChain devices), the same as in the settings window.
 - Fixed: the ＋ (add an effect) in the FX bar of mix and output strips couldn't be clicked (on its right part): the strip's width handle covered it. The handle is now 8 points wide, centred on the strip's border, and stays out of the strip's controls.
 - Code: the minimal edition builds again (a JSFX plugin's `@gfx` size is asked for only where plugins have graphics).
 - Mixer: strips are at least 120 points wide (was 80; the usual width 120, was 108), so the fader, the meters with their peak readout and the mute group column fit; narrower saved widths are raised.

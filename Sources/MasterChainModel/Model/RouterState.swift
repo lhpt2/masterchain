@@ -419,7 +419,7 @@ package final class MixerState {
     @ObservationIgnored package let effectsSelection = EffectsSelection()
     /// The chain of the mix touched last in the mixer: the effects tab shows it.
     package var lastTouchedChain: Int?
-    /// What the mixer window shows (mixer, matrix, effects, graph, rules).
+    /// What the mixer window shows (mixer, matrix, effects, graph, rules, audio).
     package var mixerTab: MixerTab = .init(rawValue: Stored.string(Keys.mixerTab)) ?? .mixer {
         didSet { Stored.defaults.set(mixerTab.rawValue, forKey: Keys.mixerTab) }
     }

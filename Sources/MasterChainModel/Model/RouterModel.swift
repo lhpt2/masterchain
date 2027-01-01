@@ -154,6 +154,22 @@ package final class RouterModel {
         return mask
     }
 
+    /// The pairs the engine plays in mono: those switched to mono (an output's Mono button) and
+    /// MasterChain's mono outputs (Settings → Audio, the channel list).
+    package var monoPairMask: UInt64 {
+        let outputs = InterfaceCombination.isCombined(selectedUID) ? (InterfaceCombination.current?.monoOutputMask ?? 0) : 0
+        return Self.monoMask(audioState.pairVolumes) | outputs
+    }
+
+    /// Whether output pair `pair` is a mono output of its own (not only switched to mono).
+    package func isMonoOutput(_ pair: Int) -> Bool {
+        InterfaceCombination.isCombined(selectedUID) && (InterfaceCombination.current?.isMonoOutput(pair) ?? false)
+    }
+
+    package func pushMonoPairs() {
+        router.setMonoPairs(monoPairMask)
+    }
+
     package static let sourceInputGainRange: ClosedRange<Double> = -24 ... 24
 
     package func sourceInputGain(_ chainKey: String) -> Double {

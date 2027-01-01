@@ -477,62 +477,126 @@ struct CombinedChannelsColumn: View {
     var body: some View {
         let channels = combination.channels(inputs: inputs)
         VStack(alignment: .leading, spacing: 6) {
-            Text(inputs ? String(localized: "Inputs: \(channels.count)") : String(localized: "Outputs: \(channels.count)"))
+            Text(inputs ? String(localized: "Inputs: \(channels.count)") : String(localized: "Outputs: \((channels.count + 1) / 2)"))
                 .font(.headline)
-            ForEach(Array(channels.enumerated()), id: \.offset) { number, channel in
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 4) {
-                        Text("\(number + 1)").monospacedDigit().foregroundStyle(.secondary).frame(width: 24, alignment: .trailing)
-                        // Your name for MasterChain's channel: it stays with it whichever
-                        // interface channel it is put on (the interface channel's name shown grey).
-                        CombinedChannelNameField(number: number, inputs: inputs, stored: channel.name ?? "",
-                                                 placeholder: combination.interfaceChannelName(channel, inputs: inputs)
-                                                     ?? String(localized: "Placeholder"))
-                            .id("\(inputs ? "in" : "out")\(number)")
-                            .textFieldStyle(.roundedBorder)
-                        Button(role: .destructive) {
-                            var all = channels
-                            all.remove(at: number)
-                            onChange(all)
-                        } label: { Image(systemName: "minus.circle") }
-                            .buttonStyle(.borderless)
-                            .help("Remove this channel (the ones after it move up)")
-                    }
-                    Picker("", selection: Binding(get: { tag(channel) }, set: { new in
+            if inputs {
+                ForEach(Array(channels.enumerated()), id: \.offset) { number, channel in
+                    row(number, channel, channels, removable: true)
+                }
+                Button("Add an input") { onChange(channels + [.init()]) }
+            } else {
+                // The outputs: each pair of channels one, stereo or mono.
+                ForEach(0 ..< (channels.count + 1) / 2, id: \.self) { pair in
+                    output(pair, channels)
+                }
+                HStack {
+                    Button("Add a stereo output") { edit { $0.appendOutput(mono: false) } }
+                    Button("Add a mono output") { edit { $0.appendOutput(mono: true) } }
+                }
+            }
+        }
+    }
+
+    /// An output: its name (the mixer's), stereo or mono, its channels – each with your name for
+    /// it and the interface channel it plays on.
+    private func output(_ pair: Int, _ channels: [InterfaceCombination.Channel]) -> some View {
+        let first = 2 * pair
+        let mono = channels[first].mono == true
+        let hasSecond = first + 1 < channels.count
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text(model.outputPairName(pair) ?? String(localized: "Output \(pair + 1)"))
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                Spacer()
+                Picker("", selection: Binding(get: { mono }, set: { on in edit { $0.setMonoOutput(on, pair: pair) } })) {
+                    Text("Stereo").tag(false)
+                    Text("Mono").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .controlSize(.small)
+                .fixedSize()
+                .help("Stereo: on two channels. Mono: on one, (L + R) / 2 – its second channel is free then")
+                Button(role: .destructive) { edit { $0.removeOutput(pair) } } label: { Image(systemName: "minus.circle") }
+                    .buttonStyle(.borderless)
+                    .help("Remove this output (the ones after it move up)")
+            }
+            row(first, channels[first], channels, removable: false)
+            if hasSecond, !mono {
+                row(first + 1, channels[first + 1], channels, removable: false)
+            }
+        }
+        .padding(6)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.08)))
+    }
+
+    /// The outputs changed with the combination's own rules (mono outputs kept as pairs).
+    private func edit(_ change: (inout InterfaceCombination) -> Void) {
+        var edited = combination
+        edited.setChannels(combination.channels(inputs: false), inputs: false)
+        change(&edited)
+        onChange(edited.channels(inputs: false))
+    }
+
+    /// One of MasterChain's channels: its number, your name for it, the interface channel.
+    private func row(_ number: Int, _ channel: InterfaceCombination.Channel, _ channels: [InterfaceCombination.Channel],
+                     removable: Bool) -> some View
+    {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 4) {
+                Text("\(number + 1)").monospacedDigit().foregroundStyle(.secondary).frame(width: 24, alignment: .trailing)
+                // Your name for MasterChain's channel: it stays with it whichever
+                // interface channel it is put on (the interface channel's name shown grey).
+                CombinedChannelNameField(number: number, inputs: inputs, stored: channel.name ?? "",
+                                         placeholder: combination.interfaceChannelName(channel, inputs: inputs)
+                                             ?? String(localized: "Placeholder"))
+                    .id("\(inputs ? "in" : "out")\(number)")
+                    .textFieldStyle(.roundedBorder)
+                if removable {
+                    Button(role: .destructive) {
                         var all = channels
-                        // The name stays with MasterChain's channel – also one given to the
-                        // interface channel it was on (taken onto it now).
-                        let name = all[number].name ?? all[number].device.flatMap { device in
-                            all[number].index.flatMap { ChannelNaming.name(device: device, channel: $0 + 1, inputs: inputs) }
-                        }
-                        all[number] = Self.channel(from: new)
-                        all[number].name = name
-                        onChange(InterfaceCombination.unique(all, keeping: number))
-                    })) {
-                        Text("Placeholder (plays nowhere)").tag("")
-                        ForEach(combination.members.filter { !InterfaceCombination.isPlaceholder($0.uid) }) { member in
-                            let names = inputs ? member.inputNames : member.outputNames
-                            if !names.isEmpty {
-                                Divider()
-                                ForEach(names.indices, id: \.self) { index in
-                                    // Already on another channel: said so (choosing it moves it here).
-                                    let other = channels.firstIndex { $0.device == member.uid && $0.index == index }
-                                    if let other, other != number {
-                                        Text(String(localized: "\(member.name): \(names[index]) (now on \(other + 1), moves here)"))
-                                            .tag("\(member.uid)|\(index)")
-                                    } else {
-                                        Text("\(member.name): \(names[index])").tag("\(member.uid)|\(index)")
-                                    }
-                                }
+                        all.remove(at: number)
+                        onChange(all)
+                    } label: { Image(systemName: "minus.circle") }
+                        .buttonStyle(.borderless)
+                        .help("Remove this channel (the ones after it move up)")
+                }
+            }
+            Picker("", selection: Binding(get: { tag(channel) }, set: { new in
+                var all = channels
+                // The name stays with MasterChain's channel – also one given to the
+                // interface channel it was on (taken onto it now).
+                let name = all[number].name ?? all[number].device.flatMap { device in
+                    all[number].index.flatMap { ChannelNaming.name(device: device, channel: $0 + 1, inputs: inputs) }
+                }
+                let mono = all[number].mono
+                all[number] = Self.channel(from: new)
+                all[number].name = name
+                all[number].mono = mono
+                onChange(InterfaceCombination.unique(all, keeping: number))
+            })) {
+                Text("Placeholder (plays nowhere)").tag("")
+                ForEach(combination.members.filter { !InterfaceCombination.isPlaceholder($0.uid) }) { member in
+                    let names = inputs ? member.inputNames : member.outputNames
+                    if !names.isEmpty {
+                        Divider()
+                        ForEach(names.indices, id: \.self) { index in
+                            // Already on another channel: said so (choosing it moves it here).
+                            let other = channels.firstIndex { $0.device == member.uid && $0.index == index }
+                            if let other, other != number {
+                                Text(String(localized: "\(member.name): \(names[index]) (now on \(other + 1), moves here)"))
+                                    .tag("\(member.uid)|\(index)")
+                            } else {
+                                Text("\(member.name): \(names[index])").tag("\(member.uid)|\(index)")
                             }
                         }
                     }
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .padding(.leading, 28)
                 }
             }
-            Button(inputs ? "Add an input" : "Add an output") { onChange(channels + [.init()]) }
+            .labelsHidden()
+            .controlSize(.small)
+            .padding(.leading, 28)
         }
     }
 

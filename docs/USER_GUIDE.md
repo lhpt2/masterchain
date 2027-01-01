@@ -298,8 +298,8 @@ plugin asks for if it is drawn as a mixer strip, else 60 points, and a double-cl
 A plugin whose `@gfx` line asks for a size higher than wide is drawn as a mixer strip: the view
 has that width and height, centered in the strip – like a REAPER mixer strip. Any other (a wide
 size or none, e.g. ReEQ) gets the strip's width and 60 points, at most 160, like REAPER's track
-panel. **Fill the strip**
-(the handle's menu, or the effect's) gives it the strip's whole width instead.
+panel. **Free scaling** (the handle's menu, or the effect's) lifts that: the first get the
+strip's whole width, the others may be as high as any other.
 
 The **Category** menu filters by the plugins' tags (from their `tags:` lines, e.g. *dynamics*,
 *eq*, *delay*) or by folder. **Only audio effects** hides plugins that don't process the

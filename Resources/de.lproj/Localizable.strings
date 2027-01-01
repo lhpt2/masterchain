@@ -355,7 +355,7 @@
 "Solo in this mix: it plays only its soloed sources" = "Solo in diesem Mix: Er spielt nur seine Solo-Quellen";
 "Reset width" = "Breite zurücksetzen";
 "Reset height" = "Höhe zurücksetzen";
-"Fill the strip" = "Strip ausfüllen";
+"Free scaling" = "Frei skalieren";
 "Drag to change the plugin view's height; double-click for the height the plugin asks for" = "Ziehen ändert die Höhe der Plugin-Ansicht; Doppelklick setzt die Höhe, die das Plugin vorgibt";
 "Reset all strip widths" = "Alle Kanalzugbreiten zurücksetzen";
 "Drag to change the strip's width; double-click for its usual width" = "Ziehen ändert die Breite des Kanalzugs; Doppelklick setzt die übliche Breite";

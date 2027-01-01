@@ -540,7 +540,7 @@ struct StripMiniView: View {
             // same in every strip), for plugins drawn as a whole channel strip.
             let height = dragHeight ?? model.mixerJSFXHeight(slot.id)
             // As wide as the plugin asks for (e.g. a REAPER mixer strip), centered, never
-            // wider than the strip; "Fill the strip": the strip's width.
+            // wider than the strip; "Free scaling": the strip's width.
             let width = model.jsfxEmbeddedWidth(slot.id)
             VStack(spacing: 0) {
                 EffectGraphics(slot: slot, place: place, maxHeight: 90, eqHeight: 36, embeddedJSFXHeight: height)
@@ -554,20 +554,19 @@ struct StripMiniView: View {
     }
 }
 
-/// "Fill the strip" for a JSFX plugin's embedded view in the strips (its handle's menu and the
-/// effect's entry): the strip's whole width instead of the width its `@gfx` line asks for (the
-/// default).
-struct JSFXFillStripToggle: View {
+/// "Free scaling" for a JSFX plugin's embedded view in the strips (its handle's menu and the
+/// effect's entry): a plugin drawn as a mixer strip takes the strip's whole width instead of its
+/// own; a flat one may be as high as any other instead of at most
+/// `RouterModel.mixerJSFXFlatHeightRange`.
+struct JSFXFreeScalingToggle: View {
     @Environment(RouterModel.self) private var model
     let slotID: UUID
 
     var body: some View {
-        // A plugin not drawn as a mixer strip (wide, or no size) fills the strip anyway.
-        Toggle("Fill the strip", isOn: Binding(
-            get: { !model.usesJSFXPluginWidth(slotID) || !model.jsfxNamesSize(slotID) },
-            set: { model.setUsesJSFXPluginWidth(!$0, for: slotID) }
+        Toggle("Free scaling", isOn: Binding(
+            get: { model.scalesJSFXFreely(slotID) },
+            set: { model.setScalesJSFXFreely($0, for: slotID) }
         ))
-        .disabled(!model.jsfxNamesSize(slotID))
     }
 }
 
@@ -619,7 +618,7 @@ private struct JSFXHeightHandle: View {
             })
         .onTapGesture(count: 2) { model.setMixerJSFXHeight(nil, for: slotID) }
         .contextMenu {
-            JSFXFillStripToggle(slotID: slotID)
+            JSFXFreeScalingToggle(slotID: slotID)
             Button("Reset height") { model.setMixerJSFXHeight(nil, for: slotID) }
         }
         .help("Drag to change the plugin view's height; double-click for the height the plugin asks for")
@@ -858,7 +857,7 @@ private struct StripFXEntry: View {
                         model.setShowsMixerView(!showsView, slot.id, in: stripID)
                     }
                     if case .jsfx = slot.kind {
-                        JSFXFillStripToggle(slotID: slot.id)
+                        JSFXFreeScalingToggle(slotID: slot.id)
                     }
                     Button("Show all plugin views in this strip") {
                         for effect in effects {

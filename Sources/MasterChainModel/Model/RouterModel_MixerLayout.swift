@@ -98,7 +98,7 @@ extension RouterModel {
     /// How high a JSFX plugin's embedded view can be: `mixerJSFXHeightRange`, or – for a plugin
     /// that names no size – `mixerJSFXFlatHeightRange`.
     package func mixerJSFXHeightRange(_ slotID: UUID) -> ClosedRange<CGFloat> {
-        jsfxNamesSize(slotID) ? Self.mixerJSFXHeightRange : Self.mixerJSFXFlatHeightRange
+        jsfxNamesSize(slotID) || scalesJSFXFreely(slotID) ? Self.mixerJSFXHeightRange : Self.mixerJSFXFlatHeightRange
     }
 
     /// The height a JSFX plugin asks for in its `@gfx` line, kept within its range
@@ -110,17 +110,18 @@ extension RouterModel {
         return min(max(CGFloat(height), range.lowerBound), range.upperBound)
     }
 
-    /// Whether a JSFX plugin's embedded view in the strips is as wide as the plugin asks for
-    /// (the default) instead of the strip's width ("Fill the strip").
-    package func usesJSFXPluginWidth(_ slotID: UUID) -> Bool {
-        !mixerState.mixerJSFXStripWidths.contains(slotID.uuidString)
+    /// "Free scaling" of a JSFX plugin's embedded view in the strips (off by default): without
+    /// the plugin's own width (a plugin drawn as a mixer strip takes the strip's width) or the
+    /// flat one's height limit (as high as any other).
+    package func scalesJSFXFreely(_ slotID: UUID) -> Bool {
+        mixerState.mixerJSFXFreeScaling.contains(slotID.uuidString)
     }
 
-    package func setUsesJSFXPluginWidth(_ on: Bool, for slotID: UUID) {
+    package func setScalesJSFXFreely(_ on: Bool, for slotID: UUID) {
         if on {
-            mixerState.mixerJSFXStripWidths.remove(slotID.uuidString)
+            mixerState.mixerJSFXFreeScaling.insert(slotID.uuidString)
         } else {
-            mixerState.mixerJSFXStripWidths.insert(slotID.uuidString)
+            mixerState.mixerJSFXFreeScaling.remove(slotID.uuidString)
         }
     }
 
@@ -128,7 +129,7 @@ extension RouterModel {
     /// strip's width – when it fills the strip or names no width (then it is shown like in
     /// REAPER's track panel: wide and `defaultMixerJSFXHeight` high).
     package func jsfxEmbeddedWidth(_ slotID: UUID) -> CGFloat? {
-        guard usesJSFXPluginWidth(slotID), jsfxNamesSize(slotID) else { return nil }
+        guard !scalesJSFXFreely(slotID), jsfxNamesSize(slotID) else { return nil }
         return CGFloat(jsfxRequestedSize(slotID).width)
     }
 

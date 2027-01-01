@@ -287,8 +287,9 @@ REAPER's track and mixer panels: it draws at the strip's width and knows it is e
 (`gfx_ext_flags & 1`), so plugins with a compact view show that. Drag the handle below the view
 to change its height (kept per effect, the same in every strip; it starts at the height the
 plugin asks for in its `@gfx` line, else 60 points, and a double-click goes back to it) – plugins drawn as a whole channel strip need a tall place to show all of it.
-The view is as wide as the plugin asks for in its `@gfx` line (100 points if it names none),
-centered in the strip – like a REAPER mixer strip, for plugins made for one. **Fill the strip**
+The view is as wide as the plugin asks for in its `@gfx` line, centered in the strip – like a
+REAPER mixer strip, for plugins made for one; a plugin that names no size (e.g. ReEQ) gets the
+strip's width and 60 points, at most 160, like REAPER's track panel. **Fill the strip**
 (the handle's menu, or the effect's) gives it the strip's whole width instead.
 
 The **Category** menu filters by the plugins' tags (from their `tags:` lines, e.g. *dynamics*,

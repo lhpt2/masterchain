@@ -72,19 +72,41 @@ extension RouterModel {
     /// height its `@gfx` line asks for (within `mixerJSFXHeightRange`), else
     /// `defaultMixerJSFXHeight` – what a double-click on its handle goes back to.
     package func mixerJSFXHeight(_ slotID: UUID) -> CGFloat {
-        mixerState.mixerJSFXHeights[slotID.uuidString].map { CGFloat($0) } ?? jsfxRequestedHeight(slotID)
+        let range = mixerJSFXHeightRange(slotID)
+        return mixerState.mixerJSFXHeights[slotID.uuidString].map { min(max(CGFloat($0), range.lowerBound), range.upperBound) }
+            ?? jsfxRequestedHeight(slotID)
     }
 
-    /// The height a JSFX plugin asks for in its `@gfx` line, kept within `mixerJSFXHeightRange`
-    /// (`defaultMixerJSFXHeight` if it names none).
-    package func jsfxRequestedHeight(_ slotID: UUID) -> CGFloat {
+    /// The size a JSFX plugin asks for in its `@gfx` line (0: none named).
+    private func jsfxRequestedSize(_ slotID: UUID) -> (width: Int, height: Int) {
         #if JSFX
-            if let node = effectState.effectNodes[slotID] as? JSFXNode, node.preferredGraphicsSize.height > 0 {
-                return min(max(CGFloat(node.preferredGraphicsSize.height), Self.mixerJSFXHeightRange.lowerBound),
-                           Self.mixerJSFXHeightRange.upperBound)
+            if let node = effectState.effectNodes[slotID] as? JSFXNode {
+                return node.preferredGraphicsSize
             }
         #endif
-        return Self.defaultMixerJSFXHeight
+        return (0, 0)
+    }
+
+    /// Whether a JSFX plugin names a size in its `@gfx` line (else it is shown like in REAPER's
+    /// track panel: the strip's width, flat).
+    package func jsfxNamesSize(_ slotID: UUID) -> Bool {
+        let size = jsfxRequestedSize(slotID)
+        return size.width > 0 || size.height > 0
+    }
+
+    /// How high a JSFX plugin's embedded view can be: `mixerJSFXHeightRange`, or – for a plugin
+    /// that names no size – `mixerJSFXFlatHeightRange`.
+    package func mixerJSFXHeightRange(_ slotID: UUID) -> ClosedRange<CGFloat> {
+        jsfxNamesSize(slotID) ? Self.mixerJSFXHeightRange : Self.mixerJSFXFlatHeightRange
+    }
+
+    /// The height a JSFX plugin asks for in its `@gfx` line, kept within its range
+    /// (`defaultMixerJSFXHeight` if it names none).
+    package func jsfxRequestedHeight(_ slotID: UUID) -> CGFloat {
+        let height = jsfxRequestedSize(slotID).height
+        guard height > 0 else { return Self.defaultMixerJSFXHeight }
+        let range = mixerJSFXHeightRange(slotID)
+        return min(max(CGFloat(height), range.lowerBound), range.upperBound)
     }
 
     /// Whether a JSFX plugin's embedded view in the strips is as wide as the plugin asks for
@@ -101,23 +123,20 @@ extension RouterModel {
         }
     }
 
-    /// The width of a JSFX plugin's embedded view (unless it fills the strip): the width in its
-    /// `@gfx` line, else `defaultJSFXPluginWidth`; nil when it takes the strip's width.
+    /// The width of a JSFX plugin's embedded view: the width in its `@gfx` line; nil – the
+    /// strip's width – when it fills the strip or names no width (then it is shown like in
+    /// REAPER's track panel: wide and `defaultMixerJSFXHeight` high).
     package func jsfxEmbeddedWidth(_ slotID: UUID) -> CGFloat? {
         guard usesJSFXPluginWidth(slotID) else { return nil }
-        #if JSFX
-            if let node = effectState.effectNodes[slotID] as? JSFXNode, node.preferredGraphicsSize.width > 0 {
-                return CGFloat(node.preferredGraphicsSize.width)
-            }
-        #endif
-        return Self.defaultJSFXPluginWidth
+        let width = jsfxRequestedSize(slotID).width
+        return width > 0 ? CGFloat(width) : nil
     }
 
-    /// A JSFX plugin's embedded view height (nil: the usual one), kept within
-    /// `mixerJSFXHeightRange`.
+    /// A JSFX plugin's embedded view height (nil: the one it asks for), kept within its range.
     package func setMixerJSFXHeight(_ height: Double?, for slotID: UUID) {
+        let range = mixerJSFXHeightRange(slotID)
         mixerState.mixerJSFXHeights[slotID.uuidString] = height.map {
-            min(max($0, Double(Self.mixerJSFXHeightRange.lowerBound)), Double(Self.mixerJSFXHeightRange.upperBound))
+            min(max($0, Double(range.lowerBound)), Double(range.upperBound))
         }
     }
 

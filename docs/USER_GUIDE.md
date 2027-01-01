@@ -285,8 +285,8 @@ Dropping files and docking (`gfx_dock`) don't.
 In the mixer's strips (the eye next to an effect), a JSFX plugin runs **embedded**, as in
 REAPER's track and mixer panels: it draws at the strip's width and knows it is embedded
 (`gfx_ext_flags & 1`), so plugins with a compact view show that. Drag the handle below the view
-to change its height (kept per effect, the same in every strip; double-click: the usual 60
-points) – plugins drawn as a whole channel strip need a tall place to show all of it.
+to change its height (kept per effect, the same in every strip; it starts at the height the
+plugin asks for in its `@gfx` line, else 60 points, and a double-click goes back to it) – plugins drawn as a whole channel strip need a tall place to show all of it.
 The view is as wide as the plugin asks for in its `@gfx` line (100 points if it names none),
 centered in the strip – like a REAPER mixer strip, for plugins made for one. **Fill the strip**
 (the handle's menu, or the effect's) gives it the strip's whole width instead.

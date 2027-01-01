@@ -381,7 +381,8 @@ package final class MixerState {
     }
 
     /// Heights of JSFX plugins' embedded views in the strips the user changed (by the effect's
-    /// slot ID), kept across launches; missing: `RouterModel.defaultMixerJSFXHeight`.
+    /// slot ID), kept across launches; missing: the height the plugin asks for
+    /// (`RouterModel.jsfxRequestedHeight`).
     package var mixerJSFXHeights: [String: Double] = Stored.table(Keys.mixerJSFXHeights, of: Double.self) {
         didSet { Stored.defaults.set(mixerJSFXHeights, forKey: Keys.mixerJSFXHeights) }
     }

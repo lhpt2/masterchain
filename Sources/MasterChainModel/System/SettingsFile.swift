@@ -134,7 +134,7 @@ package enum SettingsFile {
     }
 
     /// The part of the state saved scenes hold (with their windows): the mixer's layout.
-    private static let layoutKeys: Set<String> = [Keys.mixerStripWidths, Keys.mixerJSFXHeights, Keys.mixerJSFXStripWidths, Keys.mixerShownViews, Keys.mixerCollapsedMixes, Keys.mixerTab]
+    private static let layoutKeys: Set<String> = [Keys.mixerStripWidths, Keys.mixerJSFXHeights, Keys.mixerJSFXFreeScaling, Keys.mixerShownViews, Keys.mixerCollapsedMixes, Keys.mixerTab]
 
     private static let versionKey = "version"
     private static let otherKey = "other"

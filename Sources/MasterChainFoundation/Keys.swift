@@ -117,6 +117,7 @@ package enum Keys {
     package static let sourceMeterDetail = "sourceMeterDetail"
     package static let mixerShowsOutputs = "mixerShowsOutputs"
     package static let mixerStripWidths = "mixerStripWidths"
+    package static let mixerJSFXHeights = "mixerJSFXHeights"
     package static let mixerTab = "mixerTab"
     package static let openPluginWindows = "openPluginWindows"
     package static let overviewColumns = "overviewColumns"

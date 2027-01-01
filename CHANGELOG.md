@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Mixer: a strip's mute group buttons (and its fader link) are a column beside its meters, from the top down, instead of in the row with mute and solo, so none of them crowd each other; an output strip's limiter goes to a second row when the strip is narrow.
 - Mixer: *Plugin's width* for a JSFX plugin's embedded view in a strip (the height handle's menu or the effect's): as wide as its `@gfx` line asks (else 100 points), centered, as in a REAPER mixer strip (settings file: `mixer.jsfx_plugin_widths`).
 - Mixer: a JSFX plugin's embedded view in a strip gets a handle to change its height (30–600 points, kept per effect; double-click: the usual 60), for plugins drawn as a whole channel strip that only showed their top (settings file: `mixer.jsfx_heights`; reset with the mixer's settings).
 - README: building from a clone with `make` (clone, `make install`, the main make commands).

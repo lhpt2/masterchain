@@ -78,7 +78,7 @@ struct StripBackground: ViewModifier {
     @State private var hovering = false
 
     private var defaultWidth: CGFloat {
-        highlighted ? 124 : 108
+        highlighted ? 136 : RouterModel.stripWidthRange.lowerBound
     }
 
     /// (Plain statements: as one expression of optionals and ternaries, these took the

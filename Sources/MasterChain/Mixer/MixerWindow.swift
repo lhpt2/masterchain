@@ -99,6 +99,11 @@ struct MixerWindowView: View {
                 case .effects: EffectsEditorView(selection: model.mixerState.effectsSelection, addsInWindow: true).padding(12)
                 case .graph: AudioGraphView()
                 case .rules: AppRulesView()
+                // The same as the settings' Audio pane, at the width it has there.
+                case .audio:
+                    Form { AudioSettings() }
+                        .formStyle(.grouped)
+                        .frame(maxWidth: 680)
                 }
             }
             // A tab that needs less room than the window: centered, from the top.

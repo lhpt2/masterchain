@@ -73,6 +73,32 @@ extension RouterModel {
         mixerState.mixerJSFXHeights[slotID.uuidString].map { CGFloat($0) } ?? Self.defaultMixerJSFXHeight
     }
 
+    /// Whether a JSFX plugin's embedded view in the strips is as wide as the plugin asks for
+    /// ("Plugin's width") instead of the strip's width.
+    package func usesJSFXPluginWidth(_ slotID: UUID) -> Bool {
+        mixerState.mixerJSFXPluginWidths.contains(slotID.uuidString)
+    }
+
+    package func setUsesJSFXPluginWidth(_ on: Bool, for slotID: UUID) {
+        if on {
+            mixerState.mixerJSFXPluginWidths.insert(slotID.uuidString)
+        } else {
+            mixerState.mixerJSFXPluginWidths.remove(slotID.uuidString)
+        }
+    }
+
+    /// The width of a JSFX plugin's embedded view with "Plugin's width": the width in its
+    /// `@gfx` line, else `defaultJSFXPluginWidth`; nil when it takes the strip's width.
+    package func jsfxEmbeddedWidth(_ slotID: UUID) -> CGFloat? {
+        guard usesJSFXPluginWidth(slotID) else { return nil }
+        #if JSFX
+            if let node = effectState.effectNodes[slotID] as? JSFXNode, node.preferredGraphicsSize.width > 0 {
+                return CGFloat(node.preferredGraphicsSize.width)
+            }
+        #endif
+        return Self.defaultJSFXPluginWidth
+    }
+
     /// A JSFX plugin's embedded view height (nil: the usual one), kept within
     /// `mixerJSFXHeightRange`.
     package func setMixerJSFXHeight(_ height: Double?, for slotID: UUID) {

@@ -372,13 +372,32 @@ struct StripMiniView: View {
             // A JSFX plugin's embedded view: its height changed with the handle below it (the
             // same in every strip), for plugins drawn as a whole channel strip.
             let height = dragHeight ?? model.mixerJSFXHeight(slot.id)
+            // "Plugin's width": as wide as the plugin asks for (e.g. a REAPER mixer strip),
+            // centered; never wider than the strip.
+            let width = model.jsfxEmbeddedWidth(slot.id)
             VStack(spacing: 0) {
                 EffectGraphics(slot: slot, place: place, maxHeight: 90, eqHeight: 36, embeddedJSFXHeight: height)
+                    .frame(maxWidth: width ?? .infinity)
+                    .frame(maxWidth: .infinity)
                 JSFXHeightHandle(slotID: slot.id, dragHeight: $dragHeight)
             }
         } else {
             EffectGraphics(slot: slot, place: place, maxHeight: 90, eqHeight: 36)
         }
+    }
+}
+
+/// "Plugin's width" for a JSFX plugin's embedded view in the strips (its handle's menu and the
+/// effect's entry): as wide as its `@gfx` line asks, not the strip's width.
+struct JSFXPluginWidthToggle: View {
+    @Environment(RouterModel.self) private var model
+    let slotID: UUID
+
+    var body: some View {
+        Toggle("Plugin's width", isOn: Binding(
+            get: { model.usesJSFXPluginWidth(slotID) },
+            set: { model.setUsesJSFXPluginWidth($0, for: slotID) }
+        ))
     }
 }
 
@@ -430,6 +449,7 @@ private struct JSFXHeightHandle: View {
             })
         .onTapGesture(count: 2) { model.setMixerJSFXHeight(nil, for: slotID) }
         .contextMenu {
+            JSFXPluginWidthToggle(slotID: slotID)
             Button("Reset height") { model.setMixerJSFXHeight(nil, for: slotID) }
         }
         .help("Drag to change the plugin view's height; double-click for its usual height")
@@ -666,6 +686,9 @@ private struct StripFXEntry: View {
                 if hasView {
                     Button(showsView ? "Hide plugin view" : "Show plugin view") {
                         model.setShowsMixerView(!showsView, slot.id, in: stripID)
+                    }
+                    if case .jsfx = slot.kind {
+                        JSFXPluginWidthToggle(slotID: slot.id)
                     }
                     Button("Show all plugin views in this strip") {
                         for effect in effects {

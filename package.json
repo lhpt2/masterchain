@@ -1,7 +1,7 @@
 {
   "$schema": "https://api.modue.com/api/v1/plugin-manifest-schema",
   "name": "masterchain-modue",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "displayName": "MasterChain",
   "description": "MasterChain's faders, mutes and mute groups on your modue deck, over MasterChain's OSC remote control.",
   "keywords": [

@@ -36,7 +36,8 @@ extension RouterModel {
     /// then passes at full gain), MasterChain's gain elsewhere.
     package func applyOutputGains() {
         // Mute groups mute outputs too.
-        let volumes = volumesApplyingGroups(audioState.pairVolumes)
+        // A surround output's later pairs: its first pair's volume.
+        let volumes = volumesFollowingSurround(volumesApplyingGroups(audioState.pairVolumes))
         var gains = Volume.channelGains(volumes, channelCount: channelCount)
         // The post-fader chains hear what the interface plays: at its level where it sets it.
         var postGains = [Float](repeating: 1, count: gains.count)

@@ -67,12 +67,16 @@ public struct InterfaceCombination: Codable, Equatable, Sendable {
         /// that is a mono output of its own: the pair plays in mono ((L + R) / 2) and only here;
         /// the pair's other channel is a placeholder (plays nowhere).
         public var mono: Bool? = nil
+        /// An output channel at an odd number that is the first of a surround output of this
+        /// many channels (more than two): the pairs after it are its other channels.
+        public var width: Int? = nil
 
-        public init(device: String? = nil, index: Int? = nil, name: String? = nil, mono: Bool? = nil) {
+        public init(device: String? = nil, index: Int? = nil, name: String? = nil, mono: Bool? = nil, width: Int? = nil) {
             self.device = device
             self.index = index
             self.name = name
             self.mono = mono
+            self.width = width
         }
     }
 
@@ -114,7 +118,7 @@ public struct InterfaceCombination: Codable, Equatable, Sendable {
         }
         return channels.enumerated().map { number, channel in
             guard number != keeping, let k = key(channel) else { return channel }
-            return taken.insert(k).inserted ? channel : Channel(device: nil, index: nil, name: channel.name, mono: channel.mono)
+            return taken.insert(k).inserted ? channel : Channel(device: nil, index: nil, name: channel.name, mono: channel.mono, width: channel.width)
         }
     }
 
@@ -149,33 +153,80 @@ public struct InterfaceCombination: Codable, Equatable, Sendable {
     public mutating func setChannels(_ channels: [Channel], inputs: Bool, keeping: Int? = nil) {
         let unique = Self.unique(channels, keeping: keeping)
         if inputs {
-            inputChannels = unique.map { var c = $0; c.mono = nil; return c }
+            inputChannels = unique.map { var c = $0; c.mono = nil; c.width = nil; return c }
         } else {
             outputChannels = Self.withMonoOutputs(unique)
         }
     }
 
-    // MARK: Outputs: stereo (a pair of channels) or mono (one)
+    // MARK: Outputs: mono (one channel), stereo (a pair) or surround (several pairs)
 
-    /// MasterChain's outputs are its pairs of channels (1/2, 3/4, …): a pair is a stereo output,
-    /// or a mono one – its first channel marked `mono`, its second a placeholder. So an output's
-    /// number, and what hangs on it (chain, volume, name, OSC address), never changes with this.
-    /// Kept so: `mono` only on a pair's first channel, the channel after it a placeholder.
-    public static func withMonoOutputs(_ channels: [Channel]) -> [Channel] {
-        var result = channels
-        for number in result.indices {
-            let first = number % 2 == 0
-            if !first || result[number].mono != true {
-                result[number].mono = nil
-            }
-            if first, result[number].mono == true, number + 1 < result.count {
-                result[number + 1] = Channel(name: result[number + 1].name)
-            }
+    /// MasterChain's outputs are made of its pairs of channels (1/2, 3/4, …): a pair is a stereo
+    /// output; or a mono one – its first channel marked `mono`, its second a placeholder; or the
+    /// first pair of a surround output of `width` channels – the pairs after it belong to it (an
+    /// odd width: the last pair's second channel a placeholder). So an output's number, and what
+    /// hangs on it (chain, volume, name, OSC address), never changes with this.
+    /// The channel counts an output can have (more than two: surround).
+    public static let outputWidths = [1, 2, 4, 6, 8]
+
+    /// The outputs: each one's first pair and channel count (1 mono, 2 stereo – also a last
+    /// single channel –, more: surround).
+    public static func outputLayout(_ channels: [Channel]) -> [(pair: Int, width: Int)] {
+        var result: [(pair: Int, width: Int)] = []
+        var number = 0
+        while number < channels.count {
+            let channel = channels[number]
+            let width = channel.mono == true ? 1 : max(2, channel.width ?? 2)
+            result.append((number / 2, width))
+            number += 2 * ((max(width, 2) + 1) / 2)
         }
         return result
     }
 
-    /// Whether output pair `pair` (0 = 1/2) is a mono output.
+    /// Kept so: `mono` and `width` only on an output's first channel, a mono output's second
+    /// channel (and a surround output's spare one) a placeholder, a surround output's pairs all
+    /// there.
+    public static func withMonoOutputs(_ channels: [Channel]) -> [Channel] {
+        var result = channels
+        for number in result.indices where number % 2 == 1 {
+            result[number].mono = nil
+            result[number].width = nil
+        }
+        var number = 0
+        while number < result.count {
+            if result[number].mono == true {
+                result[number].width = nil
+            } else {
+                result[number].mono = nil
+                if let width = result[number].width, width <= 2 || !outputWidths.contains(width) {
+                    result[number].width = nil
+                }
+            }
+            let width = result[number].mono == true ? 1 : (result[number].width ?? 2)
+            let pairs = (max(width, 2) + 1) / 2
+            while result.count < number + 2 * pairs, width > 2 {
+                result.append(Channel())
+            }
+            for later in (number + 1) ..< min(number + 2 * pairs, result.count) {
+                result[later].mono = nil
+                result[later].width = nil
+                // What plays nowhere: a mono output's second channel, a surround output's spare.
+                if later >= number + width {
+                    result[later] = Channel(name: result[later].name)
+                }
+            }
+            number += 2 * pairs
+        }
+        return result
+    }
+
+    /// An output pair's output: its first pair and channel count (a pair of a surround output:
+    /// that output's).
+    public func output(ofPair pair: Int) -> (pair: Int, width: Int) {
+        Self.outputLayout(channels(inputs: false)).last { $0.pair <= pair } ?? (pair, 2)
+    }
+
+    /// Whether output pair `pair` is a mono output.
     public func isMonoOutput(_ pair: Int) -> Bool {
         let channels = channels(inputs: false)
         return 2 * pair < channels.count && channels[2 * pair].mono == true
@@ -191,35 +242,63 @@ public struct InterfaceCombination: Codable, Equatable, Sendable {
         return mask
     }
 
-    /// Output pair `pair` made a mono output (its second channel then plays nowhere: its
-    /// interface channel is free) or a stereo one again (its second channel a placeholder to
-    /// put on an interface channel).
-    public mutating func setMonoOutput(_ on: Bool, pair: Int) {
+    /// For each output pair, the first pair of its output (itself, but for the later pairs of a
+    /// surround output).
+    public var outputLeads: [Int] {
+        let channels = channels(inputs: false)
+        var leads = Array(0 ..< (channels.count + 1) / 2)
+        for output in Self.outputLayout(channels) where output.width > 2 {
+            for pair in output.pair ..< min(output.pair + (output.width + 1) / 2, leads.count) {
+                leads[pair] = output.pair
+            }
+        }
+        return leads
+    }
+
+    /// An output made `width` channels (see `outputWidths`): mono (its second channel then plays
+    /// nowhere: its interface channel is free), stereo (its second channel a placeholder to put
+    /// on an interface channel), or surround (the pairs after it become its channels, with the
+    /// interface channels they are on).
+    public mutating func setOutputWidth(_ width: Int, pair: Int) {
         var channels = channels(inputs: false)
-        guard pair >= 0 else { return }
-        while channels.count < 2 * pair + 2 {
+        let first = output(ofPair: pair).pair
+        guard first >= 0, Self.outputWidths.contains(width) else { return }
+        while channels.count < 2 * first + 2 {
             channels.append(Channel())
         }
-        channels[2 * pair].mono = on ? true : nil
+        channels[2 * first].mono = width == 1 ? true : nil
+        channels[2 * first].width = width > 2 ? width : nil
         setChannels(channels, inputs: false)
     }
 
-    /// An output added at the end: stereo (two placeholders) or mono (one, and the pair's
-    /// second channel). A last single channel is made a pair first (its own output stays).
-    public mutating func appendOutput(mono: Bool) {
+    /// Output pair `pair` made a mono output or a stereo one again.
+    public mutating func setMonoOutput(_ on: Bool, pair: Int) {
+        setOutputWidth(on ? 1 : 2, pair: pair)
+    }
+
+    /// An output added at the end, of `width` channels (placeholders). A last single channel is
+    /// made a pair first (its own output stays).
+    public mutating func appendOutput(width: Int) {
+        guard Self.outputWidths.contains(width) else { return }
         var channels = channels(inputs: false)
         if channels.count % 2 == 1 {
             channels.append(Channel())
         }
-        channels.append(Channel(mono: mono ? true : nil))
+        channels.append(Channel(mono: width == 1 ? true : nil))
+        channels[channels.count - 1].width = width > 2 ? width : nil
         channels.append(Channel())
         setChannels(channels, inputs: false)
     }
 
-    /// Output pair `pair` taken out (both its channels; the outputs after it move up one).
+    public mutating func appendOutput(mono: Bool) {
+        appendOutput(width: mono ? 1 : 2)
+    }
+
+    /// An output taken out (all its channels; the outputs after it move up).
     public mutating func removeOutput(_ pair: Int) {
         var channels = channels(inputs: false)
-        let range = (2 * pair) ..< min(2 * pair + 2, channels.count)
+        let output = output(ofPair: pair)
+        let range = (2 * output.pair) ..< min(2 * (output.pair + (max(output.width, 2) + 1) / 2), channels.count)
         guard !range.isEmpty else { return }
         channels.removeSubrange(range)
         setChannels(channels, inputs: false)

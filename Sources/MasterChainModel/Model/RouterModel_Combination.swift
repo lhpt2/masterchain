@@ -116,8 +116,10 @@ extension RouterModel {
             InterfaceCombination.destroyDevice()
         }
         refreshDevices()
-        // Its mono outputs (Settings → Audio, the channel list).
+        // Its mono and surround outputs (Settings → Audio, the channel list).
+        applyOutputGains()
         pushMonoPairs()
+        pushLimits()
         // Inputs that would feed back now (or no longer): the mixes as the engine runs them.
         mixesChanged()
         if audioState.isRunning, InterfaceCombination.isCombined(selectedUID) {

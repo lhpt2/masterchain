@@ -443,10 +443,11 @@ struct OutputPairsMenu: View {
 
     var body: some View {
         Menu {
-            ForEach(0 ..< model.pairCount, id: \.self) { pair in
-                let on = mix.outputPairs.contains(pair)
+            // A surround output once (by its first pair): all of the mix's channels onto it.
+            ForEach((0 ..< model.pairCount).filter { !model.isLaterSurroundPair($0) }, id: \.self) { pair in
+                let on = model.mix(mix, playsOnOutput: pair)
                 Button {
-                    model.toggleMix(mix.id, onPair: pair)
+                    model.toggleMix(mix.id, onOutput: pair)
                 } label: {
                     let title = model.outputPairTitle(pair)
                     if on {

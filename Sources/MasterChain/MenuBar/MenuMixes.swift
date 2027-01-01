@@ -155,14 +155,10 @@ private struct MenuMixRow: View {
 
             // The outputs it plays on.
             Menu {
-                ForEach(0 ..< model.pairCount, id: \.self) { pair in
+                ForEach((0 ..< model.pairCount).filter { !model.isLaterSurroundPair($0) }, id: \.self) { pair in
                     Toggle(model.outputPairTitle(pair), isOn: Binding(
-                        get: { mix.outputPairs.contains(pair) },
-                        set: { on in
-                            if let index = model.inputMixes.firstIndex(where: { $0.id == mix.id }) {
-                                model.setMix(index, onPair: pair, on)
-                            }
-                        },
+                        get: { model.mix(mix, playsOnOutput: pair) },
+                        set: { on in model.setMix(mix.id, onOutput: pair, on) },
                     ))
                 }
             } label: {

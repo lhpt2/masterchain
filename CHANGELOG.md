@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Surround outputs (the full edition): an output of 4 (quad), 6 (5.1) or 8 (7.1) channels, in Settings → Audio's channel list (the outputs after it become its channels). In the mixer one strip – one fader, mute and limiter for all its channels, a meter per channel; a mix's Outputs menu (and the menu bar's) puts the mix's channels on its channels by number. Its effect chain runs on its first two channels for now.
 - Outputs stereo or mono: in Settings → Audio (and the mixer's Audio tab) the outputs are boxes with their channels – your names and the interface channels they play on – each *Stereo* (two channels) or *Mono* (one; (L + R) / 2, its second channel free). Any interface channels make an output. Outputs are added as stereo or mono and removed whole. An output keeps its number, so its chain, volume, name and OSC address stay with it. Works with one interface too.
 - Mixer window: an Audio tab with the audio settings (the interface, the combined interfaces and their channels, real time, safety, channel names, MasterChain devices), the same as in the settings window.
 

@@ -1013,3 +1013,12 @@
 "Stereo: on two channels. Mono: on one, (L + R) / 2 – its second channel is free then" = "Stereo: auf zwei Kanälen. Mono: auf einem, (L + R) / 2 – der zweite Kanal ist dann frei";
 "Remove this output (the ones after it move up)" = "Diesen Ausgang entfernen (die folgenden rücken nach)";
 "A mono output (Settings → Audio, the channel list): it plays (L + R) / 2 on its one channel" = "Ein Mono-Ausgang (Einstellungen → Audio, Kanalliste): er spielt (L + R) / 2 auf seinem einen Kanal";
+
+/* Surround outputs */
+"Add a surround output" = "Surround-Ausgang hinzufügen";
+"4 channels (quad)" = "4 Kanäle (Quad)";
+"6 channels (5.1)" = "6 Kanäle (5.1)";
+"8 channels (7.1)" = "8 Kanäle (7.1)";
+"%lld channels" = "%lld Kanäle";
+"Mono: on one channel, (L + R) / 2. Stereo: on two. Surround: on more – the outputs after it become its channels" = "Mono: auf einem Kanal, (L + R) / 2. Stereo: auf zweien. Surround: auf mehr – die folgenden Ausgänge werden seine Kanäle";
+"Its channels in the order of a mix's (5.1: L, R, C, LFE, Ls, Rs)" = "Seine Kanäle in der Reihenfolge eines Mixes (5.1: L, R, C, LFE, Ls, Rs)";

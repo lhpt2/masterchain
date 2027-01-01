@@ -212,6 +212,14 @@ output: put its channels on them. *Add a stereo output* / *Add a mono output* ad
 the minus removes an output (the ones after it move up). An output keeps its number, so its
 chain, volume, name and OSC address stay with it when you switch between stereo and mono.
 
+**Surround outputs** (the full edition): an output can also have 4 (quad), 6 (5.1) or 8 (7.1)
+channels – choose it in the output's box, or *Add a surround output*. The outputs after it become
+its channels (with the interface channels they are on). In the mixer it is one strip – one fader,
+mute and limiter for all its channels, a meter per channel; a mix's *Outputs* menu puts each of
+the mix's channels on the output's channel of the same number (5.1: L, R, C, LFE, Ls, Rs). For
+now its effect chain runs on its first two channels only (each further pair keeps a chain of its
+own, in the effects window).
+
 Each source runs through an **effect chain** (edited in the effects window, under *Mixer sources*);
 these chains work like the pairs' ones, automatic gain compensation included. Each **mix** has a
 chain of its own too, on the sum of its sources before its pan and fader, and so has the **stereo

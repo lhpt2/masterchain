@@ -156,7 +156,7 @@ Bug reports, ideas and pull requests are welcome – please open an
 ## License
 
 MasterChain is licensed under the [GPL-3.0](LICENSE).
-The modue plugin is on the branch [`modue-plugin`](https://github.com/lhpt2/masterchain/tree/modue-plugin) (MIT-licensed).
+The modue plugin is in its own repository, [lhpt2/masterchain-modue](https://github.com/lhpt2/masterchain-modue) (MIT-licensed).
 
 Bundled third-party code (licenses are copied into the app under
 `Contents/Resources/ThirdPartyLicenses`):

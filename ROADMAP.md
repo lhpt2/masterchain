@@ -32,7 +32,7 @@
   config (`/track/volume`, `DEVICE_TRACK_BANK_SELECT` …), Mackie Control for control surfaces,
   `masterchain://` URLs through the same command set.
 - **modue** (github.com/modue/modue-sdk) – the MasterChain plugin for modue control decks (over
-  OSC) is on the branch `modue-plugin`, to become a repository of its own.
+  OSC) is in its own repository, lhpt2/masterchain-modue.
 
 
 ## Architecture (macOS)

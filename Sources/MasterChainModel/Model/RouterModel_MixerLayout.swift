@@ -75,16 +75,16 @@ extension RouterModel {
     }
 
     /// Whether a JSFX plugin's embedded view in the strips is as wide as the plugin asks for
-    /// ("Plugin's width") instead of the strip's width.
+    /// ("Plugin's width", the default) instead of the strip's width.
     package func usesJSFXPluginWidth(_ slotID: UUID) -> Bool {
-        mixerState.mixerJSFXPluginWidths.contains(slotID.uuidString)
+        !mixerState.mixerJSFXStripWidths.contains(slotID.uuidString)
     }
 
     package func setUsesJSFXPluginWidth(_ on: Bool, for slotID: UUID) {
         if on {
-            mixerState.mixerJSFXPluginWidths.insert(slotID.uuidString)
+            mixerState.mixerJSFXStripWidths.remove(slotID.uuidString)
         } else {
-            mixerState.mixerJSFXPluginWidths.remove(slotID.uuidString)
+            mixerState.mixerJSFXStripWidths.insert(slotID.uuidString)
         }
     }
 

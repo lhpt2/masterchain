@@ -386,6 +386,12 @@ package final class MixerState {
         didSet { Stored.defaults.set(mixerJSFXHeights, forKey: Keys.mixerJSFXHeights) }
     }
 
+    /// JSFX plugins whose embedded view in the strips is as wide as the plugin asks for in its
+    /// `@gfx` line (by slot ID; "Plugin's width"), not the strip's width.
+    package var mixerJSFXPluginWidths: Set<String> = Set(Stored.strings(Keys.mixerJSFXPluginWidths)) {
+        didSet { Stored.defaults.set(mixerJSFXPluginWidths.sorted(), forKey: Keys.mixerJSFXPluginWidths) }
+    }
+
     /// The faders' share of the mixer panel's height (with pan, mute/solo and the value), the
     /// same for all strips; changed with the handle above the faders.
     package var mixerFaderShare: Double = Stored.double(Keys.mixerFaderShare, RouterModel.defaultMixerFaderShare) {
@@ -642,6 +648,7 @@ extension MixerState {
         .at(Keys.mixerShowsOutputs, "mixer.show_outputs"),
         .at(Keys.mixerStripWidths, "mixer.strip_widths", in: .state),
         .at(Keys.mixerJSFXHeights, "mixer.jsfx_heights", in: .state),
+        .at(Keys.mixerJSFXPluginWidths, "mixer.jsfx_plugin_widths", in: .state),
         .at(Keys.mixerShownViews, "mixer.shown_views", in: .state),
         .at(Keys.mixerCollapsedMixes, "mixer.collapsed_mixes", in: .state),
         .at(Keys.mixerTab, "mixer.tab", in: .state),

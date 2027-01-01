@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Mixer window: an Audio tab with the audio settings (the interface, the combined interfaces and their channels, real time, safety, channel names, MasterChain devices), the same as in the settings window.
+
 ## 9.1.2 – 2027-01-01
 
 - Fixed: the ＋ (add an effect) in the FX bar of mix and output strips couldn't be clicked (on its right part): the strip's width handle covered it. The handle is now 8 points wide, centred on the strip's border, and stays out of the strip's controls.

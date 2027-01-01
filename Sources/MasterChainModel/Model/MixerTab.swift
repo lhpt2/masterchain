@@ -9,6 +9,8 @@ import SwiftUI
 /// rules for applications – one window for all of them.
 package enum MixerTab: String, CaseIterable, Identifiable {
     case mixer, matrix, effects, graph, rules
+    /// The audio settings (interface, combined interfaces, channels), as in the settings window.
+    case audio
 
     package var id: String {
         rawValue
@@ -21,6 +23,7 @@ package enum MixerTab: String, CaseIterable, Identifiable {
         case .effects: "Effects"
         case .graph: "Graph"
         case .rules: "Rules"
+        case .audio: "Audio"
         }
     }
 
@@ -32,6 +35,7 @@ package enum MixerTab: String, CaseIterable, Identifiable {
         case .effects: String(localized: "Effects")
         case .graph: String(localized: "Graph")
         case .rules: String(localized: "Rules")
+        case .audio: String(localized: "Audio")
         }
     }
 
@@ -44,6 +48,7 @@ package enum MixerTab: String, CaseIterable, Identifiable {
         case .effects: CGSize(width: 760, height: 460)
         case .graph: CGSize(width: 480, height: 360)
         case .rules: CGSize(width: 680, height: 330)
+        case .audio: CGSize(width: 560, height: 420)
         }
     }
 
@@ -54,6 +59,7 @@ package enum MixerTab: String, CaseIterable, Identifiable {
         case .effects: "slider.horizontal.3"
         case .graph: "point.3.connected.trianglepath.dotted"
         case .rules: "list.bullet.rectangle"
+        case .audio: "hifispeaker"
         }
     }
 }

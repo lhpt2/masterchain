@@ -261,7 +261,7 @@ extension RouterModel {
             resetMixerStripWidths()
             resetMixerViews()
             mixerState.mixerJSFXHeights = [:]
-            mixerState.mixerJSFXPluginWidths = []
+            mixerState.mixerJSFXStripWidths = []
             defaults.removeObject(forKey: Keys.mixerShowsIdleDevices)
             mixerState.mixerShowsLoudness = true
         case .rules:

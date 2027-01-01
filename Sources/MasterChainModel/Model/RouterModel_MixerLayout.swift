@@ -55,7 +55,8 @@ extension RouterModel {
 
     /// A strip's width: the one it was given, or `default`.
     package func mixerStripWidth(_ key: String, default width: CGFloat) -> CGFloat {
-        mixerState.mixerStripWidths[key].map { CGFloat($0) } ?? width
+        // A width saved before the minimum grew is raised to it.
+        mixerState.mixerStripWidths[key].map { max(CGFloat($0), Self.stripWidthRange.lowerBound) } ?? width
     }
 
     /// A strip's width (nil: its usual one).

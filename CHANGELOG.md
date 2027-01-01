@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+## 9.1.2 – 2027-01-01
+
 - The modue plugin moved out of this repository: it is in its own repository, lhpt2/masterchain-modue (with its history); `integrations/modue` is gone.
 - modue plugin 1.0.1.
 - modue plugin: Slide's LEDs and motor fader no longer jump back while moving (late feedback ignored for a moment), and feedback arrives sooner (see integrations/modue/CHANGELOG.md).

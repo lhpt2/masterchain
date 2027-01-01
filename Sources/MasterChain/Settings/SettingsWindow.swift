@@ -260,6 +260,7 @@ extension RouterModel {
             mixerState.mixerFaderShare = RouterModel.defaultMixerFaderShare
             resetMixerStripWidths()
             resetMixerViews()
+            mixerState.mixerJSFXHeights = [:]
             defaults.removeObject(forKey: Keys.mixerShowsIdleDevices)
             mixerState.mixerShowsLoudness = true
         case .rules:

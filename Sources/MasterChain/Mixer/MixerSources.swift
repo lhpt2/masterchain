@@ -527,12 +527,79 @@ private extension SourceInputGain {
 /// JSFX plugin's graphics, an Audio Unit's interface (a preview where another place shows it).
 /// Nothing for effects without one (they are shown as their entry only).
 struct StripMiniView: View {
+    @Environment(RouterModel.self) private var model
     let slot: EffectSlot
     /// Where it is shown (one place per mix: a shared chain is in several strips).
     let place: String
+    /// While the handle is dragged: the height it would get.
+    @State private var dragHeight: CGFloat?
 
     var body: some View {
-        EffectGraphics(slot: slot, place: place, maxHeight: 90, eqHeight: 36, embeddedJSFXHeight: 60)
+        if case .jsfx = slot.kind {
+            // A JSFX plugin's embedded view: its height changed with the handle below it (the
+            // same in every strip), for plugins drawn as a whole channel strip.
+            let height = dragHeight ?? model.mixerJSFXHeight(slot.id)
+            VStack(spacing: 0) {
+                EffectGraphics(slot: slot, place: place, maxHeight: 90, eqHeight: 36, embeddedJSFXHeight: height)
+                JSFXHeightHandle(slotID: slot.id, dragHeight: $dragHeight)
+            }
+        } else {
+            EffectGraphics(slot: slot, place: place, maxHeight: 90, eqHeight: 36)
+        }
+    }
+}
+
+/// Below a JSFX plugin's embedded view in a strip: drag to change its height, double-click (or
+/// its menu) for the usual one.
+private struct JSFXHeightHandle: View {
+    @Environment(RouterModel.self) private var model
+    let slotID: UUID
+    @Binding var dragHeight: CGFloat?
+    @State private var hovering = false
+
+    var body: some View {
+        ZStack {
+            Color.clear
+            Capsule()
+                .fill(hovering || dragHeight != nil ? Color.accentColor : Color.secondary.opacity(0.35))
+                .frame(width: 28, height: hovering || dragHeight != nil ? 4 : 3)
+        }
+        .frame(height: 8)
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+        .onContinuousHover { phase in
+            switch phase {
+            case .active:
+                hovering = true
+                NSCursor.resizeUpDown.set()
+            case .ended:
+                hovering = false
+                if dragHeight == nil {
+                    NSCursor.arrow.set()
+                }
+            }
+        }
+        .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+            .onChanged { drag in
+                NSCursor.resizeUpDown.set()
+                let start = model.mixerJSFXHeight(slotID)
+                dragHeight = min(max(start + drag.translation.height, RouterModel.mixerJSFXHeightRange.lowerBound),
+                                 RouterModel.mixerJSFXHeightRange.upperBound)
+            }
+            .onEnded { _ in
+                if let dragHeight {
+                    model.setMixerJSFXHeight(Double(dragHeight), for: slotID)
+                }
+                dragHeight = nil
+                if !hovering {
+                    NSCursor.arrow.set()
+                }
+            })
+        .onTapGesture(count: 2) { model.setMixerJSFXHeight(nil, for: slotID) }
+        .contextMenu {
+            Button("Reset height") { model.setMixerJSFXHeight(nil, for: slotID) }
+        }
+        .help("Drag to change the plugin view's height; double-click for its usual height")
     }
 }
 

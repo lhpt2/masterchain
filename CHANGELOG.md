@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Mixer: a JSFX plugin's embedded view in a strip gets a handle to change its height (30–600 points, kept per effect; double-click: the usual 60), for plugins drawn as a whole channel strip that only showed their top (settings file: `mixer.jsfx_heights`; reset with the mixer's settings).
 - README: building from a clone with `make` (clone, `make install`, the main make commands).
 - README: installing with Homebrew (`brew install --cask lhpt2/tap/masterchain`), upgrading and removing it.
 - Tools: `tag-releases.sh` also lists the six oldest tags, prints the tagger first and sets every tag anew with `RETAG=1` (e.g. after changing `git config user.email`).

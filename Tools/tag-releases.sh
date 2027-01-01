@@ -89,6 +89,7 @@ tags=(
   "v8.5.1 67b531e MasterChain 8.5.1: a Ko-fi link in About"
   "v9.0 44402b0 MasterChain 9.0: the program logic in modules of its own and its rules tested in Core; release downloads and a Homebrew cask"
   "v9.1 d0dae31 MasterChain 9.1: JSFX plugins embedded in the mixer strips at their own size (like REAPER's mixer or track panel), mute groups beside the meters"
+  "v9.1.1 54feb44 MasterChain 9.1.1: the minimal edition builds again"
 )
 
 names=()

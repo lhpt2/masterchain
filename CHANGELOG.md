@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Code: the minimal edition builds again (a JSFX plugin's `@gfx` size is asked for only where plugins have graphics).
+
 ## 9.1 – 2027-01-01
 
 - Mixer: strips are at least 120 points wide (was 80; the usual width 120, was 108), so the fader, the meters with their peak readout and the mute group column fit; narrower saved widths are raised.

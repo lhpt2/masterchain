@@ -294,10 +294,11 @@ In the mixer's strips (the eye next to an effect), a JSFX plugin runs **embedded
 REAPER's track and mixer panels: it draws at the strip's width and knows it is embedded
 (`gfx_ext_flags & 1`), so plugins with a compact view show that. Drag the handle below the view
 to change its height (kept per effect, the same in every strip; it starts at the height the
-plugin asks for in its `@gfx` line, else 60 points, and a double-click goes back to it) – plugins drawn as a whole channel strip need a tall place to show all of it.
-The view is as wide as the plugin asks for in its `@gfx` line, centered in the strip – like a
-REAPER mixer strip, for plugins made for one; a plugin that names no size (e.g. ReEQ) gets the
-strip's width and 60 points, at most 160, like REAPER's track panel. **Fill the strip**
+plugin asks for if it is drawn as a mixer strip, else 60 points, and a double-click goes back to it) – plugins drawn as a whole channel strip need a tall place to show all of it.
+A plugin whose `@gfx` line asks for a size higher than wide is drawn as a mixer strip: the view
+has that width and height, centered in the strip – like a REAPER mixer strip. Any other (a wide
+size or none, e.g. ReEQ) gets the strip's width and 60 points, at most 160, like REAPER's track
+panel. **Fill the strip**
 (the handle's menu, or the effect's) gives it the strip's whole width instead.
 
 The **Category** menu filters by the plugins' tags (from their `tags:` lines, e.g. *dynamics*,

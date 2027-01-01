@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Code: the minimal edition builds again (a JSFX plugin's `@gfx` size is asked for only where plugins have graphics).
 - Mixer: strips are at least 120 points wide (was 80; the usual width 120, was 108), so the fader, the meters with their peak readout and the mute group column fit; narrower saved widths are raised.
 - Mixer: a strip's mute group buttons (and its fader link) are a column beside its meters, from the top down, instead of in the row with mute and solo, so none of them crowd each other; an output strip's limiter goes to a second row when the strip is narrow.
 - Mixer: a JSFX plugin's embedded view in a strip: a plugin whose `@gfx` line asks for a size higher than wide is as wide as that, centered, as in a REAPER mixer strip; any other (a wide size or none, e.g. ReEQ) gets the strip's width and 60 points, at most 160, like REAPER's track panel; *Free scaling* (the height handle's menu or the effect's) lifts the limit: the strip's width for the first, any height up to 600 for the others (settings file: `mixer.jsfx_free_scaling`).

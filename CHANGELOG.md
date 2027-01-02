@@ -11,7 +11,7 @@ version uses too.
 
 ## Unreleased
 
-- Fixed: programs started in a terminal (mpv, sox, …) couldn't be routed – they have no bundle ID, so no tap was made for them and they weren't offered as sources. They are now, by their executable's name (while they use audio).
+- Fixed: programs started in a terminal (mpv, sox, …) couldn't be routed – they have no bundle ID, so no tap was made for them and they weren't offered as sources. They are now, by their executable's name (while they use audio). Their strips show in the mixer while they play.
 - Outputs stereo or mono: in Settings → Audio (and the mixer's Audio tab) the outputs are boxes with their channels – your names and the interface channels they play on – each *Stereo* (two channels) or *Mono* (one; (L + R) / 2, its second channel free). Any interface channels make an output. Outputs are added as stereo or mono and removed whole. An output keeps its number, so its chain, volume, name and OSC address stay with it. Works with one interface too.
 - Mixer window: an Audio tab with the audio settings (the interface, the combined interfaces and their channels, real time, safety, channel names, MasterChain devices), the same as in the settings window.
 - Fixed: the ＋ (add an effect) in the FX bar of mix and output strips couldn't be clicked (on its right part): the strip's width handle covered it. The handle is now 8 points wide, centred on the strip's border, and stays out of the strip's controls.

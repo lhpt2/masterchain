@@ -129,6 +129,25 @@ extension RouterModel {
         store(faders)
     }
 
+    /// The output strips in the mixer: in the order they were dragged to.
+    package var orderedOutputPairs: [Int] {
+        OutputStripOrder.ordered(chainPairs, by: outputStripOrder)
+    }
+
+    /// The order dragged (pairs), stored.
+    package var outputStripOrder: [Int] {
+        get { defaults.array(forKey: Keys.outputStripOrder) as? [Int] ?? [] }
+        set {
+            defaults.set(newValue, forKey: Keys.outputStripOrder)
+            outputOrderChanged += 1
+        }
+    }
+
+    /// An output strip dragged onto another: put before it (nil: at the end).
+    package func moveOutputStrip(_ pair: Int, before other: Int?) {
+        outputStripOrder = OutputStripOrder.moving(pair, before: other, in: chainPairs, order: outputStripOrder)
+    }
+
     /// Whether a strip's fader moves its links relatively (VCA) or to its value (mimic).
     package func isVCA(_ member: UUID) -> Bool {
         mixerGroups.isVCA(member)

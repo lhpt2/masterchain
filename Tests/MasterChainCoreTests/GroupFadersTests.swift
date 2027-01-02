@@ -84,10 +84,15 @@ final class GroupFadersTests: XCTestCase {
         XCTAssertEqual(MixerGroup.decodeAll(old).first?.vcaMembers, [])
     }
 
-    func testOutputsInAGroupStandSideBySide() {
-        let groups = [MixerGroup(name: "Link 1", kind: .link, members: [OutputStripID.id(0), OutputStripID.id(3)])]
-        XCTAssertEqual(groups.grouping(pairs: [0, 1, 2, 3, 4]), [0, 3, 1, 2, 4])
-        XCTAssertEqual([MixerGroup]().grouping(pairs: [0, 1]), [0, 1])
+    func testOutputStripsInTheOrderDragged() {
+        XCTAssertEqual(OutputStripOrder.ordered([0, 1, 2, 3], by: []), [0, 1, 2, 3])
+        let order = OutputStripOrder.moving(3, before: 1, in: [0, 1, 2, 3], order: [])
+        XCTAssertEqual(OutputStripOrder.ordered([0, 1, 2, 3], by: order), [0, 3, 1, 2])
+        // To the end; a pair not shown now keeps its place after them.
+        let end = OutputStripOrder.moving(0, before: nil, in: [0, 1, 3], order: order)
+        XCTAssertEqual(OutputStripOrder.ordered([0, 1, 2, 3], by: end), [3, 1, 0, 2])
+        // New pairs after those ordered.
+        XCTAssertEqual(OutputStripOrder.ordered([0, 1, 2, 3, 4], by: [3, 1]), [3, 1, 0, 2, 4])
     }
 
     func testPlayingMutesMixesAndSources() {

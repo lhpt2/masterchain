@@ -1011,3 +1011,4 @@
 "Linked (mimic): moving this fader sets the others to its value. Click: VCA" = "Verknüpft (Mimic): Dieser Fader setzt die anderen auf seinen Wert. Klick: VCA";
 "Fader link: VCA" = "Fader-Link: VCA";
 "Fader link: mimic" = "Fader-Link: Mimic";
+"Drag onto another output to put it there" = "Auf einen anderen Ausgang ziehen, um ihn dorthin zu setzen";

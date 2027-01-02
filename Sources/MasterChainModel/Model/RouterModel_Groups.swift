@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import MasterChainFoundation
 import SwiftUI
@@ -127,7 +128,7 @@ extension RouterModel {
         // Its link off for this movement: it moves alone (a single step – a double click, a key,
         // MIDI – is the whole movement; a drag until it ends).
         if linksSuspended.contains(member) {
-            if !faderDragging { linksSuspended.remove(member) }
+            endSuspensionOnRelease(member)
             return
         }
         var faders = faders
@@ -163,22 +164,36 @@ extension RouterModel {
         mixerGroups.setVCA(member, on)
     }
 
-    /// Its link off for its next movement (or back on): its mode (VCA or mimic) stays. Not
-    /// moved within 5 s, it is back on by itself.
+    /// Its link off for its next movement (or back on): its mode (VCA or mimic) stays.
     package func toggleLinkSuspended(_ member: UUID) {
         if linksSuspended.contains(member) {
             linksSuspended.remove(member)
-            return
+        } else {
+            linksSuspended.insert(member)
         }
-        linksSuspended.insert(member)
-        let stamp = UUID()
-        linkSuspensionStamps[member] = stamp
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.linkSuspensionStamps[member] == stamp, !self.faderDragging else { return }
-                self.linksSuspended.remove(member)
+    }
+
+    /// The fader of a strip with its link off moved: the link is back once the movement is over
+    /// – the mouse button up (a drag ended; a double click, a key or MIDI: at once). Checked
+    /// here, not only at the drag's end, which SwiftUI doesn't always report.
+    private func endSuspensionOnRelease(_ member: UUID) {
+        guard !linkReleaseWatched.contains(member) else { return }
+        linkReleaseWatched.insert(member)
+        func check() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    if NSEvent.pressedMouseButtons != 0 {
+                        check()
+                        return
+                    }
+                    self.linkReleaseWatched.remove(member)
+                    self.faderDragging = false
+                    self.linksSuspended.remove(member)
+                }
             }
         }
+        check()
     }
 
     /// A fader movement ended (its drag): the links off for it are back.

@@ -7,10 +7,27 @@ import SwiftUI
 package final class VolumeHUD {
     /// The linked strips that moved with it: by name, and short (numbers, abbreviations).
     package struct Linked: Equatable {
-        package var full: String
-        package var short: String
-        /// Their colors (those that have one), as dots in front.
-        package var colors: [Color] = []
+        package struct Item: Equatable {
+            package var full: String
+            package var short: String
+            /// Its color (the mixer's color coding; nil: none): its name is shown in it.
+            package var color: Color?
+        }
+
+        package var items: [Item]
+
+        package var full: String { items.map(\.full).joined(separator: ", ") }
+
+        /// The names, each in its color.
+        func text(short: Bool) -> Text {
+            var text = Text("")
+            for (i, item) in items.enumerated() {
+                if i > 0 { text = text + Text(short ? " " : ", ") }
+                let name = Text(short ? item.short : item.full)
+                text = text + (item.color.map { name.foregroundColor($0) } ?? name)
+            }
+            return text
+        }
     }
 
     private final class State: ObservableObject {
@@ -175,7 +192,7 @@ package final class VolumeHUD {
         let parts = split(label)
         let number = (parts.number.map { textWidth($0 + "  ", nameFont) } ?? 0) + 16 // its color dot
         let name = number + textWidth(parts.name, nameFont)
-        let links = linked.map { textWidth($0.full, .systemFont(ofSize: NSFont.smallSystemFontSize)) + 22 + CGFloat(min($0.colors.count, 8)) * 8 } ?? 0
+        let links = linked.map { textWidth($0.full, .systemFont(ofSize: NSFont.smallSystemFontSize)) + 22 } ?? 0
         let width = min(max(max(name, links) + 2 * padding, minWidth), maxWidth)
         let twoLines = name > width - 2 * padding
         // icon 34, name 18 (36), bar row 16, spacing 12 each, linked 16
@@ -277,15 +294,9 @@ package final class VolumeHUD {
                 if let linked = state.linked {
                     HStack(spacing: 4) {
                         Image(systemName: "link")
-                        // Their colors.
-                        HStack(spacing: 2) {
-                            ForEach(Array(linked.colors.prefix(8).enumerated()), id: \.offset) { _, color in
-                                Circle().fill(color).frame(width: 6, height: 6)
-                            }
-                        }
                         ViewThatFits(in: .horizontal) {
-                            Text(linked.full).lineLimit(1)
-                            Text(linked.short).lineLimit(1).truncationMode(.tail)
+                            linked.text(short: false).lineLimit(1)
+                            linked.text(short: true).lineLimit(1).truncationMode(.tail)
                         }
                     }
                     .font(.caption)

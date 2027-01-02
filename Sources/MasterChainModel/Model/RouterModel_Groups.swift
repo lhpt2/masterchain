@@ -132,9 +132,9 @@ extension RouterModel {
         let strips = groupableStrips.filter { linked.contains($0.id) }
         guard !strips.isEmpty else { return nil }
         // Short too, for when they don't fit: all of them seen matters more than their names.
-        return VolumeHUD.Linked(full: strips.map(\.title).joined(separator: ", "),
-                                short: strips.map { $0.shortTitle ?? Self.abbreviated($0.title) }.joined(separator: " "),
-                                colors: strips.compactMap(\.color))
+        return VolumeHUD.Linked(items: strips.map {
+            VolumeHUD.Linked.Item(full: $0.title, short: $0.shortTitle ?? Self.abbreviated($0.title), color: $0.color)
+        })
     }
 
     /// A strip's color in the overlay (nil: none, colors off).

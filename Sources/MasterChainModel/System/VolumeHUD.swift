@@ -37,9 +37,10 @@ package final class VolumeHUD {
 
     /// A spinner while a window is made (until `hideLoading`): a panel of its own, plain AppKit –
     /// the volume overlay's SwiftUI view showed its last (or empty: 0 %, muted) state first.
-    package func showLoading() {
+    package func showLoading(_ title: String) {
         let panel = loadingPanel ?? makeLoadingPanel()
         loadingPanel = panel
+        loadingLabel?.stringValue = title
         position(panel)
         panel.orderFrontRegardless()
         panel.display()
@@ -50,6 +51,7 @@ package final class VolumeHUD {
     }
 
     private var loadingPanel: NSPanel?
+    private var loadingLabel: NSTextField?
 
     private func makeLoadingPanel() -> NSPanel {
         let size = NSSize(width: 220, height: 110)
@@ -67,11 +69,19 @@ package final class VolumeHUD {
         background.wantsLayer = true
         background.layer?.cornerRadius = 18
         background.layer?.masksToBounds = true
-        let spinner = NSProgressIndicator(frame: NSRect(x: (size.width - 32) / 2, y: (size.height - 32) / 2, width: 32, height: 32))
+        // The spinner above, what is opened below it.
+        let spinner = NSProgressIndicator(frame: NSRect(x: (size.width - 32) / 2, y: 52, width: 32, height: 32))
         spinner.style = .spinning
         spinner.usesThreadedAnimation = true
         spinner.startAnimation(nil)
         background.addSubview(spinner)
+        let label = NSTextField(labelWithString: "")
+        label.font = .systemFont(ofSize: 15, weight: .medium)
+        label.alignment = .center
+        label.lineBreakMode = .byTruncatingTail
+        label.frame = NSRect(x: 12, y: 18, width: size.width - 24, height: 22)
+        background.addSubview(label)
+        loadingLabel = label
         panel.contentView = background
         return panel
     }

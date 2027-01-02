@@ -1043,3 +1043,5 @@
 "The strips the volume keys move" = "Die Strips, die die Lautstärketasten bewegen";
 "Volume keys: the keyboard's volume keys (and OSC) move this fader, as the others in the group (Volume keys in the groups bar)" = "Lautstärketasten: Die Lautstärketasten der Tastatur (und OSC) bewegen diesen Fader, wie die anderen der Gruppe (Lautstärketasten in der Gruppenleiste)";
 "Click to mute or unmute" = "Klicken zum Stumm- oder Lautschalten";
+"Settings" = "Einstellungen";
+"Rack" = "Rack";

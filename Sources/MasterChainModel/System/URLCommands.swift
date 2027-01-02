@@ -52,7 +52,16 @@ extension RouterModel {
         // window is made (its animation runs off the main thread while that is busy).
         let windows: Set<String> = ["overview", "mixer", "matrix", "rules", "graph", "effects", "settings", "rack"]
         if windows.contains(command), action != "hide" {
-            hud.showLoading()
+            // What is opened, under the spinner.
+            let tab = items.first { $0.name.lowercased() == "tab" }?.value?.lowercased()
+            let title: String = switch command {
+            case "overview": String(localized: "Overview")
+            case "effects": String(localized: "Effects")
+            case "settings": String(localized: "Settings")
+            case "rack": String(localized: "Rack")
+            default: MixerTab(rawValue: command == "mixer" ? tab ?? "mixer" : command)?.windowTitle ?? String(localized: "Mixer")
+            }
+            hud.showLoading(title)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in
                 guard let self else { return }
                 runNow(url, command: command, items: items)

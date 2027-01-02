@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- The spinner for a window being opened says which: Overview, Mixer, Matrix, Effects, Settings, Rack and so on.
 - Less work on the main thread: the routing matrix uses the known feedback inputs instead of asking Core Audio for each row while drawing; the application rules look up only the applications that play, by their bundle ID.
 - The spinner for a window being opened is a panel of its own: the volume overlay (empty: 0 %, muted) no longer shows with it.
 - Mixer and overview open faster with many strips: only the strips and columns in view are made and laid out (lazy stacks).

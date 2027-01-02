@@ -255,6 +255,10 @@ void mc_engine_reset_safety(McEngine *engine, uint64_t pairs);
  * from 64 on can't be). Live. */
 void mc_engine_set_mono_pairs(McEngine *engine, uint64_t pairs);
 
+/* Output pairs that are mono outputs: their left side only (on both) after their chains: a bit
+ * per pair (from 64 on they can't be). Live. */
+void mc_engine_set_mono_outputs(McEngine *engine, uint64_t pairs);
+
 /* RMS levels (linear, over about 300 ms): every output channel's after its volume (into `rms`,
  * at most `count`; returns how many), a mix's after its gain. Main thread. */
 size_t mc_engine_channel_rms(McEngine *engine, float *rms, size_t count);

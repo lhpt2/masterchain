@@ -198,7 +198,7 @@ button next to each pair in the menu, or with *Outputs* in a mix's strip – bot
 
 **Stereo and mono outputs.** Settings → Audio (also the mixer window's *Audio* tab), the channel
 list: each output is a box with its channels – your name for each and the interface channel it
-plays on. *Stereo* plays on two channels, *Mono* on one ((L + R) / 2, its second channel free for
+plays on. *Stereo* plays on two channels, *Mono* on one (the left side only, at its level; its second channel free for
 another output; the output strip's *Mono* button stays on). Any interface channels make an
 output: put its channels on them. *Add a stereo output* / *Add a mono output* adds one at the end;
 the minus removes an output (the ones after it move up). An output keeps its number, so its

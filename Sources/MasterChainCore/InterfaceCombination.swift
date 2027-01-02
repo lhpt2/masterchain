@@ -64,7 +64,7 @@ public struct InterfaceCombination: Codable, Equatable, Sendable {
         /// (channel) it is put on – and on a placeholder.
         public var name: String? = nil
         /// An output channel at an odd number (1, 3, …: the left of MasterChain's output pair)
-        /// that is a mono output of its own: the pair plays in mono ((L + R) / 2) and only here;
+        /// that is a mono output of its own: the pair's left side plays here only;
         /// the pair's other channel is a placeholder (plays nowhere).
         public var mono: Bool? = nil
 

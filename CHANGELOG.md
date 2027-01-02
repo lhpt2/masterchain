@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Mixer: *Leave the link* in the link symbol's context menu takes a strip out of its fader link (a link left with one strip goes). Fixed: the link symbol's OFF state didn't show – the click that turned it on turned it off again.
 - Mixer: a VCA fader in a link keeps its distance also when a mimic fader of the link moves – it follows by as many dB instead of jumping to its value.
 - Mixer: a fader's link off for one movement – ⌥-click the link symbol (or its context menu): the fader moves alone once (a drag, a double click, a key), then its link is back as it was, mimic or VCA; the link symbol shows its mode again once the movement is over (the mouse button up). A click elsewhere (that moves no fader with its link off) puts it back on too. A click switches mimic/VCA.
 - Mixer: output strips can be put in any order – drag one by its speaker icon onto another to put it before that one (kept).

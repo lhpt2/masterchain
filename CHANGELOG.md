@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Fixed: a double-click on a mix or source fader set 0 dB again (the fader dragged live put its old value back when the click ended).
 - Smoother still: the running applications are read in the background (the main thread stalled once a second for them), and the outputs' numbered names ("Output n") are localized once, not for every channel on every redraw.
 - Mix and source faders dragged live: while dragged, a fader shows its value itself and takes it straight to the engine; the mixes (undo, saving, remote feedback) get it when it is let go – the mixer is no longer drawn anew on every step. Faders in a link, and several marked strips, move as before (the others follow on every step).
 - Smoother faders: the running applications are asked of macOS once a second (not on every redraw of the mixer), and the mixes' sources for the chains' layout are kept until the mixes change (not worked out of all mixes many times per redraw).

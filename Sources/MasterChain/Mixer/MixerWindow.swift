@@ -111,17 +111,20 @@ struct MixerWindowView: View {
                 case .rules: AppRulesView()
                 // The same as the settings' Audio pane, at the width it has there.
                 case .audio:
-                    Form {
-                        AudioSettings()
-                        // The rest of the settings (this tab has only the Audio pane).
-                        Section {
-                            HStack {
-                                Spacer()
-                                Button("All settings…") { model.showSettings() }
-                            }
+                    VStack(spacing: 0) {
+                        // The rest of the settings (this tab has only the Audio pane): at the
+                        // top, outside the scrolling form.
+                        HStack {
+                            Spacer()
+                            Button("All settings…", systemImage: "gearshape") { model.showSettings() }
                         }
+                        .padding(.horizontal, 20)
+                        .padding(.top, 10)
+                        Form {
+                            AudioSettings()
+                        }
+                        .formStyle(.grouped)
                     }
-                    .formStyle(.grouped)
                     .frame(maxWidth: 680)
                 }
             }

@@ -140,8 +140,9 @@ package final class VolumeHUD {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Capsule().fill(Color.primary.opacity(0.15))
-                        Capsule().fill(Color.primary)
-                            .frame(width: geo.size.width * (state.muted ? 0 : state.level))
+                        // Muted: its level still shown, greyed out.
+                        Capsule().fill(state.muted ? Color.primary.opacity(0.35) : Color.primary)
+                            .frame(width: geo.size.width * state.level)
                     }
                 }
                 .frame(height: 6)

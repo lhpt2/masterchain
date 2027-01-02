@@ -56,8 +56,11 @@ package final class VolumeHUD {
 
     package func hideLoading() {
         guard state.loading else { return }
+        // Gone at once, and only then not loading: fading out, it showed the volume view
+        // behind the spinner (0 %, muted) for a moment.
+        generation += 1
+        panel?.orderOut(nil)
         state.loading = false
-        fadeOut(generation: generation)
     }
 
     /// A short notice (undo, redo) in the same place.

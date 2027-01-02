@@ -431,6 +431,9 @@ pub struct Params {
     rms: Vec<AtomicU32>,
     /// A bit per output pair played in mono ((L + R) / 2 on both, after its chain): a check.
     mono_pairs: AtomicU64,
+    /// A bit per output pair that is a mono output: its left side only, on its first channel (its
+    /// second channel the same, for the meters; it plays nowhere).
+    mono_outputs: AtomicU64,
     /// Safety mute: the level (linear, f32 bits; 0: off) above which an output pair goes
     /// silent at once, and the pairs that did (a bit each; they stay silent until reset).
     safety_limit: AtomicU32,
@@ -477,6 +480,7 @@ impl Params {
             limit_after_post: AtomicBool::new(false),
             rms: (0..channels).map(|_| AtomicU32::new(0)).collect(),
             mono_pairs: AtomicU64::new(0),
+            mono_outputs: AtomicU64::new(0),
             safety_limit: AtomicU32::new(0),
             safety_tripped: AtomicU64::new(0),
             pair_loudness: (0..channels.div_ceil(2))
@@ -726,6 +730,12 @@ impl Params {
     /// Output pairs played in mono (a bit per pair; pairs from 64 on can't be). Live.
     pub fn set_mono_pairs(&self, pairs: u64) {
         self.mono_pairs.store(pairs, Ordering::Relaxed);
+    }
+
+    /// Output pairs that are mono outputs: their left side only (a bit per pair; from 64 on they
+    /// can't be). Live.
+    pub fn set_mono_outputs(&self, pairs: u64) {
+        self.mono_outputs.store(pairs, Ordering::Relaxed);
     }
 
     /// Every channel's RMS level after its volume (linear, over about 300 ms).
@@ -1049,16 +1059,19 @@ impl Core {
             run_chain(params, pair, effects, l, r, seconds, &mut self.chain_power[pair], hook);
         }
 
-        // A mono check: the pairs asked for, (L + R) / 2 on both sides.
+        // A mono check: the pairs asked for, (L + R) / 2 on both sides. A mono output: its left
+        // side only, at its level (its second channel the same, for the meters: it plays nowhere).
         let mono = params.mono_pairs.load(Ordering::Relaxed);
-        if mono != 0 {
+        let outputs = params.mono_outputs.load(Ordering::Relaxed);
+        if mono | outputs != 0 {
             for pair in 0..(self.buffers.len() / 2).min(64) {
-                if mono & (1 << pair) == 0 {
+                let left_only = outputs & (1 << pair) != 0;
+                if !left_only && mono & (1 << pair) == 0 {
                     continue;
                 }
                 let (a, b) = self.buffers.split_at_mut(2 * pair + 1);
                 for (l, r) in a[2 * pair][..n].iter_mut().zip(b[0][..n].iter_mut()) {
-                    let m = 0.5 * (*l + *r);
+                    let m = if left_only { *l } else { 0.5 * (*l + *r) };
                     *l = m;
                     *r = m;
                 }

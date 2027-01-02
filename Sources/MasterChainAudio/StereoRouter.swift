@@ -152,6 +152,7 @@ package final class StereoRouter {
         mc_engine_set_gains(rustEngine, gainsPtr, Self.maxChannels)
         mc_engine_set_post_gains(rustEngine, postGainsPtr, Self.maxChannels)
         mc_engine_set_mono_pairs(rustEngine, monoPairs)
+        mc_engine_set_mono_outputs(rustEngine, monoOutputs)
         mc_engine_set_limits(rustEngine, limits, limits.count)
         mc_engine_set_source_detail(rustEngine, sourceDetail)
         mc_engine_set_limit_after_post(rustEngine, limiterAfterPost)
@@ -352,6 +353,17 @@ package final class StereoRouter {
         monoPairs = pairs
         if let rustEngine {
             mc_engine_set_mono_pairs(rustEngine, pairs)
+        }
+    }
+
+    /// Output pairs that are mono outputs (their left side only; a bit per pair). Live.
+    package var monoOutputs: UInt64 = 0
+
+    package func setMonoOutputs(_ pairs: UInt64) {
+        guard pairs != monoOutputs else { return }
+        monoOutputs = pairs
+        if let rustEngine {
+            mc_engine_set_mono_outputs(rustEngine, pairs)
         }
     }
 

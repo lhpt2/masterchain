@@ -587,7 +587,7 @@ struct CombinedChannelsColumn: View {
                 .labelsHidden()
                 .controlSize(.small)
                 .fixedSize()
-                .help("Stereo: on two channels. Mono: on one, (L + R) / 2 – its second channel is free then")
+                .help("Stereo: on two channels. Mono: on one, L only – its second channel is free then")
                 Button(role: .destructive) { edit { $0.removeOutput(pair) } } label: { Image(systemName: "minus.circle") }
                     .buttonStyle(.borderless)
                     .help("Remove this output (the ones after it move up)")

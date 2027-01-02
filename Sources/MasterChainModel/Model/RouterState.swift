@@ -71,6 +71,25 @@ package final class AudioState {
         didSet { Stored.defaults.set(distinctColors, forKey: Keys.distinctColors) }
     }
 
+    /// Colors told apart with a color vision deficiency too (Okabe–Ito's palette instead of the
+    /// eight standard colors); on by itself with macOS's "Differentiate without color".
+    package var colorBlindColors: Bool = Stored.bool(Keys.colorBlindColors) {
+        didSet {
+            Stored.defaults.set(colorBlindColors, forKey: Keys.colorBlindColors)
+            PairColor.colorBlind = colorsForColorBlindness
+        }
+    }
+
+    /// macOS's "Differentiate without color" (Accessibility → Display), as last read.
+    package var systemDifferentiatesWithoutColor = NSWorkspace.shared.accessibilityDisplayShouldDifferentiateWithoutColor {
+        didSet { PairColor.colorBlind = colorsForColorBlindness }
+    }
+
+    /// Whether the colors are the ones for color vision deficiencies now.
+    package var colorsForColorBlindness: Bool {
+        colorBlindColors || systemDifferentiatesWithoutColor
+    }
+
     /// The latency (frames) each effect's dry signal was last given.
     package var appliedLatencies: [UUID: Int] = [:]
     /// Safety mute (Settings → Audio): on, its limit in dBFS, and the output pairs it silenced
@@ -589,6 +608,7 @@ extension AudioState {
         .at(Keys.routingMatrixSinglePoints, "routing.single_points"),
         .at(Keys.colorCodePairs, "colors.color_coding", in: .current),
         .at(Keys.distinctColors, "colors.distinct"),
+        .at(Keys.colorBlindColors, "colors.color_blind"),
         .at(Keys.pairColors, "colors.chosen", in: .current),
         .at(Keys.routes, "outputs.routing", in: .current),
         .at(Keys.volumes, "outputs.volumes", in: .current),

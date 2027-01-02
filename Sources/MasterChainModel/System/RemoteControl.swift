@@ -243,12 +243,12 @@ package final class RemoteControl {
     }
 
     /// The volume overlay for a level set from a controller (Settings → Remote control).
-    private func showOverlay(level: Double, muted: Bool, label: String, strip: UUID? = nil,
+    private func showOverlay(level: Double, muted: Bool, label: String, strip: UUID? = nil, color: Color? = nil,
                              toggleMute: (() -> Void)? = nil) {
         guard UserDefaults.standard.object(forKey: Keys.remoteVolumeOverlay) as? Bool ?? true else { return }
         model?.hud.show(level: min(max(level, 0), 1), muted: muted, label: label,
                         linked: strip.flatMap { model?.linkedOverlayNames(of: [$0]) },
-                        color: strip.flatMap { model?.overlayColor(of: $0) }, toggleMute: toggleMute)
+                        color: color ?? strip.flatMap { model?.overlayColor(of: $0) }, toggleMute: toggleMute)
     }
 
     /// Runs a command (JSON from the Rust foundation).
@@ -267,6 +267,7 @@ package final class RemoteControl {
             }
             if let keys = model.volumeKeysState() {
                 showOverlay(level: keys.level, muted: keys.muted, label: keys.label,
+                            color: model.audioState.colorCodePairs ? model.volumeKeysColor() : nil,
                             toggleMute: { [weak model] in model?.setVolumeKeysMuted(nil) })
             }
             return
@@ -586,7 +587,8 @@ package final class RemoteControl {
         let limit = UserDefaults.standard.integer(forKey: Keys.oscFeedbackTracks)
         return State(tracks: limit > 0 ? Array(strips.prefix(limit)) : strips, outputs: outputs, chainBypassed: (0 ..< model.pairCount).map { model.isChainBypassed($0) },
                      safetyMuted: model.safetyMute, muteGroups: model.mixerGroups.filter { $0.kind == .mute }.map(\.muted),
-                     volumeKeys: model.volumeKeysState().map { State.Strip(name: $0.label, position: $0.level, db: 0, muted: $0.muted) }
+                     volumeKeys: model.volumeKeysState().map { State.Strip(name: $0.label, position: $0.level, db: 0, muted: $0.muted,
+                                                                           color: model.volumeKeysColor().map { PairColor.hex(NSColor($0)) } ?? "") }
                         ?? State.Strip(name: "", position: 0, db: 0, muted: false),
                      mixes: mixes)
     }

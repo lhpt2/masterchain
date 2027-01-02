@@ -52,6 +52,15 @@ extension RouterModel {
             MainActor.assumeIsolated { self?.scheduleRestart(reason: reason) }
         }
         observeDeviceList()
+        // Colors for color blindness: as set, and following macOS's "Differentiate without color".
+        PairColor.colorBlind = audioState.colorsForColorBlindness
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main,
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.audioState.systemDifferentiatesWithoutColor = NSWorkspace.shared.accessibilityDisplayShouldDifferentiateWithoutColor
+            }
+        }
         router.upmixCrossover = Stored.defaults.object(forKey: Keys.upmixCrossover) as? Double ?? 120
         pushUpmixLevels()
         // Plugins whose latency changes later (a lookahead setting): the dry signal follows.

@@ -16,6 +16,13 @@ struct RoutingSettings: View {
             Toggle("Color by output pair", isOn: Bindable(model.audioState).colorCodePairs)
             Toggle("Distinct colors automatically", isOn: Bindable(model.audioState).distinctColors)
                 .disabled(!model.audioState.colorCodePairs)
+            Toggle("Colors for color blindness", isOn: Bindable(model.audioState).colorBlindColors)
+                .disabled(!model.audioState.colorCodePairs)
+            Text(model.audioState.systemDifferentiatesWithoutColor
+                ? "On by itself: “Differentiate without color” is on in System Settings → Accessibility → Display."
+                : "Colors told apart with red–green or blue–yellow color blindness too (Okabe & Ito's). Also on by itself with “Differentiate without color” in System Settings → Accessibility → Display.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
             if model.audioState.colorCodePairs {
                 // Mixes by their IDs, pairs by their numbers: rows of the two lists never share an
                 // identity (with indices for both, a mix showed twice).

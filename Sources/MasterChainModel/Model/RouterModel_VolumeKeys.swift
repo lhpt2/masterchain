@@ -82,6 +82,17 @@ extension RouterModel {
         return (level, muted, labels.joined(separator: " · "))
     }
 
+    /// The volume keys' color: their first output pair's, else their first mix's (the mixer's
+    /// color coding, whether or not it is on: for OSC; nil: they change nothing).
+    package func volumeKeysColor() -> Color? {
+        let following = volumeKeyPairs()
+        if let pair = following.indices.first(where: { following[$0].followsVolumeKeys }) {
+            return pairColorValue(pair)
+        }
+        guard let first = mixIDs(audioState.volumeKeyMixes).first, let index = inputMixes.firstIndex(where: { $0.id == first }) else { return nil }
+        return pairColorValue(ChainLayout.mixChain(index))
+    }
+
     /// Moves everything the volume keys change to `position` (0…1) as one fader: each by the same
     /// amount, so their balance stays.
     package func setVolumeKeysLevel(_ position: Double) {

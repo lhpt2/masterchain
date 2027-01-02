@@ -31,6 +31,7 @@ extension RouterModel {
     /// An entity's color when none was chosen (`PairColoring.automatic`).
     package func automaticColor(_ pair: Int) -> Color {
         let place = colorPlace(pair)
+        _ = audioState.colorsForColorBlindness // redrawn when they change
         return PairColoring.automatic(index: place.index, count: place.count, distinct: audioState.distinctColors).color
     }
 
@@ -44,6 +45,7 @@ extension RouterModel {
     /// The entity's color (preset, custom or automatic), whether or not color coding is on.
     package func pairColorValue(_ pair: Int) -> Color {
         let place = colorPlace(pair)
+        _ = audioState.colorsForColorBlindness // redrawn when they change
         return PairColoring.shade(saved: audioState.pairColors[colorKey(pair)], index: place.index, count: place.count,
                                   distinct: audioState.distinctColors).color
     }
@@ -88,7 +90,9 @@ extension PairColoring.Shade {
         switch self {
         case let .preset(name): (PairColor(rawValue: name) ?? .blue).color
         case let .rgb(red, green, blue): Color(.sRGB, red: red, green: green, blue: blue)
-        case let .hsb(hue, saturation, brightness): Color(hue: hue, saturation: saturation, brightness: brightness)
+        case let .hsb(hue, saturation, brightness):
+            // Automatic distinct colors: the nearest for color vision deficiencies, when those are on.
+            PairColor.colorBlind ? PairColor.safe(nearHue: hue) : Color(hue: hue, saturation: saturation, brightness: brightness)
         }
     }
 }

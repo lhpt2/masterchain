@@ -9,6 +9,11 @@ Full); entries marked with an edition refer to those.
 From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine that the Linux
 version uses too.
 
+## Unreleased
+
+- The volume keys' color (their first output pair's, else their first mix's): sent over OSC as `/masterchain/volumekeys/color` (the modue plugin's master select button), and in the overlay for them set from a controller.
+- Colors for color blindness (Settings → Routing → Colors): Okabe & Ito's palette instead of the eight standard colors, automatic distinct colors turned into the nearest of them; on by itself with macOS's "Differentiate without color". Everything colored follows – mixer, menu bar, matrix, overlay and the colors sent over OSC (the modue plugin's buttons). Chosen custom colors stay as they are.
+
 ## 9.5 – 2027-01-02
 
 - Volume overlay in the mixer's colors (color coding on): its number on its color in front of the name (a dot where there is no number), the bar in its color, the linked strips each on its color – in white or black, whichever reads better.

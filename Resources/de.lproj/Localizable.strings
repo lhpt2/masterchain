@@ -1045,3 +1045,6 @@
 "Click to mute or unmute" = "Klicken zum Stumm- oder Lautschalten";
 "Settings" = "Einstellungen";
 "Rack" = "Rack";
+"Colors for color blindness" = "Farben für Farbschwäche";
+"On by itself: “Differentiate without color” is on in System Settings → Accessibility → Display." = "Von selbst an: „Ohne Farbe unterscheiden“ ist in den Systemeinstellungen → Bedienungshilfen → Anzeige eingeschaltet.";
+"Colors told apart with red–green or blue–yellow color blindness too (Okabe & Ito's). Also on by itself with “Differentiate without color” in System Settings → Accessibility → Display." = "Farben, die sich auch bei Rot-Grün- oder Blau-Gelb-Schwäche unterscheiden lassen (nach Okabe & Ito). Von selbst an mit „Ohne Farbe unterscheiden“ in den Systemeinstellungen → Bedienungshilfen → Anzeige.";

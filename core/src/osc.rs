@@ -421,6 +421,7 @@ MC_OVERLAY s/masterchain/overlay
 MC_VOLUME_KEYS_VOLUME n/masterchain/volumekeys/volume
 MC_VOLUME_KEYS_MUTE b/masterchain/volumekeys/mute t/masterchain/volumekeys/mute/toggle
 MC_VOLUME_KEYS_NAME s/masterchain/volumekeys/name
+MC_VOLUME_KEYS_COLOR s/masterchain/volumekeys/color
 TRACK_COLOR s/masterchain/track/@/color
 MC_OUTPUT_COLOR s/masterchain/output/@/color
 MC_SAFETY_MUTE b/masterchain/mute t/masterchain/mute/toggle

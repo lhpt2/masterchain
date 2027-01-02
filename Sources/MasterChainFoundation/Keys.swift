@@ -88,6 +88,7 @@ package enum Keys {
     /// has no way to ask for it before).
     package static let audioCaptureGranted = "audioCaptureGranted"
     package static let distinctColors = "distinctColors"
+    package static let colorBlindColors = "colorBlindColors"
     package static let dockQuitBehavior = "dockQuitBehavior"
     package static let effects = "effectChainsByDevice"
     package static let effectsWindowCurveHeight = "effectsWindowCurveHeight"

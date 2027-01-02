@@ -206,7 +206,14 @@ fn decode_into(packet: &[u8], out: &mut Vec<Message>, depth: usize) {
 
 // ---- Pattern config (.ReaperOSC) ---------------------------------------------------------
 
-/// One pattern of an action: its argument type and its address parts (`@`: a target).
+/// A name as an address part: spaces as `_`, slashes as `-` (the app matches names that way,
+/// ignoring case).
+pub fn address_name(name: &str) -> String {
+    name.trim().replace(' ', "_").replace('/', "-")
+}
+
+/// One pattern of an action: its argument type and its address parts (`@`: a target by number,
+/// `$`: one by name – any part that isn't a number).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pattern {
     pub kind: char,
@@ -227,30 +234,59 @@ impl Pattern {
     /// The targets (`@`) if an address matches, 1-based; for several targets at once
     /// (`/track/1,2,5/mute`) the first of each.
     pub fn matches(&self, address: &str) -> Option<Vec<u32>> {
+        self.matches_named(address).map(|(targets, _)| targets)
+    }
+
+    /// The targets by number (`@`) and by name (`$`) if an address matches.
+    pub fn matches_named(&self, address: &str) -> Option<(Vec<u32>, Vec<String>)> {
         let parts: Vec<&str> = address.split('/').skip(1).collect();
         if parts.len() != self.parts.len() {
             return None;
         }
         let mut targets = Vec::new();
+        let mut names = Vec::new();
         for (want, got) in self.parts.iter().zip(&parts) {
             if want == "@" {
                 targets.push(got.split(',').next()?.parse().ok()?);
+            } else if want == "$" {
+                if got.is_empty() || got.chars().all(|c| c.is_ascii_digit() || c == ',') {
+                    return None;
+                }
+                names.push(got.to_string());
             } else if want != got {
                 return None;
             }
         }
-        Some(targets)
+        Some((targets, names))
     }
 
     /// The address for targets.
     pub fn address(&self, targets: &[u32]) -> String {
+        self.address_named(targets, &[])
+    }
+
+    /// The address for targets by number and by name (spaces as `_`, slashes as `-`).
+    pub fn address_named(&self, targets: &[u32], names: &[String]) -> String {
         let mut next = targets.iter();
-        let parts: Vec<String> = self.parts.iter().map(|p| if p == "@" { next.next().map_or("1".into(), u32::to_string) } else { p.clone() }).collect();
+        let mut next_name = names.iter();
+        let parts: Vec<String> = self
+            .parts
+            .iter()
+            .map(|p| match p.as_str() {
+                "@" => next.next().map_or("1".into(), u32::to_string),
+                "$" => next_name.next().map_or(String::new(), |n| address_name(n)),
+                _ => p.clone(),
+            })
+            .collect();
         format!("/{}", parts.join("/"))
     }
 
     pub fn targets(&self) -> usize {
         self.parts.iter().filter(|p| *p == "@").count()
+    }
+
+    pub fn names(&self) -> usize {
+        self.parts.iter().filter(|p| *p == "$").count()
     }
 }
 
@@ -301,14 +337,24 @@ impl Config {
 
     /// The action and pattern an address belongs to, with its targets.
     pub fn find(&self, address: &str) -> Option<(&str, &Pattern, Vec<u32>)> {
+        self.find_named(address).map(|(a, p, t, _)| (a, p, t))
+    }
+
+    /// The action and pattern an address belongs to, with its targets by number and by name.
+    pub fn find_named(&self, address: &str) -> Option<(&str, &Pattern, Vec<u32>, Vec<String>)> {
         self.actions.iter().find_map(|(action, patterns)| {
-            patterns.iter().find_map(|p| p.matches(address).map(|t| (action.as_str(), p, t)))
+            patterns.iter().find_map(|p| p.matches_named(address).map(|(t, n)| (action.as_str(), p, t, n)))
         })
     }
 
-    /// The patterns of an action with a given number of targets.
+    /// The patterns of an action with a given number of targets (and none by name).
     pub fn patterns(&self, action: &str, targets: usize) -> impl Iterator<Item = &Pattern> {
-        self.actions.get(action).into_iter().flatten().filter(move |p| p.targets() == targets)
+        self.patterns_named(action, targets, 0)
+    }
+
+    /// The patterns of an action with so many targets by number and by name.
+    pub fn patterns_named(&self, action: &str, targets: usize, names: usize) -> impl Iterator<Item = &Pattern> {
+        self.actions.get(action).into_iter().flatten().filter(move |p| p.targets() == targets && p.names() == names)
     }
 }
 
@@ -378,6 +424,37 @@ TRACK_COLOR s/masterchain/track/@/color
 MC_OUTPUT_COLOR s/masterchain/output/@/color
 MC_SAFETY_MUTE b/masterchain/mute t/masterchain/mute/toggle
 MC_MUTE_GROUP b/masterchain/group/@/mute t/masterchain/group/@/mute/toggle
+
+# Mixes and their sources of their own, besides the tracks: by number (the mixer's order; a
+# source by its place in its mix) or by name (spaces as _, any case).
+MC_MIX_NAME s/masterchain/mix/@/name
+MC_MIX_COLOR s/masterchain/mix/@/color
+MC_MIX_VOLUME n/masterchain/mix/@/volume f/masterchain/mix/@/volume/db s/masterchain/mix/@/volume/str
+MC_MIX_VOLUME n/masterchain/mix/$/volume f/masterchain/mix/$/volume/db
+MC_MIX_PAN n/masterchain/mix/@/pan n/masterchain/mix/$/pan
+MC_MIX_MUTE b/masterchain/mix/@/mute t/masterchain/mix/@/mute/toggle b/masterchain/mix/$/mute t/masterchain/mix/$/mute/toggle
+MC_MIX_SOLO b/masterchain/mix/@/solo t/masterchain/mix/@/solo/toggle b/masterchain/mix/$/solo t/masterchain/mix/$/solo/toggle
+MC_MIX_VU n/masterchain/mix/@/vu n/masterchain/mix/$/vu
+MC_MIX_VU_L n/masterchain/mix/@/vu/L
+MC_MIX_VU_R n/masterchain/mix/@/vu/R
+MC_MIX_FX_NAME s/masterchain/mix/@/fx/@/name
+MC_MIX_FX_BYPASS b/masterchain/mix/@/fx/@/bypass b/masterchain/mix/$/fx/@/bypass
+MC_MIX_FX_WETDRY n/masterchain/mix/@/fx/@/wetdry
+MC_MIX_FX_PARAM_VALUE n/masterchain/mix/@/fx/@/fxparam/@/value
+MC_SOURCE_NAME s/masterchain/mix/@/source/@/name
+MC_SOURCE_COLOR s/masterchain/mix/@/source/@/color
+MC_SOURCE_VOLUME n/masterchain/mix/@/source/@/volume f/masterchain/mix/@/source/@/volume/db s/masterchain/mix/@/source/@/volume/str
+MC_SOURCE_VOLUME n/masterchain/mix/$/source/$/volume f/masterchain/mix/$/source/$/volume/db
+MC_SOURCE_PAN n/masterchain/mix/@/source/@/pan n/masterchain/mix/$/source/$/pan
+MC_SOURCE_MUTE b/masterchain/mix/@/source/@/mute t/masterchain/mix/@/source/@/mute/toggle b/masterchain/mix/$/source/$/mute t/masterchain/mix/$/source/$/mute/toggle
+MC_SOURCE_SOLO b/masterchain/mix/@/source/@/solo t/masterchain/mix/@/source/@/solo/toggle b/masterchain/mix/$/source/$/solo t/masterchain/mix/$/source/$/solo/toggle
+MC_SOURCE_VU n/masterchain/mix/@/source/@/vu n/masterchain/mix/$/source/$/vu
+MC_SOURCE_VU_L n/masterchain/mix/@/source/@/vu/L
+MC_SOURCE_VU_R n/masterchain/mix/@/source/@/vu/R
+MC_SOURCE_FX_NAME s/masterchain/mix/@/source/@/fx/@/name
+MC_SOURCE_FX_BYPASS b/masterchain/mix/@/source/@/fx/@/bypass
+MC_SOURCE_FX_WETDRY n/masterchain/mix/@/source/@/fx/@/wetdry
+MC_SOURCE_FX_PARAM_VALUE n/masterchain/mix/@/source/@/fx/@/fxparam/@/value
 ";
 
 #[cfg(test)]

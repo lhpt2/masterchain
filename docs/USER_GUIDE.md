@@ -177,7 +177,12 @@ the mixer – each mix, then its sources – so `/track/2/volume 0.5` moves the 
 to its middle, `/track/2/mute 1` mutes it, `/track/1/fx/1/bypass 0` bypasses its first effect;
 `/master/…` is outputs 1/2. MasterChain's own messages: `/masterchain/output/<n>/volume|mute|bypass|chain`,
 `/masterchain/scene "Live"`, `/masterchain/mute` (safety mute), `/masterchain/refresh` (all feedback again), `/masterchain/volumekeys/volume|mute` (everything the volume keys change, as one fader: each moves by the same amount; feedback with their names), `/masterchain/track|output/<n>/color` (feedback: the colour as "#RRGGBB"), `/masterchain/group/<n>/mute` (the
-*n*-th mute group; `…/toggle` switches). Feedback goes to the host and
+*n*-th mute group; `…/toggle` switches). Mixes and sources also have addresses of their own,
+by number or by name: `/masterchain/mix/<n>/volume|volume/db|pan|mute|solo|vu|fx/<n>/…` (the
+*n*-th mix in the mixer's order), `/masterchain/mix/<n>/source/<n>/…` (a source by its place in
+its mix), and the same with names – `/masterchain/mix/Music/volume/db -6`,
+`/masterchain/mix/Stream/source/Spotify/mute/toggle` (spaces as `_`, any case); feedback goes to
+both. Feedback goes to the host and
 port set, or back to the device that sends – for every track, or as many as *Feedback for tracks* says. **modue** control decks: the MasterChain plugin
 ([lhpt2/masterchain-modue](https://github.com/lhpt2/masterchain-modue)) sends these messages (see its README). **MIDI**: choose what a control moves, press
 *Learn*, move the control; with a MIDI output chosen, motor faders and LEDs follow.

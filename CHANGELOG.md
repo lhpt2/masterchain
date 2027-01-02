@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- OSC: mixes and sources have addresses of their own besides the tracks – by number (`/masterchain/mix/2/volume`, `/masterchain/mix/1/source/3/mute`: the mixer's order, a source's place in its mix) and by name (`/masterchain/mix/Music/volume/db`, `/masterchain/mix/Stream/source/Spotify/solo`; spaces as `_`, any case): volume, pan, mute, solo, meters, effects; with feedback to both, and in MIDI learning's list.
 - Mixer: a source gets as many strips as channels actually play – a stereo or mono application on a device of 16 channels is one stereo strip (it got six), 5.1 six; after 10 s of sound on fewer channels it goes back (a pause keeps them), and its mix with it (back to two meters). A multichannel source's strip has the "6 ch" menu too, like a stereo one's "2 ch".
 - Mixer: a multichannel mix's strip has a meter per channel (6 for 5.1, 8 for 7.1) instead of two showing only its first pair; its fader sets all its channels, as before.
 - Mixer: a mono output's strip and a multichannel source's channel strips (L, R, C, LFE, …) have one meter instead of two – they are one channel each.

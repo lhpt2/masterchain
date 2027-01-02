@@ -111,8 +111,12 @@ package final class RemoteControl {
     private struct Command: Decodable {
         package enum Target: Decodable {
             case track(Int), master, output(Int), volumeKeys
+            /// A mix (1-based in the mixer's order), a source (1-based in its mix), or either by name.
+            case mix(Int), source(mix: Int, source: Int), mixNamed(String), sourceNamed(mix: String, source: String)
 
-            private enum Keys: String, CodingKey { case track, output }
+            private enum Keys: String, CodingKey { case track, output, mix, source, mixNamed, sourceNamed }
+            private struct Numbered: Decodable { var mix: Int; var source: Int }
+            private struct Named: Decodable { var mix: String; var source: String }
 
             package init(from decoder: Decoder) throws {
                 if let text = try? decoder.singleValueContainer().decode(String.self) {
@@ -125,6 +129,18 @@ package final class RemoteControl {
                 let c = try decoder.container(keyedBy: Keys.self)
                 if let n = try c.decodeIfPresent(Int.self, forKey: .track) {
                     self = .track(n); return
+                }
+                if let n = try c.decodeIfPresent(Int.self, forKey: .mix) {
+                    self = .mix(n); return
+                }
+                if let s = try c.decodeIfPresent(Numbered.self, forKey: .source) {
+                    self = .source(mix: s.mix, source: s.source); return
+                }
+                if let name = try c.decodeIfPresent(String.self, forKey: .mixNamed) {
+                    self = .mixNamed(name); return
+                }
+                if let s = try c.decodeIfPresent(Named.self, forKey: .sourceNamed) {
+                    self = .sourceNamed(mix: s.mix, source: s.source); return
                 }
                 self = try .output(c.decode(Int.self, forKey: .output))
             }
@@ -164,7 +180,43 @@ package final class RemoteControl {
             guard n >= 1, n <= tracks.count else { return nil }
             let t = tracks[n - 1]
             return t.source.map { .source($0, mix: t.mix) } ?? .mix(t.mix)
+        case let .mix(n):
+            return mix(number: n).map { .mix($0.id) }
+        case let .source(m, s):
+            guard let mix = mix(number: m), s >= 1, s <= mix.sources.count else { return nil }
+            return .source(mix.sources[s - 1].id, mix: mix.id)
+        case let .mixNamed(name):
+            return mix(named: name).map { .mix($0.id) }
+        case let .sourceNamed(m, name):
+            guard let model, let mix = mix(named: m),
+                  let source = mix.sources.first(where: { Self.sameName(model.sourceName($0.kind), name) }) else { return nil }
+            return .source(source.id, mix: mix.id)
         }
+    }
+
+    /// The mixes in the mixer's order (their numbers in OSC, from 1).
+    private var orderedMixes: [InputMix] {
+        guard let model else { return [] }
+        return model.mixerOrder.compactMap { id in model.inputMixes.first { $0.id == id } }
+    }
+
+    private func mix(number n: Int) -> InputMix? {
+        let mixes = orderedMixes
+        return n >= 1 && n <= mixes.count ? mixes[n - 1] : nil
+    }
+
+    private func mix(named name: String) -> InputMix? {
+        guard let model else { return nil }
+        return orderedMixes.first { Self.sameName(model.displayName(ofMix: $0.id), name) }
+    }
+
+    /// A name as an OSC address part has it (spaces as `_`, slashes as `-`), any case.
+    private static func sameName(_ name: String, _ address: String) -> Bool {
+        func key(_ s: String) -> String {
+            s.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: " ", with: "_")
+                .replacingOccurrences(of: "/", with: "-").lowercased()
+        }
+        return key(name) == key(address)
     }
 
     private func refreshTracks() {
@@ -428,6 +480,9 @@ package final class RemoteControl {
         package var safetyMuted: Bool
         package var muteGroups: [Bool]
         package var volumeKeys: Strip
+        /// The mixes in the mixer's order with their sources (their own addresses).
+        package struct MixStrips: Encodable { var strip: Strip; var sources: [Strip] }
+        package var mixes: [MixStrips]
     }
 
     /// The meters as feedback sends them: peaks taken as the second reader of the engine's meters
@@ -460,31 +515,43 @@ package final class RemoteControl {
         return PairColor.hex(NSColor(model.pairColorValue(index)))
     }
 
+    /// A track's strip (a mix, or a source in it), with its meters (read: they reset).
+    private func trackStrip(_ track: (mix: UUID, source: UUID?)) -> State.Strip? {
+        guard let model, let mix = model.inputMixes.first(where: { $0.id == track.mix }) else { return nil }
+        if let sourceID = track.source {
+            guard let source = mix.sources.first(where: { $0.id == sourceID }) else { return nil }
+            var strip = State.Strip(name: model.sourceName(source.kind),
+                                    position: FaderCurve.position(source.gainDB, range: MixSource.gainRange), db: source.gainDB,
+                                    pan: source.pan, muted: source.muted, solo: source.solo,
+                                    fx: effects(model.sourceChain(of: source)))
+            strip.color = color(ofMix: mix.id)
+            // a source's level after its chain (shared by the mixes it is in)
+            let peaks = model.sourceIndex(source.chainKey)
+                .map { model.router.takeSourceMeters($0, reader: .remote) } ?? (0, 0)
+            return withMeters(strip, falling(peaks, key: "source-" + source.chainKey))
+        }
+        var strip = State.Strip(name: model.displayName(ofMix: mix.id),
+                                position: FaderCurve.position(mix.volumeDB, range: InputMix.volumeRange), db: mix.volumeDB,
+                                pan: mix.pan, muted: mix.muted, solo: mix.solo, fx: effects(model.mixChain(of: mix.id)))
+        strip.color = color(ofMix: mix.id)
+        let peaks = model.inputMixes.firstIndex(where: { $0.id == mix.id })
+            .map { model.router.takeMixMeters($0, reader: .remote) } ?? (0, 0)
+        return withMeters(strip, falling(peaks, key: "mix-\(mix.id)"))
+    }
+
     private func state() -> State? {
         guard let model else { return nil }
         refreshTracks()
-        let strips: [State.Strip] = tracks.compactMap { track in
-            guard let mix = model.inputMixes.first(where: { $0.id == track.mix }) else { return nil }
-            if let sourceID = track.source {
-                guard let source = mix.sources.first(where: { $0.id == sourceID }) else { return nil }
-                let strip = State.Strip(name: model.sourceName(source.kind),
-                                        position: FaderCurve.position(source.gainDB, range: MixSource.gainRange), db: source.gainDB,
-                                        pan: source.pan, muted: source.muted, solo: source.solo,
-                                        fx: effects(model.sourceChain(of: source)))
-                // a source's level after its chain (shared by the mixes it is in)
-                let peaks = model.sourceIndex(source.chainKey)
-                    .map { model.router.takeSourceMeters($0, reader: .remote) } ?? (0, 0)
-                var colored = strip
-                colored.color = color(ofMix: mix.id)
-                return withMeters(colored, falling(peaks, key: "source-" + source.chainKey))
-            }
-            var strip = State.Strip(name: model.displayName(ofMix: mix.id),
-                                    position: FaderCurve.position(mix.volumeDB, range: InputMix.volumeRange), db: mix.volumeDB,
-                                    pan: mix.pan, muted: mix.muted, solo: mix.solo, fx: effects(model.mixChain(of: mix.id)))
-            strip.color = color(ofMix: mix.id)
-            let peaks = model.inputMixes.firstIndex(where: { $0.id == mix.id })
-                .map { model.router.takeMixMeters($0, reader: .remote) } ?? (0, 0)
-            return withMeters(strip, falling(peaks, key: "mix-\(mix.id)"))
+        // Each strip once (reading the meters resets them): the tracks, then the mixes' own.
+        var byID: [UUID: State.Strip] = [:]
+        let strips: [State.Strip] = tracks.compactMap { track -> State.Strip? in
+            let strip = trackStrip(track)
+            if let strip { byID[track.source ?? track.mix] = strip }
+            return strip
+        }
+        let mixes = orderedMixes.map { mix in
+            State.MixStrips(strip: byID[mix.id] ?? State.Strip(name: model.displayName(ofMix: mix.id), position: 0, db: 0, muted: false),
+                            sources: mix.sources.compactMap { byID[$0.id] })
         }
         let volumes = model.pairVolumes
         let channels = model.router.takeChannelMeters(reader: .remote)
@@ -503,7 +570,8 @@ package final class RemoteControl {
         return State(tracks: limit > 0 ? Array(strips.prefix(limit)) : strips, outputs: outputs, chainBypassed: (0 ..< model.pairCount).map { model.isChainBypassed($0) },
                      safetyMuted: model.safetyMute, muteGroups: model.mixerGroups.filter { $0.kind == .mute }.map(\.muted),
                      volumeKeys: model.volumeKeysState().map { State.Strip(name: $0.label, position: $0.level, db: 0, muted: $0.muted) }
-                        ?? State.Strip(name: "", position: 0, db: 0, muted: false))
+                        ?? State.Strip(name: "", position: 0, db: 0, muted: false),
+                     mixes: mixes)
     }
 
     private func sendFeedback() {
@@ -705,6 +773,17 @@ package final class RemoteControl {
             let n = i + 1
             for (what, path) in [("volume", "volume"), ("mute", "mute/toggle"), ("solo", "solo/toggle"), ("pan", "pan")] {
                 out.append(("\(n) \(name) – \(what)", "/track/\(n)/\(path)"))
+            }
+        }
+        // The mixes and their sources by their own addresses (by number; by name works too).
+        for (m, mix) in orderedMixes.enumerated() {
+            let name = model.displayName(ofMix: mix.id)
+            out.append((String(localized: "Mix \(m + 1) \(name) – volume"), "/masterchain/mix/\(m + 1)/volume"))
+            out.append((String(localized: "Mix \(m + 1) \(name) – mute"), "/masterchain/mix/\(m + 1)/mute/toggle"))
+            for (i, source) in mix.sources.enumerated() {
+                let title = "\(name) / \(model.sourceName(source.kind))"
+                out.append((String(localized: "Source \(title) – volume"), "/masterchain/mix/\(m + 1)/source/\(i + 1)/volume"))
+                out.append((String(localized: "Source \(title) – mute"), "/masterchain/mix/\(m + 1)/source/\(i + 1)/mute/toggle"))
             }
         }
         out.append((String(localized: "Master – volume"), "/master/volume"))

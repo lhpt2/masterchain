@@ -1027,3 +1027,7 @@
 "Off for the next movement" = "Für die nächste Bewegung aus";
 "Link on again" = "Link wieder an";
 "Leave the link" = "Aus dem Link austreten";
+"Mix %lld %@ – volume" = "Mix %1$lld %2$@ – Lautstärke";
+"Mix %lld %@ – mute" = "Mix %1$lld %2$@ – Mute";
+"Source %@ – volume" = "Quelle %@ – Lautstärke";
+"Source %@ – mute" = "Quelle %@ – Mute";

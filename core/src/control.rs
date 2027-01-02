@@ -12,8 +12,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 /// What a command is about.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Target {
     /// A track, 1-based.
     Track(u32),
@@ -23,6 +23,14 @@ pub enum Target {
     Output(u32),
     /// Everything the volume keys change (output pairs and mixes ticked for them).
     VolumeKeys,
+    /// A mix, 1-based in the mixer's order.
+    Mix(u32),
+    /// A source, 1-based in its mix.
+    Source { mix: u32, source: u32 },
+    /// A mix by its name (as in an address: spaces as `_`; any case).
+    MixNamed(String),
+    /// A source by its mix's name and its own.
+    SourceNamed { mix: String, source: String },
 }
 
 /// A command from outside. `None` for on/off: toggle. Positions are 0…1 as the control in the
@@ -73,10 +81,29 @@ fn switch(kind: char, message: &Message) -> Option<Option<bool>> {
 
 /// The command an OSC message gives under a pattern config (`None`: none, or feedback-only).
 pub fn command(config: &Config, message: &Message) -> Option<Command> {
-    let (action, pattern, t) = config.find(&message.address)?;
+    let (action, pattern, t, names) = config.find_named(&message.address)?;
     let kind = pattern.kind;
     let text = || message.args.first().and_then(Arg::text);
-    let track = |i: usize| t.get(i).copied().map(Target::Track);
+    // A mix's or source's own action: as a track's, on it (its targets after it as a track's
+    // after the track: an effect, a parameter).
+    let mut own: Option<Target> = None;
+    let mut t = t;
+    let owned_action;
+    let action = if let Some((rest, source)) = action.strip_prefix("MC_MIX_").map(|r| (r, false)).or_else(|| action.strip_prefix("MC_SOURCE_").map(|r| (r, true))) {
+        let (target, taken) = match (source, names.as_slice()) {
+            (false, [name]) => (Target::MixNamed(name.clone()), 0),
+            (true, [mix, name]) => (Target::SourceNamed { mix: mix.clone(), source: name.clone() }, 0),
+            (false, _) => (Target::Mix(*t.first()?), 1),
+            (true, _) => (Target::Source { mix: *t.first()?, source: *t.get(1)? }, 2),
+        };
+        own = Some(target);
+        t = std::iter::once(0).chain(t.into_iter().skip(taken)).collect();
+        owned_action = if rest.starts_with("FX_") { rest.to_string() } else { format!("TRACK_{rest}") };
+        owned_action.as_str()
+    } else {
+        action
+    };
+    let track = |i: usize| if i == 0 && own.is_some() { own.clone() } else { t.get(i).copied().map(Target::Track) };
     let output = |i: usize| t.get(i).copied().map(Target::Output);
     let fx_target = |action: &str| if action.starts_with("MC_OUTPUT") { output(0) } else { track(0) };
     Some(match action {
@@ -186,6 +213,14 @@ pub struct FxState {
     pub wet: f64,
 }
 
+/// A mix's strip and its sources', for feedback.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MixStrips {
+    pub strip: Strip,
+    pub sources: Vec<Strip>,
+}
+
 /// The state the app reports.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -198,6 +233,9 @@ pub struct State {
     pub mute_groups: Vec<bool>,
     /// What the volume keys change, as one strip: their names, the loudest level, muted if all are.
     pub volume_keys: Strip,
+    /// The mixes in the mixer's order, each with its sources: for the mixes' and sources' own
+    /// addresses (by number and by name).
+    pub mixes: Vec<MixStrips>,
 }
 
 fn db_text(db: f64) -> String {
@@ -220,20 +258,26 @@ fn pan_text(pan: f64) -> String {
 /// Feedback for one strip: each value whose action has patterns for `targets` (one more for
 /// effects), when it changed since `old`.
 fn strip_feedback(config: &Config, out: &mut Vec<Message>, kind: &str, targets: &[u32], new: &Strip, old: Option<&Strip>) {
+    named_strip_feedback(config, out, kind, targets, &[], new, old);
+}
+
+/// The same, to addresses with names (`$`) too.
+fn named_strip_feedback(config: &Config, out: &mut Vec<Message>, kind: &str, targets: &[u32], names: &[String], new: &Strip, old: Option<&Strip>) {
     let action = |name: &str| match kind {
         "MASTER" => format!("MASTER_{name}"),
         "MC_VOLUME_KEYS" => format!("MC_VOLUME_KEYS_{name}"),
         "TRACK" => format!("TRACK_{name}"),
+        "MC_MIX" | "MC_SOURCE" => format!("{kind}_{name}"),
         _ => format!("MC_OUTPUT_{name}"),
     };
     let fx_action = |name: &str| match kind {
-        "MC_OUTPUT" => format!("MC_OUTPUT_FX_{name}"),
+        "MC_OUTPUT" | "MC_MIX" | "MC_SOURCE" => format!("{kind}_FX_{name}"),
         _ => format!("FX_{name}"),
     };
     let mut send = |action: String, targets: &[u32], f: &dyn Fn(char) -> Option<Arg>| {
-        for p in config.patterns(&action, targets.len()) {
+        for p in config.patterns_named(&action, targets.len(), names.len()) {
             if let Some(arg) = f(p.kind) {
-                out.push(Message::new(p.address(targets), vec![arg]));
+                out.push(Message::new(p.address_named(targets, names), vec![arg]));
             }
         }
     };
@@ -321,6 +365,28 @@ pub fn feedback(config: &Config, old: Option<&State>, new: &State) -> Vec<Messag
         strip_feedback(config, &mut out, "MC_OUTPUT", &[i as u32 + 1], strip, before);
     }
     strip_feedback(config, &mut out, "MC_VOLUME_KEYS", &[], &new.volume_keys, old.map(|o| &o.volume_keys));
+    // The mixes and sources of their own: by number, and by name (a renamed one: all anew).
+    for (m, mix) in new.mixes.iter().enumerate() {
+        let before = old.and_then(|o| o.mixes.get(m));
+        let number = m as u32 + 1;
+        strip_feedback(config, &mut out, "MC_MIX", &[number], &mix.strip, before.map(|b| &b.strip));
+        let renamed = before.is_none_or(|b| b.strip.name != mix.strip.name);
+        let mix_name = [mix.strip.name.clone()];
+        named_strip_feedback(config, &mut out, "MC_MIX", &[], &mix_name, &mix.strip, if renamed { None } else { before.map(|b| &b.strip) });
+        for (s, source) in mix.sources.iter().enumerate() {
+            let was = before.and_then(|b| b.sources.get(s));
+            strip_feedback(config, &mut out, "MC_SOURCE", &[number, s as u32 + 1], source, was);
+            let names = [mix.strip.name.clone(), source.name.clone()];
+            let fresh = renamed || was.is_none_or(|w| w.name != source.name);
+            named_strip_feedback(config, &mut out, "MC_SOURCE", &[], &names, source, if fresh { None } else { was });
+        }
+        // sources gone: their names cleared
+        if let Some(b) = before {
+            for s in mix.sources.len()..b.sources.len() {
+                strip_feedback(config, &mut out, "MC_SOURCE", &[number, s as u32 + 1], &Strip::default(), None);
+            }
+        }
+    }
     for (i, on) in new.chain_bypassed.iter().enumerate() {
         if old.is_none_or(|o| o.chain_bypassed.get(i) != Some(on)) {
             for p in config.patterns("MC_OUTPUT_CHAIN_BYPASS", 1) {
@@ -541,7 +607,7 @@ mod tests {
     fn feedback_sends_what_changed() {
         let c = Config::default_config();
         let strip = |name: &str, position: f64| Strip { name: name.into(), position, db: -6.0, fx: vec![FxState { name: "EQ".into(), bypassed: false, wet: 1.0 }], ..Default::default() };
-        let state = State { tracks: vec![strip("Stream", 0.7), strip("Mic", 0.5)], outputs: vec![strip("Monitors", 0.9)], chain_bypassed: vec![false], safety_muted: false, mute_groups: vec![true], volume_keys: Strip::default() };
+        let state = State { tracks: vec![strip("Stream", 0.7), strip("Mic", 0.5)], outputs: vec![strip("Monitors", 0.9)], chain_bypassed: vec![false], safety_muted: false, mute_groups: vec![true], volume_keys: Strip::default(), mixes: vec![] };
         let all = feedback(&c, None, &state);
         let has = |m: &[Message], a: &str| m.iter().any(|m| m.address == a);
         assert!(has(&all, "/track/1/name") && has(&all, "/track/2/volume") && has(&all, "/track/2/fx/1/name"));
@@ -634,5 +700,37 @@ mod tests {
         assert!(out.iter().any(|m| m.address == "/masterchain/track/1/color" && m.args == vec![Arg::Str("#FF3B30".into())]));
         assert!(out.iter().any(|m| m.address == "/masterchain/output/1/color" && m.args == vec![Arg::Str("#FF3B30".into())]));
         assert!(out.iter().any(|m| m.address == "/masterchain/group/2/mute" && m.args == vec![Arg::Int(1)]));
+    }
+
+    #[test]
+    fn mixes_and_sources_by_number_and_by_name() {
+        let c = Config::default_config();
+        let m = |a: &str, args: Vec<Arg>| command(&c, &msg(a, args));
+        assert_eq!(m("/masterchain/mix/2/volume", vec![Arg::Float(0.5)]), Some(Command::Volume { target: Target::Mix(2), position: Some(0.5), db: None }));
+        assert_eq!(m("/masterchain/mix/Music/volume/db", vec![Arg::Float(-6.0)]), Some(Command::Volume { target: Target::MixNamed("Music".into()), position: None, db: Some(-6.0) }));
+        assert_eq!(m("/masterchain/mix/1/source/3/mute/toggle", vec![]), Some(Command::Mute { target: Target::Source { mix: 1, source: 3 }, on: None }));
+        assert_eq!(
+            m("/masterchain/mix/Stream/source/Spotify/solo", vec![Arg::Int(1)]),
+            Some(Command::Solo { target: Target::SourceNamed { mix: "Stream".into(), source: "Spotify".into() }, on: Some(true) })
+        );
+        assert_eq!(m("/masterchain/mix/2/fx/3/bypass", vec![Arg::Int(0)]), Some(Command::FxBypass { target: Target::Mix(2), fx: 3, bypassed: Some(true) }));
+        assert_eq!(m("/masterchain/mix/Music/fx/1/bypass", vec![Arg::Int(1)]), Some(Command::FxBypass { target: Target::MixNamed("Music".into()), fx: 1, bypassed: Some(false) }));
+        assert_eq!(
+            m("/masterchain/mix/1/source/2/fx/1/fxparam/4/value", vec![Arg::Float(0.5)]),
+            Some(Command::FxParam { target: Target::Source { mix: 1, source: 2 }, fx: 1, param: 4, position: 0.5 })
+        );
+        // tracks as before
+        assert_eq!(m("/track/2/volume", vec![Arg::Float(0.5)]), Some(Command::Volume { target: Target::Track(2), position: Some(0.5), db: None }));
+        // as JSON for the app
+        let json = crate::json::to_string(&Command::Mute { target: Target::SourceNamed { mix: "A".into(), source: "B".into() }, on: None }).unwrap();
+        assert!(json.contains("sourceNamed"), "{json}");
+        // feedback to both
+        let strip = |name: &str| Strip { name: name.into(), position: 0.5, db: -6.0, ..Default::default() };
+        let state = State { mixes: vec![MixStrips { strip: strip("Stream Mix"), sources: vec![strip("Spotify")] }], ..Default::default() };
+        let all = feedback(&c, None, &state);
+        for a in ["/masterchain/mix/1/volume", "/masterchain/mix/1/name", "/masterchain/mix/Stream_Mix/volume", "/masterchain/mix/1/source/1/volume/db", "/masterchain/mix/Stream_Mix/source/Spotify/mute"] {
+            assert!(all.iter().any(|m| m.address == a), "{a} missing");
+        }
+        assert!(feedback(&c, Some(&state), &state).is_empty());
     }
 }

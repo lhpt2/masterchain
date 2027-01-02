@@ -94,10 +94,14 @@ public enum OutputStripOrder {
         return order.filter { pairs.contains($0) && seen.insert($0).inserted } + pairs.filter { !order.contains($0) }
     }
 
-    /// The order with a pair put before another (nil: at the end), of those shown.
+    /// The order with a pair dropped on another (nil: at the end), of those shown: dragged to
+    /// the left, before it; to the right, after it (so a neighbour swaps places).
     public static func moving(_ pair: Int, before other: Int?, in pairs: [Int], order: [Int]) -> [Int] {
-        var shown = ordered(pairs, by: order).filter { $0 != pair }
-        shown.insert(pair, at: other.flatMap { shown.firstIndex(of: $0) } ?? shown.endIndex)
+        let current = ordered(pairs, by: order)
+        let rightward = other.flatMap { o in current.firstIndex(of: o).map { $0 > (current.firstIndex(of: pair) ?? 0) } } ?? false
+        var shown = current.filter { $0 != pair }
+        let target = other.flatMap { shown.firstIndex(of: $0) }.map { rightward ? $0 + 1 : $0 } ?? shown.endIndex
+        shown.insert(pair, at: target)
         // Pairs not shown now keep their places after them.
         return shown + order.filter { !shown.contains($0) }
     }

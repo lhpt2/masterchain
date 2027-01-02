@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+## 9.4 – 2027-01-02
+
 - Multichannel and upmixed strips show their source's input gain and polarity at the top, as a stereo strip does (for all their channels).
 - Fixed: a multichannel or upmixed source's input gain and polarity (set on its stereo strip) worked only on its first channel – its left was louder than its right. They work on all its channels now.
 - Upmix: the center is found per band (200 Hz – 1 kHz and 1 – 6 kHz, each with its own share; none below or above, so bass and air stay in L and R), all bands in phase (Linkwitz-Riley splits with allpasses), without latency. Fewer artefacts: a voice no longer pulls every other instrument into the center with it.

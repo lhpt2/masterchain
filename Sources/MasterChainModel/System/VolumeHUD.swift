@@ -18,16 +18,6 @@ package final class VolumeHUD {
 
         package var full: String { items.map(\.full).joined(separator: ", ") }
 
-        /// The names, each in its color.
-        func text(short: Bool) -> Text {
-            var text = Text("")
-            for (i, item) in items.enumerated() {
-                if i > 0 { text = text + Text(short ? " " : ", ") }
-                let name = Text(short ? item.short : item.full)
-                text = text + (item.color.map { name.foregroundColor($0) } ?? name)
-            }
-            return text
-        }
     }
 
     private final class State: ObservableObject {
@@ -173,6 +163,7 @@ package final class VolumeHUD {
     fileprivate static let padding: CGFloat = 20
     fileprivate static let nameFont = NSFont.systemFont(ofSize: 14, weight: .semibold)
     fileprivate static let minWidth: CGFloat = 260
+    fileprivate static let badgePadding: CGFloat = 6
     fileprivate static let maxWidth: CGFloat = 460
 
     /// "7/8 Motion Boom Plus": the pair's number (shown apart, quieter) and its name.
@@ -190,17 +181,21 @@ package final class VolumeHUD {
     /// The name on one line if the widest overlay holds it, else on two; linked strips a line more.
     fileprivate static func volumeSize(label: String, linked: Linked?, colored: Bool) -> NSSize {
         let parts = split(label)
-        let number = (parts.number.map { textWidth($0 + "  ", nameFont) } ?? 0) + (colored ? 16 : 0) // its color dot
+        // the number (on its color: a badge) and the gap, or the color's dot
+        let number = parts.number.map { textWidth($0, nameFont) + (colored ? 2 * badgePadding : 0) + 7 } ?? (colored ? 16 : 0)
         let name = number + textWidth(parts.name, nameFont)
         // Linked strips make it wider only as far as their short form needs (the names by the
         // name's width: shown in full where they fit, else short).
         let links = linked.map { linked in
-            textWidth(linked.items.map(\.short).joined(separator: " "), .systemFont(ofSize: NSFont.smallSystemFontSize)) + 22
+            linked.items.reduce(CGFloat(22)) { width, item in
+                width + textWidth(item.short, .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold))
+                    + (item.color == nil ? 0 : 2 * badgePadding) + 4
+            }
         } ?? 0
         let width = min(max(max(name, links) + 2 * padding, minWidth), maxWidth)
         let twoLines = name > width - 2 * padding
-        // icon 34, name 18 (36), bar row 16, spacing 12 each, linked 16
-        let height = 2 * padding + 34 + 12 + (twoLines ? 36 : 18) + 12 + 16 + (linked == nil ? 0 : 12 + 16)
+        // icon 34, name 20 (38), bar row 16, spacing 12 each, linked 18
+        let height = 2 * padding + 34 + 12 + (twoLines ? 38 : 20) + 12 + 16 + (linked == nil ? 0 : 12 + 18)
         return NSSize(width: width, height: height)
     }
 
@@ -249,6 +244,15 @@ package final class VolumeHUD {
             }
         }
 
+        private func linkedRow(_ linked: Linked, short: Bool) -> some View {
+            HStack(spacing: 4) {
+                ForEach(Array(linked.items.enumerated()), id: \.offset) { _, item in
+                    Badge(text: short ? item.short : item.full, color: item.color, font: .caption)
+                }
+            }
+            .lineLimit(1)
+        }
+
         private var volume: some View {
             let parts = VolumeHUD.split(state.label)
             let size = VolumeHUD.volumeSize(label: state.label, linked: state.linked, colored: state.color != nil)
@@ -260,15 +264,16 @@ package final class VolumeHUD {
                     // A click on the speaker: mute or unmute.
                     .onTapGesture { muteClicked() }
                     .help(state.toggleMute == nil ? "" : String(localized: "Click to mute or unmute"))
-                // What it is, in full (two lines if need be): its color, its number quieter,
-                // then its name.
+                // What it is, in full (two lines if need be): its number on its color (else a
+                // dot of it), then its name.
                 HStack(alignment: .firstTextBaseline, spacing: 7) {
-                    if let color = state.color {
+                    if let number = parts.number {
+                        Badge(text: number, color: state.color, font: Font(VolumeHUD.nameFont))
+                    } else if let color = state.color {
                         Circle().fill(color).frame(width: 9, height: 9)
                             .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
                     }
-                    ((parts.number.map { Text($0 + "  ").foregroundStyle(.secondary) } ?? Text(""))
-                        + Text(parts.name))
+                    Text(parts.name)
                         .font(Font(VolumeHUD.nameFont))
                         .lineLimit(2)
                         .multilineTextAlignment(.center)
@@ -298,9 +303,10 @@ package final class VolumeHUD {
                 if let linked = state.linked {
                     HStack(spacing: 4) {
                         Image(systemName: "link")
+                        // In full if they fit, else short – each on its color.
                         ViewThatFits(in: .horizontal) {
-                            linked.text(short: false).lineLimit(1)
-                            linked.text(short: true).lineLimit(1).truncationMode(.tail)
+                            linkedRow(linked, short: false)
+                            linkedRow(linked, short: true)
                         }
                     }
                     .font(.caption)
@@ -324,6 +330,37 @@ package final class VolumeHUD {
                 return "speaker.wave.2.fill"
             }
             return "speaker.wave.3.fill"
+        }
+    }
+
+    /// A number or name on its color (the mixer's), in white or black – whichever reads better
+    /// on it; without a color, plain and quieter.
+    fileprivate struct Badge: View {
+        let text: String
+        let color: Color?
+        let font: Font
+
+        var body: some View {
+            if let color {
+                Text(text)
+                    .font(font.monospacedDigit().weight(.semibold))
+                    .foregroundStyle(Self.readable(on: color))
+                    .padding(.horizontal, VolumeHUD.badgePadding)
+                    .padding(.vertical, 1)
+                    .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(color))
+                    .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(.white.opacity(0.35), lineWidth: 0.5))
+            } else {
+                Text(text)
+                    .font(font.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+        }
+
+        /// White on a dark color, black on a light one.
+        private static func readable(on color: Color) -> Color {
+            guard let rgb = NSColor(color).usingColorSpace(.sRGB) else { return .white }
+            let luminance = 0.2126 * rgb.redComponent + 0.7152 * rgb.greenComponent + 0.0722 * rgb.blueComponent
+            return luminance > 0.6 ? .black : .white
         }
     }
 }

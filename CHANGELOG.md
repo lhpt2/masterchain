@@ -11,7 +11,7 @@ version uses too.
 
 ## 9.5 – 2027-01-02
 
-- Volume overlay in the mixer's colors (color coding on): a dot in front of the name, the bar in its color, the linked strips' names each in its color.
+- Volume overlay in the mixer's colors (color coding on): its number on its color in front of the name (a dot where there is no number), the bar in its color, the linked strips each on its color – in white or black, whichever reads better.
 - Volume overlay redesigned: the name in full on a line of its own (two if need be), the pair's number quieter in front of it, the overlay as wide as the name needs (260–460 points; linked strips widen it only as far as their short form needs); the level with its percentage beside the bar; linked strips centered below.
 - Shorter names for channels of an interface that isn't there: "(n/a)" instead of "(missing)" (German too), and a channel the driver only numbers as the interface's name with the number – "Scarlett 1/2 (n/a)", was "Scarlett: Output 1/2 (missing)".
 - Volume overlay: linked strips that don't fit by name are shown short (outputs by their numbers, others abbreviated), so all of them are seen.

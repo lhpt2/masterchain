@@ -8,6 +8,8 @@ import SwiftUI
 /// (after the volume) – what the outputs play, as at a desk's master section.
 struct OutputsGroup: View {
     @Environment(RouterModel.self) private var model
+    /// The strips' places across the group (pair → its middle's x), for a drop.
+    @State private var middles: [Int: CGFloat] = [:]
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -16,14 +18,22 @@ struct OutputsGroup: View {
             let _ = model.outputOrderChanged
             ForEach(model.orderedOutputPairs, id: \.self) { pair in
                 OutputStrip(pair: pair)
-                    .dropDestination(for: String.self) { items, _ in
-                        guard let item = items.first(where: { $0.hasPrefix(RouterModel.outputDragPrefix) }),
-                              let moved = Int(item.dropFirst(RouterModel.outputDragPrefix.count)), moved != pair
-                        else { return false }
-                        model.moveOutputStrip(moved, before: pair)
-                        return true
-                    }
+                    .background(GeometryReader { geo in
+                        Color.clear.preference(key: OutputMiddles.self, value: [pair: geo.frame(in: .named("outputs")).midX])
+                    })
             }
+        }
+        .coordinateSpace(name: "outputs")
+        .onPreferenceChange(OutputMiddles.self) { middles = $0 }
+        // A strip dropped anywhere on the group: onto the one nearest to where it was let go.
+        .dropDestination(for: String.self) { items, location in
+            guard let item = items.first(where: { $0.hasPrefix(RouterModel.outputDragPrefix) }),
+                  let moved = Int(item.dropFirst(RouterModel.outputDragPrefix.count)),
+                  let target = middles.min(by: { abs($0.value - location.x) < abs($1.value - location.x) })?.key,
+                  target != moved
+            else { return false }
+            model.moveOutputStrip(moved, before: target)
+            return true
         }
         .padding(6)
         .frame(maxHeight: .infinity, alignment: .top)
@@ -141,9 +151,24 @@ struct OutputStrip: View {
             #endif
             Button("Post-fader effects…") { model.showEffectsEditor(pair: model.postChain(pair)) }
             Divider()
+            let order = model.orderedOutputPairs
+            let position = order.firstIndex(of: pair) ?? 0
+            Button("Move left") { model.moveOutputStrip(pair, before: order[position - 1]) }
+                .disabled(position == 0)
+            Button("Move right") { model.moveOutputStrip(pair, before: order[position + 1]) }
+                .disabled(position >= order.count - 1)
+            Divider()
             MixGroupsMenu(mix: stripID)
             RecallSafeToggle(key: RouterModel.recallSafeKey(pair: pair))
         }
+    }
+}
+
+/// The output strips' middles (pair → x in the group), for dropping one.
+private struct OutputMiddles: PreferenceKey {
+    static let defaultValue: [Int: CGFloat] = [:]
+    static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) {
+        value.merge(nextValue()) { $1 }
     }
 }
 

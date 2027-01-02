@@ -1,3 +1,4 @@
+import AppKit
 import MasterChainAudio
 import MasterChainCore
 import MasterChainModel
@@ -238,12 +239,18 @@ struct GroupColumn: View {
                         MuteGroupButton(group: group)
                     }
                     if linked {
-                        // Click: mimic (to its value) → VCA (the others by as many dB) → off for
-                        // one movement (then as it was).
+                        // Click: mimic (to its value) or VCA (the others by as many dB). ⌥-click:
+                        // off for one movement, its mode kept.
                         let vca = model.isVCA(member)
                         let off = model.linksSuspended.contains(member)
                         Button {
-                            model.cycleLinkMode(member)
+                            if NSEvent.modifierFlags.contains(.option) {
+                                model.toggleLinkSuspended(member)
+                            } else if off {
+                                model.toggleLinkSuspended(member)
+                            } else {
+                                model.setVCA(member, !vca)
+                            }
                         } label: {
                             VStack(spacing: 0) {
                                 Image(systemName: off ? "personalhotspot.slash" : "link").font(.caption2)
@@ -254,11 +261,19 @@ struct GroupColumn: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .contextMenu {
+                            Picker("Link", selection: Binding(get: { vca }, set: { model.setVCA(member, $0) })) {
+                                Text("Mimic: the others to its value").tag(false)
+                                Text("VCA: the others by as many dB").tag(true)
+                            }
+                            .pickerStyle(.inline)
+                            Toggle("Off for the next movement", isOn: Binding(get: { off }, set: { _ in model.toggleLinkSuspended(member) }))
+                        }
                         .help(off
-                            ? Text("Link off for the next movement of this fader: it moves alone, then the link is back. Click: mimic")
+                            ? Text("Link off for the next movement of this fader: it moves alone, then the link is back as it was. Click: on again")
                             : vca
-                            ? Text("Linked as VCA: moving this fader moves the others by as many dB, keeping their distances. Click: off for one movement")
-                            : Text("Linked (mimic): moving this fader sets the others to its value. Click: VCA"))
+                            ? Text("Linked as VCA: moving this fader moves the others by as many dB, keeping their distances. Click: mimic; ⌥-click: off for one movement")
+                            : Text("Linked (mimic): moving this fader sets the others to its value. Click: VCA; ⌥-click: off for one movement"))
                         .accessibilityLabel(off ? Text("Fader link: off for one movement") : vca ? Text("Fader link: VCA") : Text("Fader link: mimic"))
                     }
                 }

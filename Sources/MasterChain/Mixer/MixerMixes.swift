@@ -150,10 +150,7 @@ struct MixStrip: View {
                     .fixedSize()
                 OutputPairsMenu(mix: mix)
                 #if MULTICHANNEL
-                    // Only while it shows as multichannel (its wide sources shown).
-                    if model.showsWide(mix) {
-                        ChannelMatrixButton(mix: mix)
-                    }
+                    ChannelMatrixButton(mix: mix)
                 #endif
             }
             .frame(maxWidth: .infinity, minHeight: stripFooterHeight, maxHeight: stripFooterHeight, alignment: .topLeading)
@@ -390,9 +387,11 @@ struct ChannelMatrixButton: View {
                             }
                         }
                     }
-                    ForEach(0 ..< mix.channels, id: \.self) { channel in
+                    // Its channels as the mixer shows it: L/R while its wide sources are hidden.
+                    let rows = model.showsWide(mix) ? mix.channels : 2
+                    ForEach(0 ..< rows, id: \.self) { channel in
                         GridRow {
-                            Text(InputMix.channelName(channel, of: mix.channels)).font(.caption).gridColumnAlignment(.trailing)
+                            Text(InputMix.channelName(channel, of: rows)).font(.caption).gridColumnAlignment(.trailing)
                             ForEach(0 ..< outputs, id: \.self) { output in
                                 // A mono output's right channel: its left one.
                                 let routed = model.routedOutput(output)

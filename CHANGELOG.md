@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Volume overlay: a click on its speaker mutes or unmutes what it shows (the volume keys' outputs and mixes, or the fader a controller moved); it stays a moment longer.
 - Mixer: the volume keys' checkbox below the fader is on mix strips too (not only outputs), and narrow – a speaker instead of the words, the name in its tooltip – so it fits any strip.
 - Mixer, groups bar: *Volume keys* – a fixed group under the fader links with the output pairs and mixes the volume keys (and OSC) move, each by as much (as VCA); chosen in its menu, the same switches as the menu bar's and the settings'.
 - Mixer window, Audio tab: an *All settings…* button opens the settings window.

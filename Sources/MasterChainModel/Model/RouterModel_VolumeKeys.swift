@@ -126,7 +126,8 @@ extension RouterModel {
             if let first = keyMixes.first, let mix = inputMixes.first(where: { $0.id == first }) {
                 hud.show(level: MixVolumeStep.level(ofDB: mix.volumeDB), muted: mix.muted,
                          label: keyMixes.map { displayName(ofMix: $0) }.joined(separator: " · "),
-                         linked: linkedOverlayNames(of: keyMixes))
+                         linked: linkedOverlayNames(of: keyMixes),
+                         toggleMute: { [weak self] in self?.setVolumeKeysMuted(nil) })
             }
             return true
         }
@@ -139,7 +140,8 @@ extension RouterModel {
         if let summary = Volume.summary(changed) {
             let pairs = changed.indices.filter { changed[$0].followsVolumeKeys }
             hud.show(level: summary.level, muted: summary.muted, label: pairs.map(pairLabel).joined(separator: " · "),
-                     linked: linkedOverlayNames(of: pairs.map(Self.outputStripID) + keyMixes))
+                     linked: linkedOverlayNames(of: pairs.map(Self.outputStripID) + keyMixes),
+                     toggleMute: { [weak self] in self?.setVolumeKeysMuted(nil) })
         }
         return true
     }

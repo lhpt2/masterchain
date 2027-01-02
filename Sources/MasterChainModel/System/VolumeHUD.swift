@@ -11,6 +11,8 @@ package final class VolumeHUD {
         @Published package var label = ""
         /// The linked strips whose faders moved with it (nil: none).
         @Published package var linked: String?
+        /// Mutes or unmutes what it shows (a click on its speaker); nil: not clickable.
+        var toggleMute: (() -> Void)?
         /// A notice instead of a volume (undo, redo), with its symbol.
         @Published package var message: String?
         @Published package var symbol = ""
@@ -22,7 +24,9 @@ package final class VolumeHUD {
     /// Incremented on every `show`, so a fade-out from an older call doesn't hide a newer one.
     private var generation = 0
 
-    package func show(level: Double, muted: Bool, label: String, linked: String? = nil) {
+    package func show(level: Double, muted: Bool, label: String, linked: String? = nil,
+                      toggleMute: (() -> Void)? = nil) {
+        state.toggleMute = toggleMute
         state.message = nil
         state.level = level
         state.muted = muted
@@ -33,6 +37,7 @@ package final class VolumeHUD {
 
     /// A short notice (undo, redo) in the same place.
     package func show(message: String, symbol: String) {
+        state.toggleMute = nil
         state.message = message
         state.symbol = symbol
         present()
@@ -42,6 +47,8 @@ package final class VolumeHUD {
         let panel = panel ?? makePanel()
         self.panel = panel
         position(panel)
+        // Clickable only where its speaker mutes something.
+        panel.ignoresMouseEvents = state.message != nil || state.toggleMute == nil
         panel.alphaValue = 1
         panel.orderFrontRegardless()
 
@@ -53,6 +60,14 @@ package final class VolumeHUD {
             guard !Task.isCancelled else { return }
             self?.fadeOut(generation: current)
         }
+    }
+
+    /// Its speaker clicked: mutes or unmutes what it shows, and stays a moment longer.
+    private func muteClicked() {
+        guard let toggle = state.toggleMute else { return }
+        toggle()
+        state.muted.toggle()
+        present()
     }
 
     private func fadeOut(generation current: Int) {
@@ -77,8 +92,9 @@ package final class VolumeHUD {
         panel.hasShadow = true
         panel.level = .statusBar
         panel.ignoresMouseEvents = true
+        panel.becomesKeyOnlyIfNeeded = true
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
-        panel.contentView = NSHostingView(rootView: HUDView(state: state))
+        panel.contentView = NSHostingView(rootView: HUDView(state: state) { [weak self] in self?.muteClicked() })
         return panel
     }
 
@@ -91,6 +107,7 @@ package final class VolumeHUD {
 
     private struct HUDView: View {
         @ObservedObject package var state: State
+        let muteClicked: () -> Void
 
         package var body: some View {
             if let message = state.message {
@@ -115,7 +132,11 @@ package final class VolumeHUD {
             VStack(spacing: 10) {
                 Image(systemName: icon)
                     .font(.system(size: 30, weight: .medium))
-                    .frame(height: 34)
+                    .frame(width: 60, height: 34)
+                    .contentShape(Rectangle())
+                    // A click on the speaker: mute or unmute.
+                    .onTapGesture { muteClicked() }
+                    .help(state.toggleMute == nil ? "" : String(localized: "Click to mute or unmute"))
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Capsule().fill(Color.primary.opacity(0.15))

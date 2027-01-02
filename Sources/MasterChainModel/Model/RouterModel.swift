@@ -199,8 +199,13 @@ package final class RouterModel {
 
     /// The sources of all mixes with their chains, each chain once (the engine's order; their
     /// chains are `sourceChain(index)`).
+    /// (Asked by the views many times per redraw: kept until the mixes, the groups or the
+    /// inputs that would feed back change – where `sourceIndexCache` is let go too.)
     package var mixSources: [InputMixStorage.Source] {
-        InputMixStorage.sources(engineMixes)
+        if mixSourcesCache == nil {
+            mixSourcesCache = InputMixStorage.sources(engineMixes)
+        }
+        return mixSourcesCache ?? []
     }
 
     /// The mixes saved a moment after a run of changes.
@@ -481,7 +486,13 @@ package final class RouterModel {
 
     /// A mix source's place in the engine (`mixSources`) by its chain key – worked out once per
     /// change of the mixes, not per meter and frame (nil: anew).
-    @ObservationIgnored package var sourceIndexCache: [String: Int]?
+    @ObservationIgnored package var sourceIndexCache: [String: Int]? {
+        didSet { if sourceIndexCache == nil { mixSourcesCache = nil } }
+    }
+    /// `mixSources`, kept (let go with `sourceIndexCache`).
+    @ObservationIgnored package var mixSourcesCache: [InputMixStorage.Source]?
+    /// `runningApps`, kept a second (macOS is asked about every application).
+    @ObservationIgnored package var runningAppsRead: (time: Date, apps: [(bundleID: String, name: String)]) = (.distantPast, [])
 
     /// Peaks as meters show them: falling by 20 dB/s. (Each meter is read by one view.)
     /// The output channels' peaks, taken once for all strips (the engine resets them when read).

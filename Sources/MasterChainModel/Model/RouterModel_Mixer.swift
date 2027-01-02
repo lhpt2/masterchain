@@ -478,6 +478,9 @@ extension RouterModel {
     /// Applications that are running now and can be added to a mix (regular apps, not
     /// MasterChain, and programs without an app that use audio), by name.
     package func runningApps() -> [(bundleID: String, name: String)] {
+        // Asked by the views on every redraw: kept a second.
+        let now = Date()
+        if now.timeIntervalSince(runningAppsRead.time) < 1 { return runningAppsRead.apps }
         let own = Bundle.main.bundleIdentifier
         var seen = Set<String>()
         let apps = NSWorkspace.shared.runningApplications
@@ -491,8 +494,10 @@ extension RouterModel {
             guard seen.insert(id).inserted else { return nil }
             return (id, String(id.dropFirst(CA.executablePrefix.count)))
         }
-        return (apps + programs)
+        let sorted = (apps + programs)
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        runningAppsRead = (now, sorted)
+        return sorted
     }
 
     package func isAppRunning(_ bundleID: String) -> Bool {

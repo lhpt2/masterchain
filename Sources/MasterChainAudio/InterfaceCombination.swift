@@ -24,7 +24,19 @@ extension InterfaceCombination {
             return own
         }
         let names = inputs ? member.inputNames : member.outputNames
-        return index < names.count ? "\(member.name): \(names[index])" : "\(member.name): \(index + 1)"
+        // Only numbered by the driver ("Output 3"): the interface's name and the number –
+        // "Scarlett 3", not "Scarlett: Output 3".
+        guard index < names.count, !Self.isNumbered(names[index], channel: index + 1, inputs: inputs) else {
+            return "\(member.name) \(index + 1)"
+        }
+        return "\(member.name): \(names[index])"
+    }
+
+    /// Whether a channel's name is only its number ("Output 3", "Input 3" – in English or as shown).
+    private static func isNumbered(_ name: String, channel: Int, inputs: Bool) -> Bool {
+        let numbered = inputs ? ["Input \(channel)", String(localized: "Input \(channel)")]
+            : ["Output \(channel)", String(localized: "Output \(channel)")]
+        return numbered.contains(name) || name == String(channel)
     }
 
     private static let defaultsKey = "interfaceCombination"
@@ -85,7 +97,7 @@ extension InterfaceCombination {
             guard let name = channelName(channel, inputs: inputs) else {
                 return inputs ? String(localized: "Input \(number + 1) (empty)") : String(localized: "Output \(number + 1) (empty)")
             }
-            return physicalIndex(channel, inputs: inputs) == nil ? String(localized: "\(name) (missing)") : name
+            return physicalIndex(channel, inputs: inputs) == nil ? String(localized: "\(name) (n/a)") : name
         }
     }
 

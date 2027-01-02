@@ -20,14 +20,16 @@ final class OutputNamesTests: XCTestCase {
 
     /// The same mark after both (an interface not there): once, at the end.
     func testSharedMark() {
-        XCTAssertEqual(name(0, ["1: HDMI L (missing)", "2: HDMI R (missing)"]), "HDMI L/R (missing)")
-        XCTAssertEqual(name(0, ["1: Out (missing)", "2: Out (missing)"]), "Out / Out (missing)")
+        XCTAssertEqual(name(0, ["1: HDMI L (n/a)", "2: HDMI R (n/a)"]), "HDMI L/R (n/a)")
+        XCTAssertEqual(name(0, ["1: Out (n/a)", "2: Out (n/a)"]), "Out / Out (n/a)")
+        // A channel only numbered by the driver: the interface's name and the number.
+        XCTAssertEqual(name(0, ["1: Scarlett 1 (n/a)", "2: Scarlett 2 (n/a)"]), "Scarlett 1/2 (n/a)")
         // Only numbered: the mark alone (the pair's numbers go in front of it).
         XCTAssertEqual(name(1, ["a", "b", "Output 3 (empty)", "Output 4 (empty)"]), "(empty)")
         // One of them: each side as it is, a mark with its channel's number.
         XCTAssertEqual(name(0, ["1: Main L", "Output 2 (empty)"]), "Main L / 2 (empty)")
-        XCTAssertEqual(name(0, ["Output 1 (missing)", "Output 2"]), "1 (missing) / 2")
-        XCTAssertEqual(name(0, ["1: HDMI L (missing)", "2: Studio R"]), "HDMI L (missing) / Studio R")
+        XCTAssertEqual(name(0, ["Output 1 (n/a)", "Output 2"]), "1 (n/a) / 2")
+        XCTAssertEqual(name(0, ["1: HDMI L (n/a)", "2: Studio R"]), "HDMI L (n/a) / Studio R")
     }
 
     /// A mono output: its left channel's name alone.

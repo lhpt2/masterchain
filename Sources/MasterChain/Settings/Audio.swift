@@ -362,7 +362,7 @@ struct ClockPriorityList: View {
                         Text("\(index + 1).").monospacedDigit().foregroundStyle(.secondary)
                         Text(combination.members.first { $0.uid == uid }?.name ?? uid)
                         if !InterfaceCombination.isPresent(uid) {
-                            Text("(missing)").font(.caption).foregroundStyle(.orange)
+                            Text("(n/a)").font(.caption).foregroundStyle(.orange)
                         }
                         Spacer()
                         Button { move(order, from: index, to: index - 1) } label: { Image(systemName: "chevron.up") }

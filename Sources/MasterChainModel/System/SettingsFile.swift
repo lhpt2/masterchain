@@ -136,6 +136,9 @@ package enum SettingsFile {
     /// The part of the state saved scenes hold (with their windows): the mixer's layout.
     private static let layoutKeys: Set<String> = [Keys.mixerStripWidths, Keys.mixerJSFXHeights, Keys.mixerJSFXFreeScaling, Keys.mixerShownViews, Keys.mixerCollapsedMixes, Keys.mixerTab]
 
+    /// MasterChain's own values at the last change seen (see the observer in `load`).
+    private static var lastOwnValues: NSDictionary?
+
     private static let versionKey = "version"
     private static let otherKey = "other"
     private static let jsonDataKey = "jsonData"
@@ -376,6 +379,12 @@ package enum SettingsFile {
         observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: defaults, queue: .main) { _ in
             MainActor.assumeIsolated {
                 guard !applying else { return }
+                // Only a change of MasterChain's own values: macOS keeps window frames, panels'
+                // folders and the like in the same defaults – opening a window wrote the setup
+                // and the settings file anew, with nothing of them changed.
+                let own = NSDictionary(dictionary: ownValues())
+                guard own != lastOwnValues else { return }
+                lastOwnValues = own
                 onChange?()
                 if terminating {
                     write()

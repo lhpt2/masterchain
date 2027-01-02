@@ -33,8 +33,13 @@ struct OutputFader: View {
                 VStack(spacing: 2) {
                     PeakReadout(level: max(levels.left, levels.right), key: "out-\(pair)")
                     HStack(spacing: 2) {
-                        VerticalLevelMeter(level: levels.left, width: 6, rms: rms.left)
-                        VerticalLevelMeter(level: levels.right, width: 6, rms: rms.right)
+                        // A mono output: one channel, one meter.
+                        if model.isMonoOutput(pair) {
+                            VerticalLevelMeter(level: levels.left, width: 8, rms: rms.left)
+                        } else {
+                            VerticalLevelMeter(level: levels.left, width: 6, rms: rms.left)
+                            VerticalLevelMeter(level: levels.right, width: 6, rms: rms.right)
+                        }
                         if model.mixerState.mixerShowsLoudness {
                             let loudness = model.router.pairLoudness(pair)
                             LoudnessMeter(momentary: loudness.momentary, shortTerm: loudness.shortTerm)

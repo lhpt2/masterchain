@@ -515,11 +515,13 @@ struct MiddleClick: NSViewRepresentable {
     }
 }
 
-/// A source's level in the mix: after its chain, times its level and pan here.
+/// A source's level in the mix: after its chain, times its level and pan here. One channel (a
+/// multichannel source's strip): one meter.
 struct SourceMeters: View {
     @Environment(RouterModel.self) private var model
     let mixID: UUID
     let source: MixSource
+    var single = false
 
     var body: some View {
         Ticking(.meter) {
@@ -529,15 +531,24 @@ struct SourceMeters: View {
                 // With RMS and loudness (after its chain, before its level in the mix).
                 let rms = model.router.sourceRMS(index)
                 HStack(spacing: 2) {
-                    VerticalLevelMeter(level: levels.left * gains.left, width: 5, rms: rms.left * gains.left)
-                    VerticalLevelMeter(level: levels.right * gains.right, width: 5, rms: rms.right * gains.right)
+                    if single {
+                        VerticalLevelMeter(level: max(levels.left * gains.left, levels.right * gains.right), width: 7,
+                                           rms: max(rms.left * gains.left, rms.right * gains.right))
+                    } else {
+                        VerticalLevelMeter(level: levels.left * gains.left, width: 5, rms: rms.left * gains.left)
+                        VerticalLevelMeter(level: levels.right * gains.right, width: 5, rms: rms.right * gains.right)
+                    }
                     let loudness = model.router.sourceLoudness(index)
                     LoudnessMeter(momentary: loudness.momentary, shortTerm: loudness.shortTerm)
                 }
             } else {
                 HStack(spacing: 2) {
-                    VerticalLevelMeter(level: levels.left * gains.left, width: 5)
-                    VerticalLevelMeter(level: levels.right * gains.right, width: 5)
+                    if single {
+                        VerticalLevelMeter(level: max(levels.left * gains.left, levels.right * gains.right), width: 7)
+                    } else {
+                        VerticalLevelMeter(level: levels.left * gains.left, width: 5)
+                        VerticalLevelMeter(level: levels.right * gains.right, width: 5)
+                    }
                 }
             }
         }

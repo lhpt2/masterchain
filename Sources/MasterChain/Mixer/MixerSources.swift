@@ -232,7 +232,7 @@ private struct ChannelColumn: View {
                     { db in
                         model.updateSource(source.id, in: mix.id) { $0.setStripGainDB(strip, db) }
                     }
-                    SourceMeters(mixID: mix.id, source: source.strip(strip))
+                    SourceMeters(mixID: mix.id, source: source.strip(strip), single: true)
                 }
                 .meterScale(MixSource.gainRange, retro: false)
             }

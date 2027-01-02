@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Mixer: a mono output's strip and a multichannel source's channel strips (L, R, C, LFE, …) have one meter instead of two – they are one channel each.
 - Fixed: a multichannel mix put on an output pair (its Outputs menu) played only its first two channels there. Its channels from 3 on now go on the output channels after the pair's (a 7.1 mix on 1/2: on 1–8), as into a nested mix – unless the matrix is set to single points; taken off the pair, they leave too.
 - Mono outputs play their left side only, at its level, instead of (L + R) / 2: something on the left only (a mono source) lost half its level (−6 dB). Route what a mono output should play onto its left side. The Mono button of a stereo output (a check) stays (L + R) / 2.
 - Fixed: programs started in a terminal (mpv, sox, …) couldn't be routed – they have no bundle ID, so no tap was made for them and they weren't offered as sources. They are now, by their executable's name (while they use audio). Their strips show in the mixer while they play.

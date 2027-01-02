@@ -103,8 +103,8 @@ package final class VolumeHUD {
     private func present() {
         let panel = panel ?? makePanel()
         self.panel = panel
-        // Wider and higher with linked strips (their names on a line of their own).
-        let size = state.message == nil && state.linked != nil ? Self.linkedSize : Self.size
+        // As wide as its name needs (within bounds), higher for a second line or linked strips.
+        let size = state.message == nil ? Self.volumeSize(label: state.label, linked: state.linked) : Self.size
         if panel.frame.size != size {
             panel.setContentSize(size)
         }
@@ -146,7 +146,37 @@ package final class VolumeHUD {
     }
 
     fileprivate static let size = NSSize(width: 220, height: 110)
-    fileprivate static let linkedSize = NSSize(width: 320, height: 134)
+
+    // The volume overlay's measures (HUDView.volume lays them out).
+    fileprivate static let padding: CGFloat = 20
+    fileprivate static let nameFont = NSFont.systemFont(ofSize: 14, weight: .semibold)
+    fileprivate static let minWidth: CGFloat = 260
+    fileprivate static let maxWidth: CGFloat = 460
+
+    /// "7/8 Motion Boom Plus": the pair's number (shown apart, quieter) and its name.
+    fileprivate static func split(_ label: String) -> (number: String?, name: String) {
+        guard let space = label.firstIndex(of: " "),
+              label[..<space].allSatisfy({ $0.isNumber || $0 == "/" }), label[..<space].contains(where: \.isNumber)
+        else { return (nil, label) }
+        return (String(label[..<space]), String(label[label.index(after: space)...]))
+    }
+
+    private static func textWidth(_ text: String, _ font: NSFont) -> CGFloat {
+        ceil((text as NSString).size(withAttributes: [.font: font]).width)
+    }
+
+    /// The name on one line if the widest overlay holds it, else on two; linked strips a line more.
+    fileprivate static func volumeSize(label: String, linked: Linked?) -> NSSize {
+        let parts = split(label)
+        let number = parts.number.map { textWidth($0 + "  ", nameFont) } ?? 0
+        let name = number + textWidth(parts.name, nameFont)
+        let links = linked.map { textWidth($0.full, .systemFont(ofSize: NSFont.smallSystemFontSize)) + 18 } ?? 0
+        let width = min(max(max(name, links) + 2 * padding, minWidth), maxWidth)
+        let twoLines = name > width - 2 * padding
+        // icon 34, name 18 (36), bar row 16, spacing 12 each, linked 16
+        let height = 2 * padding + 34 + 12 + (twoLines ? 36 : 18) + 12 + 16 + (linked == nil ? 0 : 12 + 16)
+        return NSSize(width: width, height: height)
+    }
 
     private func makePanel() -> NSPanel {
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 220, height: 110),
@@ -194,7 +224,9 @@ package final class VolumeHUD {
         }
 
         private var volume: some View {
-            VStack(spacing: 10) {
+            let parts = VolumeHUD.split(state.label)
+            let size = VolumeHUD.volumeSize(label: state.label, linked: state.linked)
+            return VStack(spacing: 12) {
                 Image(systemName: icon)
                     .font(.system(size: 30, weight: .medium))
                     .frame(width: 60, height: 34)
@@ -202,45 +234,48 @@ package final class VolumeHUD {
                     // A click on the speaker: mute or unmute.
                     .onTapGesture { muteClicked() }
                     .help(state.toggleMute == nil ? "" : String(localized: "Click to mute or unmute"))
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color.primary.opacity(0.15))
-                        // Muted: its level still shown, greyed out.
-                        Capsule().fill(state.muted ? Color.primary.opacity(0.35) : Color.primary)
-                            .frame(width: geo.size.width * state.level)
+                // What it is, in full (two lines if need be): its number quieter, then its name.
+                ((parts.number.map { Text($0 + "  ").foregroundStyle(.secondary) } ?? Text(""))
+                    + Text(parts.name))
+                    .font(Font(VolumeHUD.nameFont))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .fixedSize(horizontal: false, vertical: true)
+                // The level, with its number (or "Muted") beside it.
+                HStack(spacing: 10) {
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.primary.opacity(0.15))
+                            // Muted: its level still shown, greyed out.
+                            Capsule().fill(state.muted ? Color.primary.opacity(0.35) : Color.primary)
+                                .frame(width: geo.size.width * state.level)
+                        }
                     }
-                }
-                .frame(height: 6)
-                HStack(spacing: 6) {
-                    Text(state.label)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Spacer(minLength: 0)
-                    // The level as a number too.
+                    .frame(height: 6)
                     Text(state.muted ? String(localized: "Muted") : "\(Int((state.level * 100).rounded())) %")
                         .font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(state.muted ? .secondary : .primary)
+                        .frame(minWidth: 44, alignment: .trailing)
                 }
-                // What moved with it through its links, on a line of its own: "🔗 Mix 2, Out 3/4".
+                .frame(height: 16)
+                // What moved with it through its links: "🔗 Mix 2, Out 3/4" – short if need be,
+                // all of them rather than the first few by name.
                 if let linked = state.linked {
                     HStack(spacing: 4) {
                         Image(systemName: "link")
-                        // Their names if they fit, else short – all of them, rather than
-                        // the first few by name.
                         ViewThatFits(in: .horizontal) {
                             Text(linked.full).lineLimit(1)
                             Text(linked.short).lineLimit(1).truncationMode(.tail)
                         }
-                        Spacer(minLength: 0)
                     }
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
                 }
             }
-            .padding(16)
-            .frame(width: state.linked == nil ? VolumeHUD.size.width : VolumeHUD.linkedSize.width,
-                   height: state.linked == nil ? VolumeHUD.size.height : VolumeHUD.linkedSize.height)
+            .padding(VolumeHUD.padding)
+            .frame(width: size.width, height: size.height)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
         }
 

@@ -268,6 +268,8 @@ struct GroupColumn: View {
                             }
                             .pickerStyle(.inline)
                             Button(off ? "Link on again" : "Off for the next movement") { model.toggleLinkSuspended(member) }
+                            Divider()
+                            Button("Leave the link", role: .destructive) { model.leaveLinks(member) }
                         }
                         .help(off
                             ? Text("Link off for the next movement of this fader: it moves alone, then the link is back as it was. Click: on again")

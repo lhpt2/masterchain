@@ -493,6 +493,7 @@ package final class RouterModel {
     @ObservationIgnored package var mixSourcesCache: [InputMixStorage.Source]?
     /// `runningApps`, kept a second (macOS is asked about every application).
     @ObservationIgnored package var runningAppsRead: (time: Date, apps: [(bundleID: String, name: String)]) = (.distantPast, [])
+    @ObservationIgnored package var runningAppsReading = false
 
     /// Peaks as meters show them: falling by 20 dB/s. (Each meter is read by one view.)
     /// The output channels' peaks, taken once for all strips (the engine resets them when read).

@@ -1019,7 +1019,7 @@
 "Drag onto another output to put it there" = "Auf einen anderen Ausgang ziehen, um ihn dorthin zu setzen";
 "Fader link: off for one movement" = "Fader-Link: für eine Bewegung aus";
 "OFF" = "AUS";
-"Link off for the next movement of this fader: it moves alone, then the link is back as it was (also after 5 s unmoved). Click: on again" = "Link für die nächste Bewegung dieses Faders aus: Er bewegt sich allein, danach gilt der Link wieder wie vorher (auch nach 5 s ohne Bewegung). Klick: wieder an";
+"Link off for the next movement of this fader: it moves alone, then the link is back as it was. Click: on again" = "Link für die nächste Bewegung dieses Faders aus: Er bewegt sich allein, danach gilt der Link wieder wie vorher. Klick: wieder an";
 "Linked as VCA: moving this fader moves the others by as many dB, keeping their distances. Click: mimic; ⌥-click: off for one movement" = "Als VCA verknüpft: Dieser Fader bewegt die anderen um gleich viele dB, ihre Abstände bleiben. Klick: Mimic; ⌥-Klick: für eine Bewegung aus";
 "Linked (mimic): moving this fader sets the others to its value. Click: VCA; ⌥-click: off for one movement" = "Verknüpft (Mimic): Dieser Fader setzt die anderen auf seinen Wert. Klick: VCA; ⌥-Klick: für eine Bewegung aus";
 "Mimic: the others to its value" = "Mimic: die anderen auf seinen Wert";

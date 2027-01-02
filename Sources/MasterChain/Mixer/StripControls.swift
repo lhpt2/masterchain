@@ -270,7 +270,7 @@ struct GroupColumn: View {
                             Button(off ? "Link on again" : "Off for the next movement") { model.toggleLinkSuspended(member) }
                         }
                         .help(off
-                            ? Text("Link off for the next movement of this fader: it moves alone, then the link is back as it was (also after 5 s unmoved). Click: on again")
+                            ? Text("Link off for the next movement of this fader: it moves alone, then the link is back as it was. Click: on again")
                             : vca
                             ? Text("Linked as VCA: moving this fader moves the others by as many dB, keeping their distances. Click: mimic; ⌥-click: off for one movement")
                             : Text("Linked (mimic): moving this fader sets the others to its value. Click: VCA; ⌥-click: off for one movement"))

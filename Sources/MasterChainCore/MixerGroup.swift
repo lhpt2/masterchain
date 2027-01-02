@@ -1,7 +1,8 @@
 import Foundation
 
 /// A group of mixes: a mute group (an extra mute button in each member's strip, muting them all)
-/// or a fader link (their faders move together, all at the same value).
+/// or a fader link (their faders move together: to the same value, or – moved by a member set to
+/// VCA – each by the same amount, keeping their distances).
 public struct MixerGroup: Codable, Equatable, Identifiable, Sendable {
     public enum Kind: String, Codable, Sendable { case link, mute }
 
@@ -11,6 +12,21 @@ public struct MixerGroup: Codable, Equatable, Identifiable, Sendable {
     public var members: [UUID] = []
     /// A mute group's mute.
     public var muted = false
+    /// A fader link's members that act as VCA: moved, the others follow by as many dB (their
+    /// distances kept); the rest mimic: moved, the others take their value.
+    public var vcaMembers: [UUID] = []
+
+    private enum CodingKeys: String, CodingKey { case id, name, kind, members, muted, vcaMembers }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        kind = try c.decode(Kind.self, forKey: .kind)
+        members = try c.decodeIfPresent([UUID].self, forKey: .members) ?? []
+        muted = try c.decodeIfPresent(Bool.self, forKey: .muted) ?? false
+        vcaMembers = try c.decodeIfPresent([UUID].self, forKey: .vcaMembers) ?? []
+    }
 
     public init(id: UUID = UUID(), name: String, kind: Kind, members: [UUID] = [], muted: Bool = false) {
         self.id = id
@@ -44,6 +60,36 @@ extension [MixerGroup] {
     /// The mixes whose faders move with this one's (itself not included).
     public func linkedMixes(of mix: UUID) -> Set<UUID> {
         Set(filter { $0.kind == .link && $0.members.contains(mix) }.flatMap(\.members)).subtracting([mix])
+    }
+
+    /// Whether a strip's fader, moved, moves its links' others relatively (VCA), not to its value.
+    public func isVCA(_ member: UUID) -> Bool {
+        contains { $0.kind == .link && $0.members.contains(member) && $0.vcaMembers.contains(member) }
+    }
+
+    /// Sets a strip's fader to VCA or mimic in all its links.
+    public mutating func setVCA(_ member: UUID, _ on: Bool) {
+        for i in indices where self[i].kind == .link && self[i].members.contains(member) {
+            self[i].vcaMembers.removeAll { $0 == member }
+            if on { self[i].vcaMembers.append(member) }
+        }
+    }
+
+    /// The output pairs in the mixer's order: those sharing a group side by side (at the first
+    /// one's place), the rest as they are.
+    public func grouping(pairs: [Int]) -> [Int] {
+        func group(_ pair: Int) -> Int? {
+            firstIndex { $0.members.contains(OutputStripID.id(pair)) }
+        }
+        var placed = Set<Int>()
+        var order: [Int] = []
+        for pair in pairs where !placed.contains(pair) {
+            let mates = group(pair).map { g in pairs.filter { group($0) == g } } ?? [pair]
+            for mate in mates where placed.insert(mate).inserted {
+                order.append(mate)
+            }
+        }
+        return order
     }
 
     /// The mute groups a mix is in.

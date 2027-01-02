@@ -233,11 +233,24 @@ struct GroupColumn: View {
                         MuteGroupButton(group: group)
                     }
                     if linked {
-                        Image(systemName: "link")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .frame(height: 18)
-                            .help("Its fader is linked: it moves with the others of its link")
+                        // Click: VCA (the others follow by as many dB) or mimic (to its value).
+                        let vca = model.isVCA(member)
+                        Button {
+                            model.setVCA(member, !vca)
+                        } label: {
+                            VStack(spacing: 0) {
+                                Image(systemName: "link").font(.caption2)
+                                Text(vca ? "VCA" : "=").font(.system(size: 7, weight: .bold))
+                            }
+                            .foregroundStyle(vca ? Color.accentColor : .secondary)
+                            .frame(width: MuteGroupButton.width, height: 24)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(vca
+                            ? Text("Linked as VCA: moving this fader moves the others by as many dB, keeping their distances. Click: mimic")
+                            : Text("Linked (mimic): moving this fader sets the others to its value. Click: VCA"))
+                        .accessibilityLabel(vca ? Text("Fader link: VCA") : Text("Fader link: mimic"))
                     }
                 }
             }

@@ -75,7 +75,25 @@ public struct Faders: Equatable, Sendable {
 
     /// Sets a strip's fader and those linked with it (`groups`' fader links).
     public mutating func setDB(_ db: Double, of id: UUID, linkedBy groups: [MixerGroup]) {
-        setDB(db, of: [id] + groups.linkedMixes(of: id))
+        let before = self.db(of: id)
+        setDB(db, of: [id])
+        follow(id, from: before, to: db, linkedBy: groups)
+    }
+
+    /// After a strip's fader moved (from `before` to `db`): the others of its links follow – to
+    /// the same value, or (a VCA fader) by as many dB, each within its own range.
+    public mutating func follow(_ id: UUID, from before: Double?, to db: Double, linkedBy groups: [MixerGroup]) {
+        let linked = groups.linkedMixes(of: id)
+        guard !linked.isEmpty else { return }
+        guard groups.isVCA(id), let before, before.isFinite, db.isFinite else {
+            setDB(db, of: linked)
+            return
+        }
+        let delta = db - before
+        for other in linked {
+            guard let current = self.db(of: other) else { continue }
+            setDB(current.isFinite ? current + delta : db, of: [other])
+        }
     }
 }
 

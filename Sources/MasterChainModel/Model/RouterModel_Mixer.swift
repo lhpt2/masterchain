@@ -211,7 +211,7 @@ extension RouterModel {
         spreadMixChange(before: before, after: mix)
         // Linked faders follow (all at the same value) – mixes and outputs.
         if volumeChanged {
-            followLinks(of: id, db: mix.volumeDB)
+            followLinks(of: id, from: before.volumeDB, db: mix.volumeDB)
         }
     }
 
@@ -316,7 +316,7 @@ extension RouterModel {
         }
         // And the strips of its fader links (mixes, outputs, other sources).
         if let changed, let before, changed.gainDB != before.gainDB {
-            followLinks(of: changed.id, db: changed.gainDB)
+            followLinks(of: changed.id, from: before.gainDB, db: changed.gainDB)
         }
     }
 

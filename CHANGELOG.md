@@ -11,8 +11,6 @@ version uses too.
 
 ## Unreleased
 
-- Fixed: an output with its limiter on showed as clipping (meters and clip lamp) though it was limited – its meters showed the level before the limiter. They show what goes out now (after the limiter and the post-fader chain), and the clip lamp lights only above 0 dBFS (a limiter at 0 dB reaches it, not more).
-
 ## 9.4.1 – 2027-01-02
 
 - Link groups: a strip added to a link is VCA at first (its fader moves the others by as much, and it keeps its own value – it no longer jumps to the others'); mimic can still be chosen per strip.

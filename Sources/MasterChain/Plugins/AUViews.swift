@@ -263,7 +263,13 @@ private struct AUInterfaceEmbed: NSViewRepresentable {
         content.scaling = scaling
         let report = onSize
         let available = onAvailable
-        model.audioUnitInterface(slotID, unit: unit, place: place) { [weak content] controller in
+        // Asked for after the window around it has been drawn: the mixer or overview shows at
+        // once, the plugin's own interface (which the plugin builds, often slowly) follows.
+        let model = model, slotID = slotID, unit = unit, place = place
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak content] in
+            MainActor.assumeIsolated {
+                guard content != nil else { return }
+                model.audioUnitInterface(slotID, unit: unit, place: place) { [weak content] controller in
             // Never inside the SwiftUI update that creates this view (a kept interface comes back at once).
             onMainSoon {
                 guard let content else { return }
@@ -292,6 +298,8 @@ private struct AUInterfaceEmbed: NSViewRepresentable {
                     let size = content.pluginSize
                     DispatchQueue.main.async { report(size) }
                 }
+            }
+        }
             }
         }
         return content

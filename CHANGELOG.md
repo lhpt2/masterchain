@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Audio Unit interfaces in the mixer, overview and racks are asked for after the window around them has been drawn: the window shows at once, the plugins' interfaces follow.
 - Overview overlay: opens faster the second time on – it keeps its look while hidden (changing the window's style laid the whole overview out anew each time).
 - A window opened by a `masterchain://` command (overview, mixer and its tabs, effects, settings, rack – from a controller, the modue plugin, the command line) shows a spinner where the volume overlay appears while it is made.
 - Shorter marks for channels: a placeholder's "(empty)" (German "(leer)"), an interface's that isn't there "(missing)" ("(fehlt)"), were "(placeholder)" and "(not there)".

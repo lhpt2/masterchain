@@ -109,7 +109,8 @@ struct MixFader: View {
             VerticalFader(db: mix.volumeDB, range: InputMix.volumeRange,
                           help: Text("Volume of the mix (double-click: 0 dB)"),
                           name: model.displayName(ofMix: mix.id),
-                          retroAccent: model.mixChain(of: mix.id).flatMap { model.pairColor($0) } ?? .red)
+                          retroAccent: model.mixChain(of: mix.id).flatMap { model.pairColor($0) } ?? .red,
+                          live: { model.liveMixVolume(mix.id, $0) })
             { db in
                 model.updateMix(mix.id) { $0.volumeDB = db }
             }
@@ -131,7 +132,8 @@ struct SourceFader: View {
         Group {
             VerticalFader(db: source.gainDB, range: MixSource.gainRange,
                           help: Text("Level in the mix (double-click: 0 dB)"),
-                          name: model.sourceName(source.kind))
+                          name: model.sourceName(source.kind),
+                          live: { model.liveSourceGain(source.id, in: mixID, $0) })
             { db in
                 model.updateSource(source.id, in: mixID) { $0.gainDB = db }
             }

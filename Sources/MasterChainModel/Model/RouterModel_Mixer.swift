@@ -298,6 +298,36 @@ extension RouterModel {
         }
     }
 
+    // MARK: Faders dragged live
+
+    /// Whether a fader of this strip can be dragged live (straight to the engine, the model when
+    /// let go): not while other strips follow it (a fader link, several strips marked).
+    private func movesAlone(_ id: UUID) -> Bool {
+        mixerState.selectedStrips.count <= 1 && !mixerGroups.contains { $0.kind == .link && $0.members.contains(id) }
+    }
+
+    /// A mix's fader dragged: its volume to the engine only (the mixes as it plays them, with
+    /// this one changed); false if it can't go so (then the model takes each step).
+    package func liveMixVolume(_ id: UUID, _ db: Double) -> Bool {
+        guard movesAlone(id) else { return false }
+        var mixes = router.mixes
+        guard let index = mixes.firstIndex(where: { $0.id == id }) else { return false }
+        mixes[index].volumeDB = db
+        router.setMixes(mixes)
+        return true
+    }
+
+    /// A source's fader dragged: its level to the engine only (see `liveMixVolume`).
+    package func liveSourceGain(_ source: UUID, in mix: UUID, _ db: Double) -> Bool {
+        guard movesAlone(source) else { return false }
+        var mixes = router.mixes
+        guard let m = mixes.firstIndex(where: { $0.id == mix }),
+              let s = mixes[m].sources.firstIndex(where: { $0.id == source }) else { return false }
+        mixes[m].sources[s].gainDB = db
+        router.setMixes(mixes)
+        return true
+    }
+
     package func updateSource(_ source: UUID, in mix: UUID, _ change: (inout MixSource) -> Void) {
         var changed: MixSource?
         var before: MixSource?

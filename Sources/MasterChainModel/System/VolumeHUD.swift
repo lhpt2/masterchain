@@ -9,6 +9,8 @@ package final class VolumeHUD {
     package struct Linked: Equatable {
         package var full: String
         package var short: String
+        /// Their colors (those that have one), as dots in front.
+        package var colors: [Color] = []
     }
 
     private final class State: ObservableObject {
@@ -17,6 +19,8 @@ package final class VolumeHUD {
         @Published package var label = ""
         /// The linked strips whose faders moved with it (nil: none).
         @Published package var linked: Linked?
+        /// What it shows's color (the mixer's color coding; nil: none).
+        @Published package var color: Color?
         /// Mutes or unmutes what it shows (a click on its speaker); nil: not clickable.
         var toggleMute: (() -> Void)?
         /// A notice instead of a volume (undo, redo), with its symbol.
@@ -30,7 +34,7 @@ package final class VolumeHUD {
     /// Incremented on every `show`, so a fade-out from an older call doesn't hide a newer one.
     private var generation = 0
 
-    package func show(level: Double, muted: Bool, label: String, linked: Linked? = nil,
+    package func show(level: Double, muted: Bool, label: String, linked: Linked? = nil, color: Color? = nil,
                       toggleMute: (() -> Void)? = nil) {
         state.toggleMute = toggleMute
         state.message = nil
@@ -38,6 +42,7 @@ package final class VolumeHUD {
         state.muted = muted
         state.label = label
         state.linked = linked
+        state.color = color
         present()
     }
 
@@ -168,9 +173,9 @@ package final class VolumeHUD {
     /// The name on one line if the widest overlay holds it, else on two; linked strips a line more.
     fileprivate static func volumeSize(label: String, linked: Linked?) -> NSSize {
         let parts = split(label)
-        let number = parts.number.map { textWidth($0 + "  ", nameFont) } ?? 0
+        let number = (parts.number.map { textWidth($0 + "  ", nameFont) } ?? 0) + 16 // its color dot
         let name = number + textWidth(parts.name, nameFont)
-        let links = linked.map { textWidth($0.full, .systemFont(ofSize: NSFont.smallSystemFontSize)) + 18 } ?? 0
+        let links = linked.map { textWidth($0.full, .systemFont(ofSize: NSFont.smallSystemFontSize)) + 22 + CGFloat(min($0.colors.count, 8)) * 8 } ?? 0
         let width = min(max(max(name, links) + 2 * padding, minWidth), maxWidth)
         let twoLines = name > width - 2 * padding
         // icon 34, name 18 (36), bar row 16, spacing 12 each, linked 16
@@ -234,21 +239,29 @@ package final class VolumeHUD {
                     // A click on the speaker: mute or unmute.
                     .onTapGesture { muteClicked() }
                     .help(state.toggleMute == nil ? "" : String(localized: "Click to mute or unmute"))
-                // What it is, in full (two lines if need be): its number quieter, then its name.
-                ((parts.number.map { Text($0 + "  ").foregroundStyle(.secondary) } ?? Text(""))
-                    + Text(parts.name))
-                    .font(Font(VolumeHUD.nameFont))
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-                    .fixedSize(horizontal: false, vertical: true)
+                // What it is, in full (two lines if need be): its color, its number quieter,
+                // then its name.
+                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    if let color = state.color {
+                        Circle().fill(color).frame(width: 9, height: 9)
+                            .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
+                    }
+                    ((parts.number.map { Text($0 + "  ").foregroundStyle(.secondary) } ?? Text(""))
+                        + Text(parts.name))
+                        .font(Font(VolumeHUD.nameFont))
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity)
                 // The level, with its number (or "Muted") beside it.
                 HStack(spacing: 10) {
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
                             Capsule().fill(Color.primary.opacity(0.15))
                             // Muted: its level still shown, greyed out.
-                            Capsule().fill(state.muted ? Color.primary.opacity(0.35) : Color.primary)
+                            // In its color (colors on), else white/black.
+                            Capsule().fill(state.muted ? Color.primary.opacity(0.35) : state.color ?? Color.primary)
                                 .frame(width: geo.size.width * state.level)
                         }
                     }
@@ -264,6 +277,12 @@ package final class VolumeHUD {
                 if let linked = state.linked {
                     HStack(spacing: 4) {
                         Image(systemName: "link")
+                        // Their colors.
+                        HStack(spacing: 2) {
+                            ForEach(Array(linked.colors.prefix(8).enumerated()), id: \.offset) { _, color in
+                                Circle().fill(color).frame(width: 6, height: 6)
+                            }
+                        }
                         ViewThatFits(in: .horizontal) {
                             Text(linked.full).lineLimit(1)
                             Text(linked.short).lineLimit(1).truncationMode(.tail)

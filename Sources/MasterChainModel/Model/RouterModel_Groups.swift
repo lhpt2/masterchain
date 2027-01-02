@@ -133,7 +133,13 @@ extension RouterModel {
         guard !strips.isEmpty else { return nil }
         // Short too, for when they don't fit: all of them seen matters more than their names.
         return VolumeHUD.Linked(full: strips.map(\.title).joined(separator: ", "),
-                                short: strips.map { $0.shortTitle ?? Self.abbreviated($0.title) }.joined(separator: " "))
+                                short: strips.map { $0.shortTitle ?? Self.abbreviated($0.title) }.joined(separator: " "),
+                                colors: strips.compactMap(\.color))
+    }
+
+    /// A strip's color in the overlay (nil: none, colors off).
+    package func overlayColor(of strip: UUID) -> Color? {
+        groupableStrips.first { $0.id == strip }?.color
     }
 
     /// A strip's name cut short: a mix source's without its mix, at most 5 characters.

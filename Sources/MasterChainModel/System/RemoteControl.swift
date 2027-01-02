@@ -247,7 +247,8 @@ package final class RemoteControl {
                              toggleMute: (() -> Void)? = nil) {
         guard UserDefaults.standard.object(forKey: Keys.remoteVolumeOverlay) as? Bool ?? true else { return }
         model?.hud.show(level: min(max(level, 0), 1), muted: muted, label: label,
-                        linked: strip.flatMap { model?.linkedOverlayNames(of: [$0]) }, toggleMute: toggleMute)
+                        linked: strip.flatMap { model?.linkedOverlayNames(of: [$0]) },
+                        color: strip.flatMap { model?.overlayColor(of: $0) }, toggleMute: toggleMute)
     }
 
     /// Runs a command (JSON from the Rust foundation).

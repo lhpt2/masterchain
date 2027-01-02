@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Volume overlay in the mixer's colors (color coding on): a dot in front of the name, the bar in its color, the linked strips' colors as small dots.
 - Volume overlay redesigned: the name in full on a line of its own (two if need be), the pair's number quieter in front of it, the overlay as wide as the name needs (260–460 points); the level with its percentage beside the bar; linked strips centered below.
 
 ## 9.5 – 2027-01-02

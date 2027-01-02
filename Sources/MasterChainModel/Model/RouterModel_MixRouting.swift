@@ -80,7 +80,7 @@ extension RouterModel {
 
     /// Multichannel sources: as many strips as channels play (once a second). More once heard
     /// two seconds running (a click on one channel doesn't widen it); fewer after 5 s of sound
-    /// on fewer (pauses keep them: a 5.1 film paused stays 5.1).
+    /// on fewer (pauses keep them: a 5.1 film paused stays 5.1 – for a minute).
     package func followPlayedChannels() {
         var mixes = inputMixes
         let now = Date()
@@ -91,6 +91,7 @@ extension RouterModel {
                 let key = mixes[m].sources[s].kind.key
                 if played[key] == nil {
                     let heard = 32 - router.takeCaptureChannels(key).leadingZeroBitCount
+                    if heard > 0 { deviceLastHeard["sound:" + key] = now }
                     // Wider than it plays: only what was heard the second before as well.
                     let before = widthHeard[key] ?? 0
                     widthHeard[key] = heard
@@ -102,6 +103,14 @@ extension RouterModel {
                 }
                 let played = played[key] ?? 0
                 let source = mixes[m].sources[s]
+                // Silent a minute (often hidden as idle): back to stereo, so its mix isn't
+                // wide for a source no one sees.
+                if played == 0, source.playedChannels > 2,
+                   now.timeIntervalSince(deviceLastHeard["sound:" + key] ?? .distantPast) > 60
+                {
+                    mixes[m].sources[s].playedChannels = 0
+                    continue
+                }
                 if played > source.playedChannels {
                     mixes[m].sources[s].playedChannels = played
                 } else if played > 0, played < source.playedChannels,

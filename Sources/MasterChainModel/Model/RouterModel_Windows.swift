@@ -167,6 +167,12 @@ extension RouterModel {
             }) else { return }
             viewState.rackWindows[key] = rack
             rack.show(placement: rackPlacement(key: key), activate: activate)
+            // Its effects' own interfaces (Audio Units, CLAP) come into it, from wherever they were
+            // shown (the effects window, the overview): else their places in it stay empty.
+            ensureSingleView(key)
+            if let view = singleViews[key] {
+                claimRackInterfaces(view)
+            }
             saveOpenRacks()
         #endif
     }

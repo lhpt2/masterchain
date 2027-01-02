@@ -425,9 +425,18 @@ extension RouterModel {
 extension RouterModel {
     /// A chain's single view, made with its chain as a column the first time.
     package func ensureSingleView(_ key: String) {
-        guard singleViews[key] == nil else { return }
         let pair = Self.rackPair(key: key)
         let chain = Self.rackSourceChain(key: key)
+        // One stored before that shows no rack (or another chain's) and no effects: empty though
+        // its chain has effects – it shows its own chain's rack again.
+        if var view = singleViews[key] {
+            if view.slots.isEmpty, view.rackPair != (chain == nil ? pair : nil) || view.rackChain != chain {
+                view.rackPair = chain == nil ? pair : nil
+                view.rackChain = chain
+                singleViews[key] = view
+            }
+            return
+        }
         let title = chain.flatMap { chainIndex(ofSourceChain: $0) }.map(pairLabel) ?? pair.map(pairLabel) ?? ""
         singleViews[key] = OverviewColumn(title: title, rackPair: chain == nil ? pair : nil, rackChain: chain, fillsWidth: true)
     }

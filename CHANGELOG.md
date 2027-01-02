@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Fixed: a rack window (single view) opened from the menu bar or the mixer could show empty places for its effects – their interfaces (Audio Units, CLAP) stayed where they were shown before (the effects window, the overview); they come into the rack now. A single view stored without its rack shows its chain again.
 - Volume overlay: the strips whose faders moved with it through a link group, after its name with a chain symbol – "Out 1/2 (🔗 Music, Out 3/4)" (volume keys and remote control).
 - README: JSFX plugins to try (Tukan Studios, ReEQ, luneo's REAPository with its loudness meter), installed with ReaPack if you use REAPER.
 - `make dist` makes only the DMG (no ZIP any more: nothing used it).

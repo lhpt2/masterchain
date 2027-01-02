@@ -12,7 +12,8 @@ struct OutputsGroup: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         HStack(alignment: .top, spacing: 4) {
-            ForEach(model.chainPairs, id: \.self) { pair in
+            // Those sharing a group side by side.
+            ForEach(model.mixerGroups.grouping(pairs: model.chainPairs), id: \.self) { pair in
                 OutputStrip(pair: pair)
             }
         }

@@ -97,7 +97,8 @@ extension RouterModel {
         spreadOutputChange(pair, before: old, after: pairVolumes[pair])
         // Linked faders follow (mixes and other outputs).
         if pairVolumes[pair].level != before {
-            followLinks(of: Self.outputStripID(pair), db: Volume.decibels(forLevel: pairVolumes[pair].level))
+            followLinks(of: Self.outputStripID(pair), from: Volume.decibels(forLevel: before),
+                        db: Volume.decibels(forLevel: pairVolumes[pair].level))
         }
     }
 

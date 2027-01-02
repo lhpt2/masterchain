@@ -125,7 +125,8 @@ extension RouterModel {
         guard Volume.summary(following) != nil else {
             if let first = keyMixes.first, let mix = inputMixes.first(where: { $0.id == first }) {
                 hud.show(level: MixVolumeStep.level(ofDB: mix.volumeDB), muted: mix.muted,
-                         label: keyMixes.map { displayName(ofMix: $0) }.joined(separator: " · "))
+                         label: keyMixes.map { displayName(ofMix: $0) }.joined(separator: " · "),
+                         linked: linkedOverlayNames(of: keyMixes))
             }
             return true
         }
@@ -136,8 +137,9 @@ extension RouterModel {
             return volume
         })
         if let summary = Volume.summary(changed) {
-            let labels = changed.indices.filter { changed[$0].followsVolumeKeys }.map(pairLabel)
-            hud.show(level: summary.level, muted: summary.muted, label: labels.joined(separator: " · "))
+            let pairs = changed.indices.filter { changed[$0].followsVolumeKeys }
+            hud.show(level: summary.level, muted: summary.muted, label: pairs.map(pairLabel).joined(separator: " · "),
+                     linked: linkedOverlayNames(of: pairs.map(Self.outputStripID) + keyMixes))
         }
         return true
     }

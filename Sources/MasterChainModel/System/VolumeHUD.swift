@@ -9,6 +9,8 @@ package final class VolumeHUD {
         @Published package var level: Double = 0
         @Published package var muted = false
         @Published package var label = ""
+        /// The linked strips whose faders moved with it (nil: none).
+        @Published package var linked: String?
         /// A notice instead of a volume (undo, redo), with its symbol.
         @Published package var message: String?
         @Published package var symbol = ""
@@ -20,11 +22,12 @@ package final class VolumeHUD {
     /// Incremented on every `show`, so a fade-out from an older call doesn't hide a newer one.
     private var generation = 0
 
-    package func show(level: Double, muted: Bool, label: String) {
+    package func show(level: Double, muted: Bool, label: String, linked: String? = nil) {
         state.message = nil
         state.level = level
         state.muted = muted
         state.label = label
+        state.linked = linked
         present()
     }
 
@@ -122,7 +125,8 @@ package final class VolumeHUD {
                 }
                 .frame(height: 6)
                 HStack(spacing: 6) {
-                    Text(state.label)
+                    // What moved with it through its links: "(🔗 Mix 2, Out 3/4)".
+                    (Text(state.label) + (state.linked.map { Text(" (") + Text(Image(systemName: "link")) + Text(" \($0))") } ?? Text("")))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)

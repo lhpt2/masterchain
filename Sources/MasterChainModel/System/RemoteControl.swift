@@ -243,9 +243,10 @@ package final class RemoteControl {
     }
 
     /// The volume overlay for a level set from a controller (Settings → Remote control).
-    private func showOverlay(level: Double, muted: Bool, label: String) {
+    private func showOverlay(level: Double, muted: Bool, label: String, strip: UUID? = nil) {
         guard UserDefaults.standard.object(forKey: Keys.remoteVolumeOverlay) as? Bool ?? true else { return }
-        model?.hud.show(level: min(max(level, 0), 1), muted: muted, label: label)
+        model?.hud.show(level: min(max(level, 0), 1), muted: muted, label: label,
+                        linked: strip.flatMap { model?.linkedOverlayNames(of: [$0]) })
     }
 
     /// Runs a command (JSON from the Rust foundation).
@@ -276,7 +277,7 @@ package final class RemoteControl {
                 if let db {
                     model.updateMix(id) { $0.volumeDB = min(max(db, InputMix.volumeRange.lowerBound), InputMix.volumeRange.upperBound) }
                     if let mix = model.inputMixes.first(where: { $0.id == id }) {
-                        showOverlay(level: MixVolumeStep.level(ofDB: mix.volumeDB), muted: mix.muted, label: model.displayName(ofMix: id))
+                        showOverlay(level: MixVolumeStep.level(ofDB: mix.volumeDB), muted: mix.muted, label: model.displayName(ofMix: id), strip: id)
                     }
                 }
             case let .source(id, mix):
@@ -285,7 +286,7 @@ package final class RemoteControl {
                     model.updateSource(id, in: mix) { $0.gainDB = min(max(db, MixSource.gainRange.lowerBound), MixSource.gainRange.upperBound) }
                     if let source = model.inputMixes.first(where: { $0.id == mix })?.sources.first(where: { $0.id == id }) {
                         showOverlay(level: FaderCurve.position(source.gainDB, range: MixSource.gainRange), muted: source.muted,
-                                    label: model.sourceName(source.kind))
+                                    label: model.sourceName(source.kind), strip: id)
                     }
                 }
             case let .output(pair):
@@ -295,7 +296,8 @@ package final class RemoteControl {
                     model.updateVolume(for: pair) { $0.level = min(max(level, 0), 1) }
                     if model.pairVolumes.indices.contains(pair) {
                         let volume = model.pairVolumes[pair]
-                        showOverlay(level: volume.level, muted: volume.muted, label: model.pairLabel(pair))
+                        showOverlay(level: volume.level, muted: volume.muted, label: model.pairLabel(pair),
+                                    strip: RouterModel.outputStripID(pair))
                     }
                 }
             }

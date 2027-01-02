@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Volume overlay: the strips whose faders moved with it through a link group, after its name with a chain symbol – "Out 1/2 (🔗 Music, Out 3/4)" (volume keys and remote control).
 - README: JSFX plugins to try (Tukan Studios, ReEQ, luneo's REAPository with its loudness meter), installed with ReaPack if you use REAPER.
 - `make dist` makes only the DMG (no ZIP any more: nothing used it).
 ## 9.4.1 – 2027-01-02

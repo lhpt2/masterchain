@@ -119,6 +119,20 @@ extension RouterModel {
         if faders.volumes != pairVolumes { pairVolumes = faders.volumes }
     }
 
+    /// The volume overlay's note: the strips whose faders move with these through their links
+    /// (not these themselves, not while their links are suspended), by name; nil: none.
+    package func linkedOverlayNames(of members: [UUID]) -> String? {
+        let moving = Set(members)
+        var linked = Set<UUID>()
+        for member in members where !linksSuspended.contains(member) {
+            linked.formUnion(mixerGroups.linkedMixes(of: member))
+        }
+        linked.subtract(moving)
+        guard !linked.isEmpty else { return nil }
+        let names = groupableStrips.filter { linked.contains($0.id) }.map(\.title)
+        return names.isEmpty ? nil : names.joined(separator: ", ")
+    }
+
     /// Where a group member's strip is (nil: gone).
     package func faderStrip(_ id: UUID) -> FaderStrip? {
         faders.strip(id)

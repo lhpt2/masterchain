@@ -608,13 +608,22 @@ struct MixMeters: View {
 
     var body: some View {
         Ticking(.meter) {
-            let levels = model.mixMeters(index)
+            // A multichannel mix: a meter per channel (its fader sets them all).
+            let channels = model.mixChannelMeters(index)
+            let levels = channels.map { c in (left: c.map(\.peak).max() ?? 0, right: Float(0)) } ?? model.mixMeters(index)
             let rms = model.router.mixRMS(index)
             VStack(spacing: 2) {
                 PeakReadout(level: max(levels.left, levels.right), key: "mix-\(index)")
-                HStack(spacing: 2) {
-                    VerticalLevelMeter(level: levels.left, width: 6, rms: rms.left)
-                    VerticalLevelMeter(level: levels.right, width: 6, rms: rms.right)
+                HStack(spacing: channels == nil ? 2 : 1) {
+                    if let channels {
+                        ForEach(channels.indices, id: \.self) { channel in
+                            VerticalLevelMeter(level: channels[channel].peak, width: channels.count > 6 ? 3 : 4,
+                                               rms: channels[channel].rms)
+                        }
+                    } else {
+                        VerticalLevelMeter(level: levels.left, width: 6, rms: rms.left)
+                        VerticalLevelMeter(level: levels.right, width: 6, rms: rms.right)
+                    }
                     if model.mixerState.mixerShowsLoudness {
                         let loudness = model.router.mixLoudness(index)
                         LoudnessMeter(momentary: loudness.momentary, shortTerm: loudness.shortTerm)

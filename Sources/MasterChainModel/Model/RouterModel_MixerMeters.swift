@@ -5,6 +5,7 @@ import Carbon.HIToolbox
 import CoreAudio
 import CryptoKit
 import Foundation
+import MasterChainAudio
 import MasterChainCore
 import Observation
 import ServiceManagement
@@ -16,6 +17,24 @@ extension RouterModel {
     /// An input mix's meter levels (left, right; linear), for the meters (called per frame).
     package func mixMeters(_ index: Int) -> (left: Float, right: Float) {
         falling(router.takeMixMeters(index), key: "mix-\(index)")
+    }
+
+    /// A multichannel mix's meters, one per channel (peak, RMS; linear): from its lanes in the
+    /// engine. A mix of two channels or fewer: nil (its two meters, `mixMeters`).
+    package func mixChannelMeters(_ index: Int) -> [(peak: Float, rms: Float)]? {
+        let mixes = router.mixes
+        guard index < mixes.count, mixes[index].channels > 2 else { return nil }
+        let mix = mixes[index]
+        let lanes = StereoRouter.lanes(of: mixes)[index]
+        let peaks = lanes.enumerated().map { lane, engineMix in
+            (falling(router.takeMixMeters(engineMix), key: "mix-\(index)-lane\(lane)"), router.mixRMS(engineMix))
+        }
+        return (0 ..< mix.channels).map { channel in
+            let place = InputMix.place(ofChannel: channel, perChannel: mix.chainsPerChannel)
+            guard place.lane < peaks.count else { return (0, 0) }
+            let (peak, rms) = peaks[place.lane]
+            return place.side == 0 ? (peak.left, rms.left) : (peak.right, rms.right)
+        }
     }
 
     /// A mix's source's level after its chain (left, right; linear), for the meters. Sources

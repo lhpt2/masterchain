@@ -21,9 +21,22 @@ extension RouterModel {
 
     /// A multichannel mix's meters, one per channel (peak, RMS; linear): from its lanes in the
     /// engine. A mix of two channels or fewer: nil (its two meters, `mixMeters`).
+    /// Whether the mixer shows a mix as multichannel (a meter per channel, the channel matrix):
+    /// only while one of its multichannel sources shows a strip per channel – one hidden as idle
+    /// (the mixer's "Show idle" options) leaves it a plain stereo mix there.
+    package func showsWide(_ mix: InputMix) -> Bool {
+        guard !mix.playsStereo else { return false }
+        let idleDevices = Stored.defaults.object(forKey: Keys.mixerShowsIdleDevices) as? Bool ?? false
+        let idleSources = Stored.defaults.object(forKey: Keys.mixerShowsIdleSources) as? Bool ?? true
+        return mix.sources.contains { source in
+            source.kind != .others && source.strips > 1 && !source.intoStereo && !isGoneMasterChainDevice(source.kind)
+                && (idleDevices || !isIdleDevice(source.kind)) && (idleSources || !isIdleApp(source.kind))
+        }
+    }
+
     package func mixChannelMeters(_ index: Int) -> [(peak: Float, rms: Float)]? {
         let mixes = router.mixes
-        guard index < mixes.count, mixes[index].channels > 2 else { return nil }
+        guard index < mixes.count, mixes[index].channels > 2, showsWide(mixes[index]) else { return nil }
         let mix = mixes[index]
         let lanes = index < router.engineLanes.count ? router.engineLanes[index] : [index]
         let peaks = lanes.enumerated().map { lane, engineMix in

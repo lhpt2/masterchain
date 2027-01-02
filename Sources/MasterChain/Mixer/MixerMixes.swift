@@ -150,7 +150,10 @@ struct MixStrip: View {
                     .fixedSize()
                 OutputPairsMenu(mix: mix)
                 #if MULTICHANNEL
-                    ChannelMatrixButton(mix: mix)
+                    // Only while it shows as multichannel (its wide sources shown).
+                    if model.showsWide(mix) {
+                        ChannelMatrixButton(mix: mix)
+                    }
                 #endif
             }
             .frame(maxWidth: .infinity, minHeight: stripFooterHeight, maxHeight: stripFooterHeight, alignment: .topLeading)

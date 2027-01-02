@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Mixer: a mix shows as multichannel (a meter per channel, the channel matrix button) only while one of its multichannel sources shows its channels' strips. One hidden as idle ("Show idle" options) leaves it a plain stereo mix there; it switches over once such strips show.
 - Fixed: an application that moved to a surround device (VLC to BlackHole 16ch) stayed captured in stereo until MasterChain restarted. Its tap follows the device it plays to now (checked once a second, off the main thread; not while it plays nowhere, so a stopping application doesn't make the aggregate reconfigure – a dropout for everything), and its strips get its channels.
 - A mix's channel matrix (below it): each output column and cell names its output channel in its tooltip ("C → 3: Center"); a mono output's right column (its placeholder) shows and sets its left channel.
 - Fixed: an application changing its format while playing (stereo → 5.1) could make other captures read its channels (Firefox's left/right on VLC's C/LFE): the captures' channels are followed once a second (read off the main thread) and laid out anew when they change.

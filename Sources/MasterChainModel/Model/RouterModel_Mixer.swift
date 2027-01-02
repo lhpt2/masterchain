@@ -476,21 +476,30 @@ extension RouterModel {
     }
 
     /// Applications that are running now and can be added to a mix (regular apps, not
-    /// MasterChain), by name.
+    /// MasterChain, and programs without an app that use audio), by name.
     package func runningApps() -> [(bundleID: String, name: String)] {
         let own = Bundle.main.bundleIdentifier
         var seen = Set<String>()
-        return NSWorkspace.shared.runningApplications
+        let apps = NSWorkspace.shared.runningApplications
             .filter { $0.activationPolicy == .regular }
             .compactMap { app -> (bundleID: String, name: String)? in
                 guard let id = app.bundleIdentifier, id != own, seen.insert(id).inserted else { return nil }
                 return (id, app.localizedName ?? id)
             }
+        // Programs started in a terminal (mpv, …): no app, no bundle ID – by their name.
+        let programs = CA.programsWithoutBundle().compactMap { id -> (bundleID: String, name: String)? in
+            guard seen.insert(id).inserted else { return nil }
+            return (id, String(id.dropFirst(CA.executablePrefix.count)))
+        }
+        return (apps + programs)
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
     package func isAppRunning(_ bundleID: String) -> Bool {
-        !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
+        if bundleID.hasPrefix(CA.executablePrefix) {
+            return CA.programsWithoutBundle().contains(bundleID)
+        }
+        return !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
     }
 
     /// The application's icon (also when it isn't running).

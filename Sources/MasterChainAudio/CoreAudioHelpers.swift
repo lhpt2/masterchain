@@ -459,7 +459,9 @@ package enum CA {
         return object
     }
 
-    /// Core Audio's process objects (every process that uses audio), with their bundle IDs.
+    /// Core Audio's process objects (every process that uses audio), with their bundle IDs – a
+    /// program without one (started in a terminal: mpv, sox, …) by its executable's name
+    /// (`executablePrefix`, "exec:mpv").
     package static func audioProcesses() -> [(object: AudioObjectID, bundleID: String)] {
         var addr = address(kAudioHardwarePropertyProcessObjectList)
         var size: UInt32 = 0
@@ -467,9 +469,32 @@ package enum CA {
         var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
         guard AudioObjectGetPropertyData(system, &addr, 0, nil, &size, &ids) == noErr else { return [] }
         return ids.compactMap { id in
-            guard let bundleID = string(id, kAudioProcessPropertyBundleID), !bundleID.isEmpty else { return nil }
-            return (id, bundleID)
+            if let bundleID = string(id, kAudioProcessPropertyBundleID), !bundleID.isEmpty {
+                return (id, bundleID)
+            }
+            guard let name = executableName(ofProcess: id), !name.isEmpty else { return nil }
+            return (id, executablePrefix + name)
         }
+    }
+
+    /// The ID of a program without a bundle ID: this, then its executable's name.
+    package static let executablePrefix = "exec:"
+
+    /// A process object's executable's name (e.g. "mpv"), from its PID.
+    package static func executableName(ofProcess process: AudioObjectID) -> String? {
+        var pidAddr = address(kAudioProcessPropertyPID)
+        var pid: pid_t = 0
+        var pidSize = UInt32(MemoryLayout<pid_t>.size)
+        guard AudioObjectGetPropertyData(process, &pidAddr, 0, nil, &pidSize, &pid) == noErr, pid > 0 else { return nil }
+        var path = [CChar](repeating: 0, count: 4096)
+        guard proc_pidpath(pid, &path, UInt32(path.count)) > 0 else { return nil }
+        return URL(fileURLWithPath: String(cString: path)).lastPathComponent
+    }
+
+    /// Programs without a bundle ID that use audio now (by their IDs, "exec:mpv"), each once.
+    package static func programsWithoutBundle() -> [String] {
+        var seen = Set<String>()
+        return audioProcesses().map(\.bundleID).filter { $0.hasPrefix(executablePrefix) && seen.insert($0).inserted }
     }
 
     /// The process objects of an application: the app and its helpers.

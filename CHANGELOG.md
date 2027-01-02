@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Fixed: programs started in a terminal (mpv, sox, …) couldn't be routed – they have no bundle ID, so no tap was made for them and they weren't offered as sources. They are now, by their executable's name (while they use audio).
 - Outputs stereo or mono: in Settings → Audio (and the mixer's Audio tab) the outputs are boxes with their channels – your names and the interface channels they play on – each *Stereo* (two channels) or *Mono* (one; (L + R) / 2, its second channel free). Any interface channels make an output. Outputs are added as stereo or mono and removed whole. An output keeps its number, so its chain, volume, name and OSC address stay with it. Works with one interface too.
 - Mixer window: an Audio tab with the audio settings (the interface, the combined interfaces and their channels, real time, safety, channel names, MasterChain devices), the same as in the settings window.
 

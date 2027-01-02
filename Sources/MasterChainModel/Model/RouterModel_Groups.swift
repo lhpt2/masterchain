@@ -39,6 +39,19 @@ extension RouterModel {
         mixerGroups.removeAll { $0.id == id }
     }
 
+    /// A strip out of its fader links (its mute groups stay); a link left with one member or
+    /// none goes.
+    package func leaveLinks(_ member: UUID) {
+        linksSuspended.remove(member)
+        var groups = mixerGroups
+        for i in groups.indices where groups[i].kind == .link {
+            groups[i].members.removeAll { $0 == member }
+            groups[i].vcaMembers.removeAll { $0 == member }
+        }
+        groups.removeAll { $0.kind == .link && $0.members.count < 2 }
+        mixerGroups = groups
+    }
+
     package func toggleMember(_ mix: UUID, of group: UUID) {
         var joined = false
         updateGroup(group) { group in
@@ -178,7 +191,7 @@ extension RouterModel {
     /// While links are off: a click that moves none of their faders (elsewhere) puts them back
     /// on. The click that turned one off doesn't count.
     private func watchClicksElsewhere() {
-        linkClickArmed = NSEvent.pressedMouseButtons != 0
+        linkSuspendedAt = Date()
         guard linkClickMonitor == nil else { return }
         linkClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp, .rightMouseDown]) { [weak self] event in
             MainActor.assumeIsolated {
@@ -187,8 +200,9 @@ extension RouterModel {
                 case .leftMouseDown, .rightMouseDown:
                     self.linkPressMoved = false
                 case .leftMouseUp:
-                    if self.linkClickArmed {
-                        self.linkClickArmed = false
+                    // The click that turned it off (its mouse-up may come after) doesn't count.
+                    if Date().timeIntervalSince(self.linkSuspendedAt) < 0.5 {
+                        break
                     } else if !self.linkPressMoved {
                         self.linksSuspended.removeAll()
                     }

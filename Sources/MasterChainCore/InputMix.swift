@@ -639,7 +639,7 @@ public extension [InputMix] {
     /// The mixes' indices in the order they are worked out: a mix after every mix that plays
     /// into it.
     var nestingOrder: [Int] {
-        MixerCore.call("nestingOrder", mixes: self) ?? Array(indices)
+        MixerCore.call("nestingOrder", mixes: self) ?? [Int](indices)
     }
 }
 

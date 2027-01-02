@@ -11,7 +11,8 @@ version uses too.
 
 ## Unreleased
 
-- Mixer: fader links per fader as VCA or mimic – click the link symbol in a strip. A VCA fader moves the others of its link by as many dB (their distances kept); a mimic fader (as before) sets them to its value. And outputs in the same group (link or mute group) stand side by side among the output strips.
+- Mixer: output strips can be put in any order – drag one by its speaker icon onto another to put it before that one (kept).
+- Mixer: fader links per fader as VCA or mimic – click the link symbol in a strip. A VCA fader moves the others of its link by as many dB (their distances kept); a mimic fader (as before) sets them to its value. 
 - Mono outputs play their left side only, at its level, instead of (L + R) / 2: something on the left only (a mono source) lost half its level (−6 dB). Route what a mono output should play onto its left side. The Mono button of a stereo output (a check) stays (L + R) / 2.
 - Fixed: programs started in a terminal (mpv, sox, …) couldn't be routed – they have no bundle ID, so no tap was made for them and they weren't offered as sources. They are now, by their executable's name (while they use audio). Their strips show in the mixer while they play.
 - Outputs stereo or mono: in Settings → Audio (and the mixer's Audio tab) the outputs are boxes with their channels – your names and the interface channels they play on – each *Stereo* (two channels) or *Mono* (one; (L + R) / 2, its second channel free). Any interface channels make an output. Outputs are added as stereo or mono and removed whole. An output keeps its number, so its chain, volume, name and OSC address stay with it. Works with one interface too.

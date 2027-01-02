@@ -46,6 +46,7 @@ package enum Keys {
     /// Outputs ("out:<pair>") and mixes ("mix:<ID>") a scene leaves as they are (Recall Safe).
     package static let recallSafe = "recallSafe"
     package static let mixerGroups = "mixerGroups"
+    package static let outputStripOrder = "mixer.outputStripOrder"
     /// A digest of current.mcscene as last written (a file changed meanwhile is loaded).
     package static let currentSceneDigest = "currentSceneDigest"
     package static let auInterfaceScaling = "auInterfaceScaling"

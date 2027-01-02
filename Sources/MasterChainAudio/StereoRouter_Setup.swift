@@ -380,18 +380,31 @@ extension StereoRouter {
     /// changes its format (stereo → 5.1) widens its tap, and all captures after it move – laid
     /// out anew then, or a capture would read another's channels.
     package func followTapWidths() {
-        guard isRunning, !isSettingUp, aggregateID != kAudioObjectUnknown else { return }
-        var changed = false
-        for app in appTaps.indices where appTaps[app].id != kAudioObjectUnknown {
-            if let channels = CA.tapChannelCount(appTaps[app].id), channels > 0, channels != appTaps[app].channels {
-                appTaps[app].channels = channels
-                changed = true
+        guard isRunning, !isSettingUp, aggregateID != kAudioObjectUnknown, !tapWidthsReading else { return }
+        // Asked of Core Audio off the main thread (one query per capture; cheap, but the faders
+        // shouldn't wait for it).
+        let taps = appTaps.map(\.id)
+        tapWidthsReading = true
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let widths = taps.map { $0 == kAudioObjectUnknown ? nil : CA.tapChannelCount($0) }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                tapWidthsReading = false
+                // Taps made anew meanwhile: next time.
+                guard isRunning, !isSettingUp, appTaps.map(\.id) == taps else { return }
+                var changed = false
+                for (app, width) in widths.enumerated() {
+                    if let width, width > 0, width != appTaps[app].channels {
+                        appTaps[app].channels = width
+                        changed = true
+                    }
+                }
+                if changed {
+                    Log.audio.note("a capture's channels changed: taps laid out anew")
+                    layoutTaps()
+                    verifyTapLayout()
+                }
             }
-        }
-        if changed {
-            Log.audio.note("a capture's channels changed: taps laid out anew")
-            layoutTaps()
-            _ = verifyTapLayout()
         }
     }
 

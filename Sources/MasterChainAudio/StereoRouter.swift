@@ -838,6 +838,8 @@ package final class StereoRouter {
     package var exclusionTimer: Timer?
     /// The exclusions are being read off the main thread (`followMasterChainDevicePlayers`).
     package var exclusionsReading = false
+    /// `followTapWidths` asking Core Audio (off the main thread).
+    package var tapWidthsReading = false
 
     /// Places kept free for captures that get a tap of their own later.
     package static let freeCapturePlaces = 6

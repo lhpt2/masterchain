@@ -234,7 +234,7 @@ Devices, the router (taps, aggregate, IOProc), the effect chains' engine, hardwa
 | [EffectEngine.swift](../Sources/MasterChainAudio/EffectEngine.swift) | An effect in a pair's chain. | `EffectNode`, `EQNode`, `EffectEngine` |
 | [HardwareVolume.swift](../Sources/MasterChainAudio/HardwareVolume.swift) | An interface's own output level per channel (its driver's volume control), where it has one that can be set: | `HardwareVolume` |
 | [InputAccess.swift](../Sources/MasterChainAudio/InputAccess.swift) | The audio device's inputs reach MasterChain only with the microphone permission (macOS delivers silence without it). | `InputAccess` |
-| [InterfaceCombination.swift](../Sources/MasterChainAudio/InterfaceCombination.swift) | The combination as kept and as Core Audio has it (its data and rules: | `InterfaceCombination` |
+| [InterfaceCombination.swift](../Sources/MasterChainAudio/InterfaceCombination.swift) | The combination as kept and as Core Audio has it (its data and rules: | `InterfaceCombination`, `LastDecoded` |
 | [InterfaceStreams.swift](../Sources/MasterChainAudio/InterfaceStreams.swift) | Interfaces with their own clock (docs/OWN_AGGREGATE.md, phase 2): | `InterfaceStream`, `StreamTable`, `StreamsOutput` |
 | [MasterChainDevices.swift](../Sources/MasterChainAudio/MasterChainDevices.swift) | Audio devices MasterChain makes for other applications to play to – a browser tab (with an extension that sets its output device), an app's own output setting. | `MasterChainDevices` |
 | [OutputDelays.swift](../Sources/MasterChainAudio/OutputDelays.swift) | Delay compensation: | `DelayCompensation`, `OutputDelays` |
@@ -244,7 +244,7 @@ Devices, the router (taps, aggregate, IOProc), the effect chains' engine, hardwa
 | [StereoRouter_Format.swift](../Sources/MasterChainAudio/StereoRouter_Format.swift) |  | `StereoRouter` |
 | [StereoRouter_Meters.swift](../Sources/MasterChainAudio/StereoRouter_Meters.swift) | Reading the meters: | `StereoRouter` |
 | [StereoRouter_Render.swift](../Sources/MasterChainAudio/StereoRouter_Render.swift) | On the audio thread: | `StereoRouter` |
-| [StereoRouter_Setup.swift](../Sources/MasterChainAudio/StereoRouter_Setup.swift) |  | `StereoRouter` |
+| [StereoRouter_Setup.swift](../Sources/MasterChainAudio/StereoRouter_Setup.swift) | *(no doc comment)* `excludedProcesses`, `onMasterChainDevices` | `StereoRouter` |
 
 ## MasterChainFoundation – what every part uses (Swift)
 

@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- README: JSFX plugins to try (Tukan Studios, ReEQ, luneo's REAPository with its loudness meter).
 - `make dist` makes only the DMG (no ZIP any more: nothing used it).
 ## 9.4.1 – 2027-01-02
 

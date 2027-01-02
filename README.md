@@ -53,6 +53,14 @@ It is available in English and German.
 - **Remote control** via OSC (REAPER-compatible) and MIDI, plus a `masterchain` command-line tool
 - **Backup** of settings and plugins to move MasterChain to another Mac
 
+JSFX plugins that work well in MasterChain, for example:
+
+- [Tukan Studios plugins](https://github.com/TukanStudios/TUKAN_STUDIOS_PLUGINS) – compressors, EQs, reverbs and more
+- [ReEQ](https://github.com/Justin-Johnson/ReJJ) – a parametric EQ with a spectrum analyzer
+- [luneo's REAPository](https://codeberg.org/luneo/luneo_reapository) – among others a loudness meter
+
+Put them in REAPER's Effects folder (`~/Library/Application Support/REAPER/Effects`, searched by default) or add their folder under Settings → Effects → JSFX.
+
 ## Editions
 
 | Edition | What it has |

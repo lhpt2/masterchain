@@ -59,7 +59,7 @@ JSFX plugins that work well in MasterChain, for example:
 - [ReEQ](https://github.com/Justin-Johnson/ReJJ) – a parametric EQ with a spectrum analyzer
 - [luneo's REAPository](https://codeberg.org/luneo/luneo_reapository) – among others a loudness meter
 
-Put them in REAPER's Effects folder (`~/Library/Application Support/REAPER/Effects`, searched by default) or add their folder under Settings → Effects → JSFX.
+With REAPER, the easiest way is [ReaPack](https://reapack.com): add the plugin's repository there and install them, and MasterChain finds them too. Otherwise put them in REAPER's Effects folder (`~/Library/Application Support/REAPER/Effects`, searched by default) or add their folder under Settings → Effects → JSFX.
 
 ## Editions
 

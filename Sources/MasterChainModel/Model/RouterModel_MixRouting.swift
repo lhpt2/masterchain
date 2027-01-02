@@ -30,13 +30,30 @@ extension RouterModel {
 
     /// A mix on a pair, or off it (with its points there) – the outputs menus' toggle.
     package func toggleMix(_ id: UUID, onPair pair: Int) {
-        updateMix(id) { $0.toggle(onPair: pair) }
+        guard let mix = inputMixes.first(where: { $0.id == id }) else { return }
+        setMixLinked(id, onPair: pair, !mix.outputPairs.contains(pair))
     }
 
     /// Lets an input mix play on a pair (through the pair's chain, with what it plays) or not.
     package func setMix(_ index: Int, onPair pair: Int, _ on: Bool) {
         guard index < inputMixes.count else { return }
-        updateMix(inputMixes[index].id) { $0.setPlaying(onPair: pair, on) }
+        setMixLinked(inputMixes[index].id, onPair: pair, on)
+    }
+
+    /// A mix on a pair or off it – a multichannel mix with its channels from 3 on on the output
+    /// channels after the pair's (unless the matrix sets single points), as into a nested mix.
+    private func setMixLinked(_ id: UUID, onPair pair: Int, _ on: Bool) {
+        let linked = !Stored.bool(Keys.routingMatrixSinglePoints, false)
+        let count = channelCount
+        updateMix(id) { mix in
+            if !on, linked {
+                mix.unlinkChannels(fromPair: pair)
+            }
+            mix.setPlaying(onPair: pair, on)
+            if on, linked {
+                mix.linkChannels(onPair: pair, outputCount: count)
+            }
+        }
     }
 
     /// An input mix's points on a pair (see `InputMix.RouteBit`; 0: off the pair).

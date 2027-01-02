@@ -13,6 +13,21 @@ extension InputMix {
         }
     }
 
+    /// Its channels from 3 on onto the output channels after the pair's (a 7.1 mix on 1/2: on
+    /// 1–8), as far as there are outputs (`outputCount` channels).
+    public mutating func linkChannels(onPair pair: Int, outputCount: Int) {
+        for channel in 2 ..< max(2, channels) where 2 * pair + channel < outputCount {
+            setOutput(2 * pair + channel, ofChannel: channel, true)
+        }
+    }
+
+    /// The channels from 3 on taken off the output channels they were linked to (see above).
+    public mutating func unlinkChannels(fromPair pair: Int) {
+        for channel in 2 ..< max(2, outputs.count) {
+            setOutput(2 * pair + channel, ofChannel: channel, false)
+        }
+    }
+
     /// On a pair, or off it (with its points there).
     public mutating func toggle(onPair pair: Int) {
         setPlaying(onPair: pair, !outputPairs.contains(pair))

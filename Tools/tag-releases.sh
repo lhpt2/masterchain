@@ -92,6 +92,7 @@ tags=(
   "v9.1.1 54feb44 MasterChain 9.1.1: the minimal edition builds again"
   "v9.1.2 81da2a3 MasterChain 9.1.2: the mixer strips' + clickable again; the modue plugin in a repository of its own"
   "v9.2 ca574ef MasterChain 9.2: OSC for mixes and sources by number and name; fader links as VCA or mimic; output strips in any order; mono outputs play L; strips as many as channels play"
+  "v9.3 28e32e7 MasterChain 9.3: mixer logic in Rust; smooth mix and source faders (dragged live, main thread freed); REAPER mixer export/import removed"
 )
 
 names=()

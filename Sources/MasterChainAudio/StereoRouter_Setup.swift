@@ -399,7 +399,9 @@ extension StereoRouter {
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let widths = taps.map { $0 == kAudioObjectUnknown ? nil : CA.tapChannelCount($0) }
             let moved: [String?]? = zip(taps, apps).map { tap, processes in
-                guard !processes.isEmpty else { return nil }
+                // Not playing anywhere (stopped, or leaving): the tap stays as it is – changing
+                // its width makes the whole aggregate reconfigure (a dropout for everything).
+                guard !processes.isEmpty, processes.contains(where: { !CA.outputDevices(ofProcess: $0).isEmpty }) else { return nil }
                 let wanted = Self.appTapDevice(for: processes, tapped: tapped, fallback: fallback)
                 return CA.tapDescription(tap)?.deviceUID == wanted ? nil : wanted ?? ""
             }

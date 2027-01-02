@@ -75,23 +75,6 @@ extension [MixerGroup] {
         }
     }
 
-    /// The output pairs in the mixer's order: those sharing a group side by side (at the first
-    /// one's place), the rest as they are.
-    public func grouping(pairs: [Int]) -> [Int] {
-        func group(_ pair: Int) -> Int? {
-            firstIndex { $0.members.contains(OutputStripID.id(pair)) }
-        }
-        var placed = Set<Int>()
-        var order: [Int] = []
-        for pair in pairs where !placed.contains(pair) {
-            let mates = group(pair).map { g in pairs.filter { group($0) == g } } ?? [pair]
-            for mate in mates where placed.insert(mate).inserted {
-                order.append(mate)
-            }
-        }
-        return order
-    }
-
     /// The mute groups a mix is in.
     public func muteGroups(of mix: UUID) -> [MixerGroup] {
         filter { $0.kind == .mute && $0.members.contains(mix) }
@@ -100,5 +83,22 @@ extension [MixerGroup] {
     /// Whether one of its mute groups mutes the mix.
     public func mutes(_ mix: UUID) -> Bool {
         contains { $0.kind == .mute && $0.muted && $0.members.contains(mix) }
+    }
+}
+
+/// The output strips' order in the mixer, as the user dragged them.
+public enum OutputStripOrder {
+    /// The pairs in that order: those in it first (as there), the rest after them by number.
+    public static func ordered(_ pairs: [Int], by order: [Int]) -> [Int] {
+        var seen = Set<Int>()
+        return order.filter { pairs.contains($0) && seen.insert($0).inserted } + pairs.filter { !order.contains($0) }
+    }
+
+    /// The order with a pair put before another (nil: at the end), of those shown.
+    public static func moving(_ pair: Int, before other: Int?, in pairs: [Int], order: [Int]) -> [Int] {
+        var shown = ordered(pairs, by: order).filter { $0 != pair }
+        shown.insert(pair, at: other.flatMap { shown.firstIndex(of: $0) } ?? shown.endIndex)
+        // Pairs not shown now keep their places after them.
+        return shown + order.filter { !shown.contains($0) }
     }
 }

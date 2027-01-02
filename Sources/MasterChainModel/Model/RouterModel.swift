@@ -412,6 +412,8 @@ package final class RouterModel {
     /// Not observed: the mixer's strips write it while they are drawn – observed, every write
     /// redrew all of them again, over and over (the mixer made the whole Mac slow).
     @ObservationIgnored package var deviceLastHeard: [String: Date] = [:]
+    /// Counts changes of the output strips' order (stored in the defaults): the mixer redraws.
+    package var outputOrderChanged = 0
 
     /// The processes that play, read at most once a second (for all strips together), in the
     /// background (Core Audio can take long to answer, with Bluetooth devices especially).
@@ -466,6 +468,8 @@ package final class RouterModel {
     @ObservationIgnored package var channelPeaks: (peaks: [Float], time: Date) = ([], .distantPast)
 
     package static let mixDragPrefix = "masterchain-mix:"
+    /// An output strip dragged (its pair).
+    package static let outputDragPrefix = "masterchain-output:"
 
     package static let diagnosisMix = UUID()
 

@@ -12,9 +12,17 @@ struct OutputsGroup: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         HStack(alignment: .top, spacing: 4) {
-            // Those sharing a group side by side.
-            ForEach(model.mixerGroups.grouping(pairs: model.chainPairs), id: \.self) { pair in
+            // In the order they were dragged to (each dropped before the one it is dropped on).
+            let _ = model.outputOrderChanged
+            ForEach(model.orderedOutputPairs, id: \.self) { pair in
                 OutputStrip(pair: pair)
+                    .dropDestination(for: String.self) { items, _ in
+                        guard let item = items.first(where: { $0.hasPrefix(RouterModel.outputDragPrefix) }),
+                              let moved = Int(item.dropFirst(RouterModel.outputDragPrefix.count)), moved != pair
+                        else { return false }
+                        model.moveOutputStrip(moved, before: pair)
+                        return true
+                    }
             }
         }
         .padding(6)
@@ -59,6 +67,9 @@ struct OutputStrip: View {
         VStack(spacing: 4) {
             StripHeader {
                 Image(systemName: "hifispeaker.2").resizable().scaledToFit()
+                    // Dragged onto another output strip: put before it.
+                    .draggable(RouterModel.outputDragPrefix + String(pair))
+                    .help("Drag onto another output to put it there")
             } title: {
                 HStack(spacing: 2) {
                     PairColorDot(pair: pair)

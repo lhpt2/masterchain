@@ -292,7 +292,7 @@ No Core Audio, no AppKit: data types, file formats through Rust, rules. `swift t
 | [MixRouting.swift](../Sources/MasterChainCore/MixRouting.swift) | Where the mixes play and what goes into them: | `InputMix`, `NewAppRouting`, `NewItemDefaults` |
 | [Mixer.swift](../Sources/MasterChainCore/Mixer.swift) | A source channel inside a (possibly interleaved) Float32 buffer. | `SourceChannel`, `Mixer` |
 | [MixerCore.swift](../Sources/MasterChainCore/MixerCore.swift) | What the input mixer does to the mixes, by the Rust foundation (`masterchain_core::mixer`, the same for every system): | `MixerCore` |
-| [MixerGroup.swift](../Sources/MasterChainCore/MixerGroup.swift) | A group of mixes: | `MixerGroup` |
+| [MixerGroup.swift](../Sources/MasterChainCore/MixerGroup.swift) | A group of mixes: | `MixerGroup`, `OutputStripOrder` |
 | [NewItemDefaults.swift](../Sources/MasterChainCore/NewItemDefaults.swift) | How the menu shows each pair's effects (labels and symbols: | `MenuEffectsMode`, `NewItemDefaults` |
 | [OutputLatency.swift](../Sources/MasterChainCore/OutputLatency.swift) | *(no doc comment)* `frames`, `ms`, `engineFrames`, `references`, `outputName`, `rate`, `inputFrames`, `bufferFrames` … | `DelayMath`, `OutputLatency` |
 | [OutputNames.swift](../Sources/MasterChainCore/OutputNames.swift) | The names of output pairs, from their channels' names. | `OutputNames`, `InputMix.RouteBit` |

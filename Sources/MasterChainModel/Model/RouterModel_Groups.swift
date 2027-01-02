@@ -122,9 +122,20 @@ extension RouterModel {
 
     /// After a strip's fader moved: the others of its links to the same dB (each within its
     /// own range; set directly, no further following).
-    package func followLinks(of member: UUID, db: Double) {
-        let linked = linkedMixes(of: member)
-        if !linked.isEmpty { setFaderDB(of: linked, db) }
+    package func followLinks(of member: UUID, from before: Double? = nil, db: Double) {
+        guard !linkedMixes(of: member).isEmpty else { return }
+        var faders = faders
+        faders.follow(member, from: before, to: db, linkedBy: mixerGroups)
+        store(faders)
+    }
+
+    /// Whether a strip's fader moves its links relatively (VCA) or to its value (mimic).
+    package func isVCA(_ member: UUID) -> Bool {
+        mixerGroups.isVCA(member)
+    }
+
+    package func setVCA(_ member: UUID, _ on: Bool) {
+        mixerGroups.setVCA(member, on)
     }
 
     /// Sets the output pairs' volumes at once (volume keys, a speaker's buttons), and the fader
@@ -133,7 +144,8 @@ extension RouterModel {
         let before = pairVolumes
         pairVolumes = volumes
         for pair in volumes.indices where pair < before.count && volumes[pair].level != before[pair].level {
-            followLinks(of: Self.outputStripID(pair), db: Volume.decibels(forLevel: volumes[pair].level))
+            followLinks(of: Self.outputStripID(pair), from: Volume.decibels(forLevel: before[pair].level),
+                        db: Volume.decibels(forLevel: volumes[pair].level))
         }
     }
 

@@ -1013,3 +1013,8 @@
 "Stereo: on two channels. Mono: on one, L only – its second channel is free then" = "Stereo: auf zwei Kanälen. Mono: auf einem, nur L – der zweite Kanal ist dann frei";
 "Remove this output (the ones after it move up)" = "Diesen Ausgang entfernen (die folgenden rücken nach)";
 "A mono output (Settings → Audio, the channel list): it plays its left side on its one channel" = "Ein Mono-Ausgang (Einstellungen → Audio, Kanalliste): er spielt seine linke Seite auf seinem einen Kanal";
+
+"Linked as VCA: moving this fader moves the others by as many dB, keeping their distances. Click: mimic" = "Als VCA verknüpft: Dieser Fader bewegt die anderen um gleich viele dB, ihre Abstände bleiben. Klick: Mimic";
+"Linked (mimic): moving this fader sets the others to its value. Click: VCA" = "Verknüpft (Mimic): Dieser Fader setzt die anderen auf seinen Wert. Klick: VCA";
+"Fader link: VCA" = "Fader-Link: VCA";
+"Fader link: mimic" = "Fader-Link: Mimic";

@@ -61,6 +61,35 @@ final class GroupFadersTests: XCTestCase {
         XCTAssertEqual(faders, before)
     }
 
+    func testAVCAFaderMovesTheOthersByAsMuch() {
+        var link = MixerGroup(name: "Link 1", kind: .link, members: [music.id, voice.id])
+        var groups = [link]
+        groups.setVCA(music.id, true)
+        XCTAssertTrue(groups.isVCA(music.id))
+        XCTAssertFalse(groups.isVCA(voice.id))
+        var faders = self.faders
+        faders.setDB(-10, of: [voice.id])
+        // VCA: music from -6 to -12 moves voice from -10 to -16.
+        faders.setDB(-12, of: music.id, linkedBy: groups)
+        XCTAssertEqual(faders.mixes[0].volumeDB, -12)
+        XCTAssertEqual(faders.mixes[1].volumeDB, -16)
+        // Mimic: voice sets music to its value.
+        faders.setDB(-3, of: voice.id, linkedBy: groups)
+        XCTAssertEqual(faders.mixes[0].volumeDB, -3)
+        // Stored and read back with it; a stored group from before it reads as mimic.
+        link = groups[0]
+        let data = try? JSONEncoder().encode([link])
+        XCTAssertEqual(MixerGroup.decodeAll(data), [link])
+        let old = Data(#"[{"id":"\#(UUID().uuidString)","name":"L","kind":"link","members":[],"muted":false}]"#.utf8)
+        XCTAssertEqual(MixerGroup.decodeAll(old).first?.vcaMembers, [])
+    }
+
+    func testOutputsInAGroupStandSideBySide() {
+        let groups = [MixerGroup(name: "Link 1", kind: .link, members: [OutputStripID.id(0), OutputStripID.id(3)])]
+        XCTAssertEqual(groups.grouping(pairs: [0, 1, 2, 3, 4]), [0, 3, 1, 2, 4])
+        XCTAssertEqual([MixerGroup]().grouping(pairs: [0, 1]), [0, 1])
+    }
+
     func testPlayingMutesMixesAndSources() {
         let groups = [MixerGroup(name: "Mute 1", kind: .mute, members: [voice.id, source.id], muted: true),
                       MixerGroup(name: "Mute 2", kind: .mute, members: [music.id], muted: false)]

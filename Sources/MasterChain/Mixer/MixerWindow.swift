@@ -33,15 +33,29 @@ final class InputMixerWindow: AppWindow {
     }
 }
 
-/// How much a scroll view's content is larger than the scroll view (the largest of those in
-/// a tab): what the window would need to show all of it.
-struct ScrollFitKey: PreferenceKey {
-    static let defaultValue = CGSize.zero
-    static func reduce(value: inout CGSize, nextValue: () -> CGSize) {
-        let next = nextValue()
-        if next != .zero {
-            value = next
-        }
+/// Where a tab's scroll view reports how much its content is larger than it (what the window
+/// would need to show all of it). A closure in the environment, not a preference: gathering a
+/// preference at the window's root laid out the whole tab again (seconds for a large mixer).
+private struct ScrollFitReportKey: EnvironmentKey {
+    static let defaultValue: @MainActor (CGSize) -> Void = { _ in }
+}
+
+extension EnvironmentValues {
+    var scrollFitReport: @MainActor (CGSize) -> Void {
+        get { self[ScrollFitReportKey.self] }
+        set { self[ScrollFitReportKey.self] = newValue }
+    }
+}
+
+private struct ReportsScrollFit: ViewModifier {
+    let content: CGSize
+    @Environment(\.scrollFitReport) private var report
+
+    func body(content view: Content) -> some View {
+        view.onGeometryChange(for: CGSize.self) { geo in
+            CGSize(width: content.width.isNaN ? 0 : max(0, content.width - geo.size.width),
+                   height: content.height.isNaN ? 0 : max(0, content.height - geo.size.height))
+        } action: { report($0) }
     }
 }
 
@@ -50,11 +64,7 @@ extension View {
     /// is larger than it – what the window grows by to show it. An axis given as `.nan` isn't
     /// fitted (e.g. strips that take whatever height there is).
     func reportsScrollFit(content: CGSize) -> some View {
-        background(GeometryReader { geo in
-            Color.clear.preference(key: ScrollFitKey.self,
-                                   value: CGSize(width: content.width.isNaN ? 0 : max(0, content.width - geo.size.width),
-                                                 height: content.height.isNaN ? 0 : max(0, content.height - geo.size.height)))
-        })
+        modifier(ReportsScrollFit(content: content))
     }
 
     /// On a scroll view's content: its size, into `size`.
@@ -128,13 +138,18 @@ struct MixerWindowView: View {
                 .padding(.vertical, 4)
             }
         }
-        .onPreferenceChange(ScrollFitKey.self) { value in
+        .environment(\.scrollFitReport) { value in
+            guard value != .zero || overflow != .zero else { return }
             overflow = value
             if fitsPending {
                 fit()
             }
         }
-        .onChange(of: model.mixerState.mixerTab) { requestFit() }
+        // Another tab: nothing to fit until it reports (a tab without a scroll view never does).
+        .onChange(of: model.mixerState.mixerTab) {
+            overflow = .zero
+            requestFit()
+        }
         .onChange(of: model.mixerState.mixerFitRequest) { requestFit() }
     }
 

@@ -94,9 +94,16 @@ final class InputMixTests: XCTestCase {
 
     func testSurroundSourceStripsAndLanes() {
         var movie = MixSource(kind: .app(bundleID: "com.apple.TV", name: "TV"))
-        movie.channels = 6
+        movie.channels = 16
+        // On a device of 16 channels: stereo until more play, then as many as play.
+        XCTAssertEqual(movie.strips, 1)
+        movie.playedChannels = 2
+        XCTAssertEqual(movie.strips, 1)
+        movie.playedChannels = 6
         var mix = InputMix(name: "Cinema", sources: [movie, MixSource(kind: .input(channel: 0))])
         XCTAssertEqual(movie.strips, 6)
+        movie.chosenChannels = 8
+        XCTAssertEqual(movie.strips, 8)
         XCTAssertEqual(mix.channels, 6)
         XCTAssertEqual(mix.lanes, 3)
         mix.chainsPerChannel = true

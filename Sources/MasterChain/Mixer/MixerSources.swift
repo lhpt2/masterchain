@@ -157,6 +157,16 @@ struct MultichannelSourceStrip: View {
             }
             // Its head clicked: all its columns marked.
             .onTapGesture { model.clickStrips((0 ..< source.strips).map { .source(mix: mix.id, source: source.id, strip: $0) }) }
+            // Its channels, as in a stereo strip's "2 ch".
+            Menu {
+                ChannelsPicker(mix: mix, source: source)
+            } label: {
+                Text("\(source.strips) ch").font(.caption2)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help(Text("Its channels: as it plays or chosen; more than two get a chain each"))
             HStack(alignment: .top, spacing: 2) {
                 ForEach(0 ..< source.strips, id: \.self) { strip in
                     // Equal shares of the strip's width; each column draws inside its own.
@@ -169,12 +179,7 @@ struct MultichannelSourceStrip: View {
         .modifier(StripBackground(tint: model.mixChain(of: mix.id).flatMap { model.pairColor($0) },
                                   key: "source-\(source.id.uuidString)-columns", columns: source.strips))
         .contextMenu {
-            Picker("Channels", selection: Binding(get: { source.chosenChannels ?? 0 }, set: { count in
-                model.updateSource(source.id, in: mix.id) { $0.chosenChannels = count == 0 ? nil : count }
-            })) {
-                Text("As it plays (\(max(source.channels, 2)), up to \(MixSource.shownStrips) unless more play)").tag(0)
-                ForEach([2, 4, 6, 8, 10, 12, 16], id: \.self) { Text("\($0)").tag($0) }
-            }
+            ChannelsPicker(mix: mix, source: source)
             Divider()
             Toggle("Link all faders", isOn: Binding(get: { source.linksStripFaders }, set: { on in
                 model.updateSource(source.id, in: mix.id) { source in
@@ -294,12 +299,7 @@ struct SourceFXList: View {
         // first is the one above).
         if source.bundleID != nil || { if case .device = source.kind { true } else { false } }() {
             Menu {
-                Picker("Channels", selection: Binding(get: { source.chosenChannels ?? 0 }, set: { count in
-                    model.updateSource(source.id, in: mix.id) { $0.chosenChannels = count == 0 ? nil : count }
-                })) {
-                    Text("As it plays (\(max(source.channels, 2)))").tag(0)
-                    ForEach([2, 4, 6, 8, 10, 12, 16], id: \.self) { Text("\($0)").tag($0) }
-                }
+                ChannelsPicker(mix: mix, source: source)
                 if source.strips > 1 {
                     Divider()
                     ForEach(0 ..< source.strips, id: \.self) { strip in
@@ -317,6 +317,22 @@ struct SourceFXList: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .help(Text("Its channels: as it plays or chosen; more than two get a chain each"))
+        }
+    }
+}
+
+/// A source's channels: as it plays (as many as play on its tap), or chosen.
+struct ChannelsPicker: View {
+    @Environment(RouterModel.self) private var model
+    let mix: InputMix
+    let source: MixSource
+
+    var body: some View {
+        Picker("Channels", selection: Binding(get: { source.chosenChannels ?? 0 }, set: { count in
+            model.updateSource(source.id, in: mix.id) { $0.chosenChannels = count == 0 ? nil : count }
+        })) {
+            Text("As it plays (\(source.playedChannels > 2 ? source.playedChannels : 2))").tag(0)
+            ForEach([2, 4, 6, 8, 10, 12, 16], id: \.self) { Text("\($0)").tag($0) }
         }
     }
 }

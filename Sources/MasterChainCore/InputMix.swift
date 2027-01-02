@@ -426,11 +426,15 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
     public var stripTargets: [Int] = []
 
     /// Its strips: one per channel when it has more than two (each with a chain of its own,
-    /// `stripKey`), else one. At most `shownStrips`, unless sound played on more channels.
+    /// `stripKey`), else one. Not chosen: as many as play – a stereo or mono application on a
+    /// device of 16 channels is one stereo strip, 5.1 six strips.
     public var strips: Int {
         let count = chosenChannels ?? channels
         guard count > 2 else { return 1 }
-        return min(count, Self.maxChannels, chosenChannels != nil ? Self.maxChannels : max(Self.shownStrips, playedChannels))
+        if chosenChannels != nil {
+            return min(count, Self.maxChannels)
+        }
+        return playedChannels > 2 ? min(count, Self.maxChannels, playedChannels) : 1
     }
 
     /// A channel's share of left and right when its source of `count` channels is mixed down

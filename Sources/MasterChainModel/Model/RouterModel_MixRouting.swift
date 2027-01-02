@@ -78,20 +78,30 @@ extension RouterModel {
         }
     }
 
-    /// Multichannel sources: sound on more channels than shown gives them their strips (once
-    /// a second).
+    /// Multichannel sources: as many strips as channels play (once a second). More at once;
+    /// fewer only after 10 s of sound on fewer (pauses keep them: a 5.1 film paused stays 5.1).
     package func followPlayedChannels() {
         var mixes = inputMixes
+        let now = Date()
         // Each capture read once (reading resets it), for all its strips in all mixes.
         var played: [String: Int] = [:]
         for m in mixes.indices {
-            for s in mixes[m].sources.indices where mixes[m].sources[s].channels > MixSource.shownStrips {
+            for s in mixes[m].sources.indices where mixes[m].sources[s].channels > 2 {
                 let key = mixes[m].sources[s].kind.key
                 if played[key] == nil {
-                    played[key] = 32 - router.takeCaptureChannels(key).leadingZeroBitCount
+                    let count = 32 - router.takeCaptureChannels(key).leadingZeroBitCount
+                    played[key] = count
+                    if count >= mixes[m].sources[s].playedChannels {
+                        deviceLastHeard["wide:" + key] = now
+                    }
                 }
                 let played = played[key] ?? 0
-                if played > mixes[m].sources[s].playedChannels {
+                let source = mixes[m].sources[s]
+                if played > source.playedChannels {
+                    mixes[m].sources[s].playedChannels = played
+                } else if played > 0, played < source.playedChannels,
+                          now.timeIntervalSince(deviceLastHeard["wide:" + key] ?? .distantPast) > 10
+                {
                     mixes[m].sources[s].playedChannels = played
                 }
             }

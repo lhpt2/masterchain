@@ -376,6 +376,25 @@ extension StereoRouter {
         DispatchQueue.main.async { [weak self] in self?.onCaptureChannels?(channels) }
     }
 
+    /// The captures' widths as the aggregate has them now (once a second): an application that
+    /// changes its format (stereo → 5.1) widens its tap, and all captures after it move – laid
+    /// out anew then, or a capture would read another's channels.
+    package func followTapWidths() {
+        guard isRunning, !isSettingUp, aggregateID != kAudioObjectUnknown else { return }
+        var changed = false
+        for app in appTaps.indices where appTaps[app].id != kAudioObjectUnknown {
+            if let channels = CA.tapChannelCount(appTaps[app].id), channels > 0, channels != appTaps[app].channels {
+                appTaps[app].channels = channels
+                changed = true
+            }
+        }
+        if changed {
+            Log.audio.note("a capture's channels changed: taps laid out anew")
+            layoutTaps()
+            _ = verifyTapLayout()
+        }
+    }
+
     /// The UIDs of the aggregate's taps in its own order (empty if it can't tell), the main
     /// tap's included.
     package func aggregateTapOrder() -> [String] {

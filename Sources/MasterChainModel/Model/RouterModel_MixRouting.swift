@@ -94,6 +94,7 @@ extension RouterModel {
     }
 
     package func followPlayedChannels() {
+        router.followTapWidths()
         var mixes = inputMixes
         let now = Date()
         let narrowAfter = Self.multichannelNarrowAfter, silentAfter = Self.multichannelSilentAfter

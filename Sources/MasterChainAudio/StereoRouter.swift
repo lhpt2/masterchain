@@ -211,7 +211,7 @@ package final class StereoRouter {
             let entries = mix.sources.map { McMixSource(source: UInt32($0.source), gain_left: $0.left, gain_right: $0.right) }
             mc_engine_set_balance(rustEngine, mix.index, mix.balance[0], mix.balance[1])
             mc_engine_set_mix(rustEngine, mix.index, true, mix.gain, entries, entries.count)
-            let (o, n) = (mix.outputs, mix.into)
+            let (o, n) = (Self.onMonoOutputs(mix.outputs, monoOutputs), mix.into)
             mc_engine_set_mix_outputs(rustEngine, mix.index, o[0][0], o[0][1], o[1][0], o[1][1])
             mc_engine_set_mix_into(rustEngine, mix.index, n[0][0], n[0][1], n[1][0], n[1][1])
         }
@@ -223,6 +223,26 @@ package final class StereoRouter {
         mc_engine_set_mix_order(rustEngine, order, order.count)
         // The routing's mix sides: where they are in the lanes.
         pushRoutes()
+    }
+
+    /// A lane's output channels (per side, low and high 64 bits) with the right channel of a
+    /// mono output (a placeholder) taken as its left one – unless the lane plays on that left
+    /// one anyway (a stereo mix there plays its left side, as before).
+    package static func onMonoOutputs(_ outputs: [[UInt64]], _ mono: UInt64) -> [[UInt64]] {
+        guard mono != 0 else { return outputs }
+        func has(_ channel: Int, _ mask: [UInt64]) -> Bool {
+            mask.count == 2 && mask[channel / 64] & (1 << UInt64(channel % 64)) != 0
+        }
+        var result = outputs
+        for pair in 0 ..< 64 where mono & (1 << UInt64(pair)) != 0 {
+            let (left, right) = (2 * pair, 2 * pair + 1)
+            guard !outputs.contains(where: { has(left, $0) }) else { continue }
+            for side in result.indices where has(right, result[side]) {
+                result[side][right / 64] &= ~(1 << UInt64(right % 64))
+                result[side][left / 64] |= 1 << UInt64(left % 64)
+            }
+        }
+        return result
     }
 
     /// Each mix's lanes in the engine (as pushed last): its own index first, then the rest
@@ -400,6 +420,9 @@ package final class StereoRouter {
         if let rustEngine {
             mc_engine_set_mono_outputs(rustEngine, pairs)
         }
+        // The mixes' outputs follow (a mono output's right channel is its left one).
+        plannedShape = nil
+        pushMixes()
     }
 
     /// Routing per output channel (can be changed live). Channels without an entry stay silent.

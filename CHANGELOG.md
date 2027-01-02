@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Fixed: an application changing its format while playing (stereo → 5.1) could make other captures read its channels (Firefox's left/right on VLC's C/LFE): the captures' channels are followed once a second and laid out anew when they change.
+- A mix channel routed to a mono output's right channel (its placeholder) plays on its left one (unless the mix plays there anyway: a stereo mix on a mono output still plays its left side).
 - Mono outputs are named by their left channel alone (not "Monitor / Output 4" with the placeholder's name).
 - Multichannel strips: the menu of the mix channel a channel plays on names the outputs of each ("C → 3: Center"), its tooltip too.
 - Multichannel sources: "Mix down to stereo" (their channels menu, in a multichannel mix) plays one as a stereo strip mixed down (or a pair of its channels, as in a stereo mix) instead of a column per channel. Settings → Mixer: how long a source plays on fewer channels before its strip has fewer (2 s … 60 s, or never), and how long it is silent before it is stereo again (30 s … 15 min, or never).

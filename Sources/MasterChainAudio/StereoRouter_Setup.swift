@@ -120,9 +120,10 @@ extension StereoRouter {
             // faders would stutter every two seconds).
             exclusionsReading = true
             let (apps, excludedApps, all, system) = (mutedCaptureProcesses, self.excludedApps, capturesAll, tapsSystemDevice)
-            DispatchQueue.global(qos: .utility).async { [self] in
+            DispatchQueue.global(qos: .utility).async { [weak self] in
                 let excluded = Self.excludedProcesses(apps, excludedApps: excludedApps, capturesAll: all, tapsSystemDevice: system)
-                DispatchQueue.main.async { [self] in
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
                     exclusionsReading = false
                     guard isRunning, tapID != kAudioObjectUnknown else { return }
                     if excluded != mainTapExcluded, Self.update(tap: tapID, mainTapDescription(excluding: excluded)) {

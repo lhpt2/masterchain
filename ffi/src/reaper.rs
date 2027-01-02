@@ -1,11 +1,10 @@
-//! REAPER files (see `masterchain_core::reaper`): effect chains (`.RfxChain`) and the input
-//! mixer as tracks (`.RTrackTemplate`, `.RPP`). The values cross as JSON in the macOS app's
-//! own format (`ChainPreset`, `MasterChainScene.Mixer`); the files' text is made and read here.
+//! REAPER files (see `masterchain_core::reaper`): effect chains (`.RfxChain`) and presets. The
+//! values cross as JSON in the macOS app's own format (`ChainPreset`); the files' text is made and read here.
 
 use crate::{guarded, returned, text_of};
 use masterchain_core::chain::ChainPreset;
 use masterchain_core::json;
-use masterchain_core::reaper::{self, Mixer};
+use masterchain_core::reaper;
 use std::ffi::c_char;
 
 /// An `.RfxChain` file's text for a chain (JSON as `ChainPreset`). NULL if it isn't one.
@@ -32,33 +31,6 @@ pub unsafe extern "C" fn mc_reaper_rfx_to_chain(text: *const c_char, name: *cons
         let (chain, skipped) = reaper::rfx_to_chain(&text, &text_of(name).unwrap_or_default());
         let Ok(chain) = json::to_string(&chain) else { return std::ptr::null_mut() };
         returned(format!("{{\"chain\": {chain}, \"skipped\": {skipped}}}"))
-    })
-}
-
-/// The input mixer (JSON as `MasterChainScene.Mixer`) as tracks: a project (`.RPP`) if
-/// `project`, else a track template. NULL if it isn't a mixer.
-///
-/// # Safety
-/// `mixer`: a NUL-terminated string (or null).
-#[no_mangle]
-pub unsafe extern "C" fn mc_reaper_mixer_to_tracks(mixer: *const c_char, project: bool) -> *mut c_char {
-    guarded(std::ptr::null_mut(), || {
-        let Some(mixer) = text_of(mixer).and_then(|t| json::from_str::<Mixer>(&t).ok()) else { return std::ptr::null_mut() };
-        returned(reaper::mixer_to_tracks(&mixer, project))
-    })
-}
-
-/// A track template or project as an input mixer: JSON `{"mixer": Mixer, "skippedEffects": n,
-/// "skippedTracks": [names]}`. Tracks outside folders form a mix named `name`.
-///
-/// # Safety
-/// `text`, `name`: NUL-terminated strings (or null).
-#[no_mangle]
-pub unsafe extern "C" fn mc_reaper_tracks_to_mixer(text: *const c_char, name: *const c_char) -> *mut c_char {
-    guarded(std::ptr::null_mut(), || {
-        let Some(text) = text_of(text) else { return std::ptr::null_mut() };
-        let imported = reaper::tracks_to_mixer(&text, &text_of(name).unwrap_or_default());
-        json::to_string(&imported).map_or(std::ptr::null_mut(), returned)
     })
 }
 
@@ -136,13 +108,6 @@ mod tests {
         let back = take(unsafe { mc_reaper_rfx_to_chain(text.as_ptr(), c"V".as_ptr()) });
         assert!(back.contains("\"skipped\": 0"));
         assert!(back.contains("loser/comp"));
-        let mixer = CString::new(r#"{"mixes":[{"id":"8C3E6A2A-1B0A-4C55-9C11-2E0F4B1D7A10","name":"Live","sources":[{"id":"8C3E6A2A-1B0A-4C55-9C11-2E0F4B1D7A11","kind":{"input":{"channel":1}},"gainDB":-3,"pan":0,"muted":false,"solo":false,"linkedGain":false}],"volumeDB":0,"muted":false,"solo":false,"pan":0,"outputPairs":[0]}],"chains":[],"inputGains":{}}"#).unwrap();
-        let tracks = take(unsafe { mc_reaper_mixer_to_tracks(mixer.as_ptr(), false) });
-        assert!(tracks.contains("NAME Live"));
-        let t = CString::new(tracks).unwrap();
-        let imported = take(unsafe { mc_reaper_tracks_to_mixer(t.as_ptr(), c"R".as_ptr()) });
-        assert!(imported.contains("\"skippedEffects\": 0"));
-        assert!(imported.contains("\"channel\": 1"));
         assert!(take(mc_reaper_eq_jsfx()).starts_with("desc:"));
         assert!(take(mc_reaper_gain_jsfx()).starts_with("desc:"));
         assert!(unsafe { mc_reaper_chain_to_rfx(c"nope".as_ptr()) }.is_null());

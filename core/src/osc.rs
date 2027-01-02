@@ -317,8 +317,7 @@ impl Config {
 pub const DEFAULT_CONFIG: &str = "\
 # MasterChain's OSC pattern config, in REAPER's .ReaperOSC format: the REAPER actions with
 # REAPER's default addresses, MasterChain's own actions (MC_…) after them.
-# Tracks are numbered as in a REAPER project exported from MasterChain's mixer: each mix, then its
-# sources. The master is outputs 1/2.
+# Tracks are numbered as MasterChain's mixer lists them: each mix, then its sources. The master is outputs 1/2.
 DEVICE_TRACK_COUNT 8
 DEVICE_FX_COUNT 8
 DEVICE_FX_PARAM_COUNT 16

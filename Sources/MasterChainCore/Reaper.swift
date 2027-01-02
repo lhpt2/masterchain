@@ -1,8 +1,7 @@
 import Foundation
 import MasterChainRust
 
-/// REAPER's files: effect chains (`.RfxChain`) and the input mixer as tracks (`.RTrackTemplate`,
-/// `.RPP`) – both ways. Made and read by the Rust foundation (`masterchain_core::reaper`, the
+/// REAPER's files: effect chains (`.RfxChain`), both ways. Made and read by the Rust foundation (`masterchain_core::reaper`, the
 /// same on Linux); the values cross as JSON in this app's own format.
 ///
 /// `.RfxChain` is MasterChain's own chain file too: one file REAPER reads, with all of the chain.
@@ -27,8 +26,6 @@ public enum Reaper {
         FileManager.default.fileExists(atPath: resourceFolder.path) ? resourceFolder.appendingPathComponent(name, isDirectory: true) : nil
     }
 
-    public static let trackTemplateExtension = "RTrackTemplate"
-    public static let projectExtension = "RPP"
     /// Where the built-in EQ lives under REAPER's `Effects` folder.
     public static let eqJSFXPath = "MasterChain/10-band EQ"
 
@@ -37,14 +34,6 @@ public enum Reaper {
         public var chain: ChainPreset
         /// Effects of kinds MasterChain doesn't run (VST, …), left out.
         public var skipped: Int
-    }
-
-    /// The input mixer read from tracks.
-    public struct ImportedMixer: Decodable, Sendable {
-        public var mixer: MasterChainScene.Mixer
-        public var skippedEffects: Int
-        /// Tracks that are no source MasterChain knows (no audio input, no MasterChain data).
-        public var skippedTracks: [String]
     }
 
     /// An `.RfxChain` file's text for a chain.
@@ -58,19 +47,6 @@ public enum Reaper {
         guard let json = rustString(mc_reaper_rfx_to_chain(text, name)), var imported = try? JSONDecoder().decode(ImportedChain.self, from: Data(json.utf8)) else { return nil }
         imported.skipped += imported.chain.skippedSlots
         return imported
-    }
-
-    /// The input mixer as a track template, or a whole project.
-    public static func tracks(for mixer: MasterChainScene.Mixer, project: Bool) -> String? {
-        guard let json = try? JSONEncoder().encode(mixer) else { return nil }
-        return rustString(mc_reaper_mixer_to_tracks(String(decoding: json, as: UTF8.self), project))
-    }
-
-    /// A track template or project as an input mixer; tracks outside folders form a mix named
-    /// `name`.
-    public static func mixer(fromTracks text: String, name: String) -> ImportedMixer? {
-        guard let json = rustString(mc_reaper_tracks_to_mixer(text, name)) else { return nil }
-        return try? JSONDecoder().decode(ImportedMixer.self, from: Data(json.utf8))
     }
 
     /// A file name for a chain name: characters not allowed in file names are replaced.

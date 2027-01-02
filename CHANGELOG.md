@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Removed: exporting the mixes as a REAPER track template or project, and importing mixes from REAPER (the mixer's ⋯ menu → REAPER). Chains (`.RfxChain`) and JSFX presets stay in REAPER's formats.
 - Fixed: moving output strips (dragged or *Move left*/*Move right*) and the link symbol's OFF state didn't show until something else redrew the mixer.
 - Mixer: *Leave the link* in the link symbol's context menu takes a strip out of its fader link (a link left with one strip goes). Fixed: the link symbol's OFF state didn't show – the click that turned it on turned it off again.
 - Mixer: a VCA fader in a link keeps its distance also when a mimic fader of the link moves – it follows by as many dB instead of jumping to its value.

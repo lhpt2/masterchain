@@ -16,7 +16,7 @@
 #   make rust         only the Rust foundation (build/rust/libmasterchain.a)
 #   make test         Rust and Swift tests
 #   make run          build and open the app
-#   make dist         release downloads: build/dist/MasterChain-<version>.dmg and .zip (universal;
+#   make dist         release downloads: build/dist/MasterChain-<version>.dmg (universal;
 #                     DIST_EDITIONS="full basic minimal" for each edition, named -Basic, -Minimal)
 #   make install      install it to PREFIX (/Applications by default), quitting the running
 #                     one, and the masterchain command to BINDIR (/usr/local/bin)
@@ -335,7 +335,7 @@ uninstall: ## Remove what `install` installed
 DIST         = $(BUILD)/dist
 DIST_STAGE   = $(BUILD)/dist-stage
 
-dist: ## Build the release downloads (DMG and ZIP) into build/dist
+dist: ## Build the release downloads (DMGs) into build/dist
 	@mkdir -p $(DIST)
 	@set -e; for edition in $(DIST_EDITIONS); do \
 		case $$edition in \
@@ -347,8 +347,7 @@ dist: ## Build the release downloads (DMG and ZIP) into build/dist
 		base="$(DIST)/$(NAME)-$(VERSION)$$suffix"; \
 		printf "$(GREEN)==>$(RESET) dist $(BOLD)%s$(RESET) (%s)\n" "$$edition" "$${base##*/}"; \
 		$(MAKE) --no-print-directory app EDITION=$$edition UNIVERSAL=$(DIST_UNIVERSAL); \
-		rm -f "$$base.zip" "$$base.dmg"; \
-		ditto -c -k --keepParent $(APP) "$$base.zip"; \
+		rm -f "$$base.dmg"; \
 		rm -rf "$(DIST_STAGE)"; mkdir -p "$(DIST_STAGE)"; \
 		ditto $(APP) "$(DIST_STAGE)/$(NAME).app"; \
 		ln -s /Applications "$(DIST_STAGE)/Applications"; \
@@ -357,7 +356,7 @@ dist: ## Build the release downloads (DMG and ZIP) into build/dist
 		rm -rf "$(DIST_STAGE)"; \
 		if [ "$(SIGN_IDENTITY)" != "-" ]; then codesign --force --sign "$(SIGN_IDENTITY)" "$$base.dmg"; fi; \
 	done
-	@cd $(DIST) && shasum -a 256 *.dmg *.zip > SHA256SUMS.txt
+	@cd $(DIST) && shasum -a 256 *.dmg > SHA256SUMS.txt
 	@printf "$(GREEN)==>$(RESET) downloads in $(BOLD)$(BLUE)%s$(RESET):\n" $(DIST)
 	@ls -lh $(DIST) | awk 'NR>1 {print "    " $$5 "  " $$9}'
 

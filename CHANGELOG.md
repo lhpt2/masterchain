@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- `make dist` makes only the DMG (no ZIP any more: nothing used it).
 ## 9.4.1 – 2027-01-02
 
 - Link groups: a strip added to a link is VCA at first (its fader moves the others by as much, and it keeps its own value – it no longer jumps to the others'); mimic can still be chosen per strip.

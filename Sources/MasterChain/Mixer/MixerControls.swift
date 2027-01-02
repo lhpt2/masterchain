@@ -263,11 +263,13 @@ struct VerticalFader: View {
                 }
             }
             .onEnded { _ in
-                drag = nil
-                if let held = liveDB {
+                // Only a value really dragged to goes to the model: a click (of a double-click,
+                // which sets 0 dB) leaves it as it is.
+                if case .knob(let startDB, _, _, _) = drag, let held = liveDB, held != startDB {
                     onChange(held)
-                    liveDB = nil
                 }
+                liveDB = nil
+                drag = nil
                 model.endFaderMovement()
             }
     }

@@ -86,7 +86,7 @@ struct OutputControls: View {
         .tint(.orange)
         .disabled(monoOutput)
         .help(monoOutput
-            ? Text("A mono output (Settings → Audio, the channel list): it plays (L + R) / 2 on its one channel")
+            ? Text("A mono output (Settings → Audio, the channel list): it plays its left side on its one channel")
             : Text("Hear these outputs in mono ((L + R) / 2 on both), to check the mix – the routing stays as it is"))
     }
 }

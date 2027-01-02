@@ -641,6 +641,14 @@ fn a_pair_in_mono_and_a_source_inverted() {
     let out = run(&mut core, &inputs, 4, 2);
     assert_eq!(out[0], [0.5; 4]);
     assert_eq!(out[1], [0.5; 4]);
+    // A mono output: its left side only, at its level (also over the check).
+    handle.params().set_mono_outputs(1);
+    let out = run(&mut core, &inputs, 4, 2);
+    assert_eq!(out[0], [1.0; 4]);
+    assert_eq!(out[1], [1.0; 4]);
+    let right_only = Signal { left: vec![0.0; 4], right: vec![1.0; 4], device: vec![], pairs: vec![], apps: vec![] };
+    assert_eq!(run(&mut core, &right_only, 4, 2)[0], [0.0; 4]);
+    handle.params().set_mono_outputs(0);
     // A negative source gain is kept (its polarity inverted), not clamped to silence.
     handle.params().set_source_gains(&[-1.0]);
     assert_eq!(f32::from_bits(handle.params().source_gains[0].load(Ordering::Relaxed)), -1.0);

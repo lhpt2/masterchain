@@ -60,7 +60,7 @@ Executable target. The SwiftUI/AppKit windows and views; `AppWindows` hands them
 | [MixerControls.swift](../Sources/MasterChain/Mixer/MixerControls.swift) | A strip's fader and meters: | `FaderArea`, `FaderHeightHandle`, `FaderHeightHandleIfLists`, `VerticalFader`, `LevelAndLoudness`, `OutgoingLevelText` |
 | [MixerGroups.swift](../Sources/MasterChain/Mixer/MixerGroups.swift) | A mute group's button in a member's strip: | `MuteGroupButton`, `MixGroupsMenu`, `MixerGroupBar`, `GroupMembersMenu` |
 | [MixerMixes.swift](../Sources/MasterChain/Mixer/MixerMixes.swift) | A mix as in REAPER's mixer: | `MixGroup`, `MixFXList`, `MixStrip`, `MixerMixGroup`, `DockToggle`, `MixRoleToggles` |
-| [MixerOutputs.swift](../Sources/MasterChain/Mixer/MixerOutputs.swift) | The outputs as strips (when shown): | `OutputsGroup`, `OutputStrip`, `LimiterMenu`, `PostFaderButton`, `PairSourcesMenu` |
+| [MixerOutputs.swift](../Sources/MasterChain/Mixer/MixerOutputs.swift) | The outputs as strips (when shown): | `OutputsGroup`, `OutputStrip`, `OutputMiddles`, `LimiterMenu`, `PostFaderButton`, `PairSourcesMenu` |
 | [MixerSources.swift](../Sources/MasterChain/Mixer/MixerSources.swift) | What a dragged source looks like. | `SourceDragPreview`, `SourceStrip`, `MultichannelSourceStrip`, `ChannelColumn`, `SourceFXList`, `ChannelsPicker` |
 | [MixerStripParts.swift](../Sources/MasterChain/Mixer/MixerStripParts.swift) | Below every strip's fader: | `EnvironmentValues`, `StripHeader`, `RenameOnDoubleClick`, `StripTop`, `StripBackground` |
 | [MixerWindow.swift](../Sources/MasterChain/Mixer/MixerWindow.swift) | Whether MasterChain shows its icon in the Dock: | `DockIcon`, `InputMixerWindow`, `ScrollFitKey`, `View`, `MixerWindowView`, `InputMixerView` |

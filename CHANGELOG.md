@@ -11,6 +11,8 @@ version uses too.
 
 ## Unreleased
 
+- Removed: exporting the mixes as a REAPER track template or project, and importing mixes from REAPER (the mixer's ⋯ menu → REAPER). Chains (`.RfxChain`) and JSFX presets stay in REAPER's formats.
+
 ## 9.2 – 2027-01-02
 
 - OSC: mixes and sources have addresses of their own besides the tracks – by number (`/masterchain/mix/2/volume`, `/masterchain/mix/1/source/3/mute`: the mixer's order, a source's place in its mix) and by name (`/masterchain/mix/Music/volume/db`, `/masterchain/mix/Stream/source/Spotify/solo`; spaces as `_`, any case): volume, pan, mute, solo, meters, effects; with feedback to both, and in MIDI learning's list.

@@ -363,8 +363,8 @@ impl Config {
 pub const DEFAULT_CONFIG: &str = "\
 # MasterChain's OSC pattern config, in REAPER's .ReaperOSC format: the REAPER actions with
 # REAPER's default addresses, MasterChain's own actions (MC_…) after them.
-# Tracks are numbered as in a REAPER project exported from MasterChain's mixer: each mix, then its
-# sources. The master is outputs 1/2.
+# Tracks are numbered as MasterChain's mixer lists them: each mix, then its sources. The master
+# is outputs 1/2.
 # Feedback goes to every track (MasterChain: Settings → Remote control → OSC → Feedback for
 # tracks); a DEVICE_TRACK_COUNT line here would limit it.
 DEVICE_FX_COUNT 8

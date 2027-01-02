@@ -331,8 +331,8 @@ char *mc_rpl_parse(const char *text);
 /* A library's file text, from its values. */
 char *mc_rpl_serialize(const char *values);
 
-/* REAPER files: effect chains (.RfxChain) and the input mixer as tracks (.RTrackTemplate,
- * .RPP). The values cross as JSON in the app's own format (ChainPreset, MasterChainScene.Mixer).
+/* REAPER files: effect chains (.RfxChain) and presets. The values cross as JSON in the app's
+ * own format (ChainPreset).
  * All return a string to free with mc_string_free, NULL on failure. */
 
 /* An .RfxChain file's text for a chain (ChainPreset JSON). */
@@ -340,14 +340,6 @@ char *mc_reaper_chain_to_rfx(const char *chain);
 
 /* A chain from an .RfxChain file's text: {"chain": ChainPreset, "skipped": n}. */
 char *mc_reaper_rfx_to_chain(const char *text, const char *name);
-
-/* The input mixer (MasterChainScene.Mixer JSON) as tracks: a project if `project`, else a
- * track template. */
-char *mc_reaper_mixer_to_tracks(const char *mixer, bool project);
-
-/* A track template or project as an input mixer: {"mixer": …, "skippedEffects": n,
- * "skippedTracks": [names]}; tracks outside folders form a mix named `name`. */
-char *mc_reaper_tracks_to_mixer(const char *text, const char *name);
 
 /* The built-in EQ as a JSFX, for REAPER's Effects/MasterChain/10-band EQ. */
 char *mc_reaper_eq_jsfx(void);

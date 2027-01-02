@@ -172,8 +172,8 @@ Alfred.
 
 Settings → Remote control. **OSC** uses REAPER's addresses and pattern files (`.ReaperOSC`), so
 controller layouts made for REAPER (TouchOSC, Open Stage Control …) work as they are, and a
-pattern file of REAPER's can be chosen. Tracks are numbered as in a REAPER project exported from
-the mixer – each mix, then its sources – so `/track/2/volume 0.5` moves the second strip's fader
+pattern file of REAPER's can be chosen. Tracks are numbered as the mixer
+lists them – each mix, then its sources – so `/track/2/volume 0.5` moves the second strip's fader
 to its middle, `/track/2/mute 1` mutes it, `/track/1/fx/1/bypass 0` bypasses its first effect;
 `/master/…` is outputs 1/2. MasterChain's own messages: `/masterchain/output/<n>/volume|mute|bypass|chain`,
 `/masterchain/scene "Live"`, `/masterchain/mute` (safety mute), `/masterchain/refresh` (all feedback again), `/masterchain/volumekeys/volume|mute` (everything the volume keys change, as one fader: each moves by the same amount; feedback with their names), `/masterchain/track|output/<n>/color` (feedback: the colour as "#RRGGBB"), `/masterchain/group/<n>/mute` (the

@@ -9,7 +9,7 @@ import SwiftUI
 
 /// Remote control: OSC with REAPER's addresses and MIDI controls learned onto them – one command
 /// set from the Rust foundation (`masterchain_core::control`), the same as on Linux. Tracks are
-/// numbered as in a REAPER project exported from the mixer (each mix, then its sources); the
+/// numbered as the mixer lists them (each mix, then its sources); the
 /// master is outputs 1/2. Feedback (names, faders, mutes, bypass, output meters) goes back to the
 /// OSC device and to learned MIDI controls (motor faders, LEDs) ten times a second.
 ///

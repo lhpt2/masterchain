@@ -61,6 +61,19 @@ JSFX plugins that work well in MasterChain, for example:
 
 With REAPER, the easiest way is [ReaPack](https://reapack.com): add the plugin's repository there and install them, and MasterChain finds them too. Otherwise put them in REAPER's Effects folder (`~/Library/Application Support/REAPER/Effects`, searched by default) or add their folder under Settings → Effects → JSFX.
 
+### Surround (5.1, 7.1)
+
+MasterChain's devices – "MasterChain System" among them – have as many channels as the device
+they are made on, and applications play surround only to a device with enough channels. On a
+Mac without such a device they are stereo. For surround, install a virtual multichannel device
+such as [BlackHole 16ch](https://github.com/ExistentialAudio/BlackHole) and choose it under
+Settings → Audio → **Made on**.
+
+Best use a device of its own for this that nothing else plays to: what plays to it counts as
+playing to "MasterChain System". BlackHole can be built under another name (see its
+"Customizing BlackHole" section), e.g. a second 16-channel "MasterChainBase" next to the
+BlackHole 16ch you record with.
+
 ## Editions
 
 | Edition | What it has |

@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Mixer and overview open faster with many strips: only the strips and columns in view are made and laid out (lazy stacks).
 - Mixer window opens much faster: how much room a tab needs is reported from its scroll view directly, no longer as a preference gathered at the window's root (that laid the whole mixer out again – over two seconds in a profile).
 - Audio Unit interfaces in the mixer, overview and racks are asked for after the window around them has been drawn: the window shows at once, the plugins' interfaces follow.
 - Overview overlay: opens faster the second time on – it keeps its look while hidden (changing the window's style laid the whole overview out anew each time).

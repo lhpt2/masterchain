@@ -339,7 +339,9 @@ struct InputMixerView: View {
                     // feeds back into its size).
                     GeometryReader { room in
                         ScrollView(.horizontal) {
-                            HStack(alignment: .top, spacing: 14) {
+                            // Lazy: only the strips in view are made and laid out (opening a
+                            // mixer with many strips laid out all of them first).
+                            LazyHStack(alignment: .top, spacing: 14) {
                                 ForEach(model.mixerOrder.filter { $0 != model.dockedMix }, id: \.self) { id in
                                     MixerMixGroup(id: id)
                                 }

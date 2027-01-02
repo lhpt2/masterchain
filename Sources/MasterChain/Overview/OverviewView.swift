@@ -364,7 +364,8 @@ struct OverviewColumns: View {
             } else {
                 GeometryReader { geo in
                     ScrollView(.horizontal) {
-                        HStack(alignment: .top, spacing: 0) {
+                        // Lazy: only the columns in view are made and laid out.
+                        LazyHStack(alignment: .top, spacing: 0) {
                             // Rows that follow each other stand one below the other (sharing the
                             // height); columns side by side.
                             ForEach(Self.groups(model.overviewColumns), id: \.first!.id) { group in

@@ -110,7 +110,19 @@ struct VerticalFader: View {
     var name: String = ""
     /// A desk's fader cap (mixes, stereo mix) with its line in this color; nil: a plain one.
     var retroAccent: Color?
+    /// While dragged: takes the value straight to the engine (true), the model gets it when the
+    /// fader is let go (`onChange`) – the mixer isn't drawn anew on every step. Nil or false:
+    /// every step through `onChange`.
+    var live: ((Double) -> Bool)?
     let onChange: (Double) -> Void
+
+    /// The value while dragged live (`live`), shown instead of `db`.
+    @State private var liveDB: Double?
+
+    /// What it shows: the live value while dragged, else the model's.
+    private var shown: Double {
+        liveDB ?? db
+    }
 
     /// The scale's marks (those in the range; the bottom one is -∞).
     private static let marks: [Double] = [12, 6, 0, -6, -12, -24, -40]
@@ -146,7 +158,7 @@ struct VerticalFader: View {
     var body: some View {
         GeometryReader { geo in
             let travel = max(geo.size.height - thumbHeight, 1)
-            let position = FaderCurve.position(db, range: range)
+            let position = FaderCurve.position(shown, range: range)
             HStack(spacing: 0) {
                 scale(height: geo.size.height, travel: travel)
                     .frame(width: scaleWidth)
@@ -164,7 +176,7 @@ struct VerticalFader: View {
                         .offset(y: -travel * position)
                     // While dragged: the value right above the knob, and how much it changed.
                     if case let .knob(startDB, _, _, _) = drag {
-                        Text(Self.dragReadout(db, from: startDB, range: range))
+                        Text(Self.dragReadout(shown, from: startDB, range: range))
                             .font(.system(size: 9, weight: .semibold).monospacedDigit())
                             .fixedSize()
                             .padding(.horizontal, 3)
@@ -188,9 +200,9 @@ struct VerticalFader: View {
         .frame(minHeight: 120)
         .accessibilityElement()
         .accessibilityLabel(name.isEmpty ? Text("Level") : Text(verbatim: name))
-        .accessibilityValue(Text(db <= range.lowerBound ? String(localized: "Off") : String(format: "%+.1f dB", db)))
+        .accessibilityValue(Text(shown <= range.lowerBound ? String(localized: "Off") : String(format: "%+.1f dB", shown)))
         .accessibilityAdjustableAction { direction in
-            onChange(min(max(db + (direction == .increment ? 1 : -1), range.lowerBound), range.upperBound))
+            onChange(min(max(shown + (direction == .increment ? 1 : -1), range.lowerBound), range.upperBound))
         }
     }
 
@@ -212,7 +224,7 @@ struct VerticalFader: View {
     }
 
     private var helpText: Text {
-        let value = Text(Self.valueText(db, range: range) + " dB")
+        let value = Text(Self.valueText(shown, range: range) + " dB")
         let fine = Text("⌥ or ⇧ while dragging: fine.")
         return value + Text(verbatim: " – ") + help + Text(verbatim: " ") + fine
     }
@@ -227,7 +239,7 @@ struct VerticalFader: View {
                     let center = height - thumbHeight / 2 - travel * position
                     let offset = value.startLocation.y - center
                     drag = abs(offset) <= thumbHeight / 2 + grabSlop
-                        ? .knob(startDB: db, anchorY: value.startLocation.y, anchorPosition: position, fine: fine) : .elsewhere
+                        ? .knob(startDB: shown, anchorY: value.startLocation.y, anchorPosition: position, fine: fine) : .elsewhere
                 }
                 guard case .knob(let startDB, var anchorY, var anchorPosition, let wasFine) = drag else { return }
                 // Fine on or off: it goes on from where it is.
@@ -241,14 +253,21 @@ struct VerticalFader: View {
                 let new = min(max(anchorPosition + moved, 0), 1)
                 // A detent at 0 dB.
                 let unity = FaderCurve.position(0, range: range)
-                if !fine, range.contains(0), abs(new - unity) < Self.detent {
-                    onChange(0)
+                let newDB = !fine && range.contains(0) && abs(new - unity) < Self.detent ? 0 : FaderCurve.decibels(at: new, range: range)
+                if let live, live(newDB) {
+                    liveDB = newDB
                 } else {
-                    onChange(FaderCurve.decibels(at: new, range: range))
+                    // Not live (any more): the model from here on.
+                    liveDB = nil
+                    onChange(newDB)
                 }
             }
             .onEnded { _ in
                 drag = nil
+                if let held = liveDB {
+                    onChange(held)
+                    liveDB = nil
+                }
                 model.endFaderMovement()
             }
     }

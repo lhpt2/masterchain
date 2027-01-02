@@ -508,10 +508,33 @@ extension RouterModel {
     /// Applications that are running now and can be added to a mix (regular apps, not
     /// MasterChain, and programs without an app that use audio), by name.
     package func runningApps() -> [(bundleID: String, name: String)] {
-        // Asked by the views on every redraw: kept a second.
+        // Asked by the views on every redraw: read anew in the background (at most once a
+        // second), the last answer meanwhile; only the very first time here and now.
         let now = Date()
-        if now.timeIntervalSince(runningAppsRead.time) < 1 { return runningAppsRead.apps }
-        let own = Bundle.main.bundleIdentifier
+        if runningAppsRead.time != .distantPast {
+            if now.timeIntervalSince(runningAppsRead.time) > 1, !runningAppsReading {
+                runningAppsReading = true
+                let own = Bundle.main.bundleIdentifier
+                DispatchQueue.global(qos: .utility).async { [weak self] in
+                    let apps = Self.readRunningApps(own: own)
+                    DispatchQueue.main.async { [weak self] in
+                        MainActor.assumeIsolated {
+                            self?.runningAppsRead = (Date(), apps)
+                            self?.runningAppsReading = false
+                        }
+                    }
+                }
+            }
+            return runningAppsRead.apps
+        }
+        let apps = Self.readRunningApps(own: Bundle.main.bundleIdentifier)
+        runningAppsRead = (now, apps)
+        return apps
+    }
+
+    /// The running applications and programs without an app, by name (asks macOS and Core
+    /// Audio: also off the main thread).
+    nonisolated static func readRunningApps(own: String?) -> [(bundleID: String, name: String)] {
         var seen = Set<String>()
         let apps = NSWorkspace.shared.runningApplications
             .filter { $0.activationPolicy == .regular }
@@ -524,10 +547,8 @@ extension RouterModel {
             guard seen.insert(id).inserted else { return nil }
             return (id, String(id.dropFirst(CA.executablePrefix.count)))
         }
-        let sorted = (apps + programs)
+        return (apps + programs)
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        runningAppsRead = (now, sorted)
-        return sorted
     }
 
     package func isAppRunning(_ bundleID: String) -> Bool {

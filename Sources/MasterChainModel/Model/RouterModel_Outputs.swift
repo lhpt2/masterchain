@@ -40,8 +40,19 @@ extension RouterModel {
     /// interface's), shortened where they share a beginning ("Monitor L", "Monitor R": "Monitor
     /// L/R"); nil while they are only numbered.
     package func outputPairName(_ pair: Int) -> String? {
-        OutputNames.pairName(pair, channelNames: selectedDevice?.channelNames ?? []) { String(localized: "Output \($0)") }
+        OutputNames.pairName(pair, channelNames: selectedDevice?.channelNames ?? []) { Self.numberedOutputName($0) }
     }
+
+    /// "Output n", localized once per number (asked for every channel on every redraw;
+    /// formatting a localized text is slow).
+    private static func numberedOutputName(_ number: Int) -> String {
+        if let known = numberedOutputNames[number] { return known }
+        let name = String(localized: "Output \(number)")
+        numberedOutputNames[number] = name
+        return name
+    }
+
+    private static var numberedOutputNames: [Int: String] = [:]
 
     /// An output pair as the mixer names it: its channels' names if they have any, else its
     /// numbers ("Outputs 1/2").

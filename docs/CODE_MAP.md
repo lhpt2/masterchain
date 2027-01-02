@@ -170,10 +170,10 @@ Executable target. The SwiftUI/AppKit windows and views; `AppWindows` hands them
 | [RouterModel_Launch.swift](../Sources/MasterChainModel/Model/RouterModel_Launch.swift) | Launching: | `RouterModel` |
 | [RouterModel_MasterChainDevices.swift](../Sources/MasterChainModel/Model/RouterModel_MasterChainDevices.swift) | MasterChain's own audio devices (what other applications play to, to be mixed). | `RouterModel` |
 | [RouterModel_MixRouting.swift](../Sources/MasterChainModel/Model/RouterModel_MixRouting.swift) | Where the mixes play, their order, new applications and the defaults for new items. | `RouterModel` |
-| [RouterModel_Mixer.swift](../Sources/MasterChainModel/Model/RouterModel_Mixer.swift) | *(no doc comment)* `movesAlone` | `RouterModel` |
+| [RouterModel_Mixer.swift](../Sources/MasterChainModel/Model/RouterModel_Mixer.swift) | *(no doc comment)* `movesAlone`, `readRunningApps` | `RouterModel` |
 | [RouterModel_MixerLayout.swift](../Sources/MasterChainModel/Model/RouterModel_MixerLayout.swift) | The mixer's layout (strip widths, fader height, which plugin views a strip shows) and the windows that show it (overview, mixer, settings, graph …). | `RouterModel` |
 | [RouterModel_MixerMeters.swift](../Sources/MasterChainModel/Model/RouterModel_MixerMeters.swift) | The mixer's meters: | `RouterModel` |
-| [RouterModel_Outputs.swift](../Sources/MasterChainModel/Model/RouterModel_Outputs.swift) |  | `RouterModel` |
+| [RouterModel_Outputs.swift](../Sources/MasterChainModel/Model/RouterModel_Outputs.swift) | *(no doc comment)* `numberedOutputName`, `numberedOutputNames` | `RouterModel` |
 | [RouterModel_Plugins.swift](../Sources/MasterChainModel/Model/RouterModel_Plugins.swift) |  | `RouterModel` |
 | [RouterModel_Presets.swift](../Sources/MasterChainModel/Model/RouterModel_Presets.swift) |  | `RouterModel`, `EQCurve` |
 | [RouterModel_Properties.swift](../Sources/MasterChainModel/Model/RouterModel_Properties.swift) | The model's settings and setup as properties: | `RouterModel` |

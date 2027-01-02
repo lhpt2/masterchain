@@ -95,6 +95,7 @@ tags=(
   "v9.3 28e32e7 MasterChain 9.3: mixer logic in Rust; smooth mix and source faders (dragged live, main thread freed); REAPER mixer export/import removed"
   "v9.4 6f24179 MasterChain 9.4: upmix of stereo to L/R/C/LFE (multiband center, crossover); mix down to stereo; captures follow their device and width; input gain on all channels; channel names in the matrix"
   "v9.4.1 13af15b MasterChain 9.4.1: output meters after the limiter, clip lamp only above 0 dBFS; link groups join as VCA; menu bar clip buttons readable; build for this Mac only fixed"
+  "v9.5 d34abe8d MasterChain 9.5: faster mixer and overview (lazy strips, no relayout), spinner naming the view; volume keys group, overlay mute click and linked names; shorter output names; apps on MasterChain System's base device captured; build-base-device.sh for surround"
 )
 
 names=()

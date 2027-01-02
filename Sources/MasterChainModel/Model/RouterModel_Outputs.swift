@@ -54,6 +54,19 @@ extension RouterModel {
 
     private static var numberedOutputNames: [Int: String] = [:]
 
+    /// An output channel as a mix's routing takes it: a mono output's right channel (its
+    /// placeholder) is its left one.
+    package func routedOutput(_ output: Int) -> Int {
+        isMonoOutput(output / 2) ? output / 2 * 2 : output
+    }
+
+    /// An output channel's name ("3: Center"); a mono output's right one is its left one's.
+    package func outputChannelName(_ output: Int) -> String {
+        let names = selectedDevice?.channelNames ?? []
+        let channel = routedOutput(output)
+        return names.indices.contains(channel) ? names[channel] : Self.numberedOutputName(channel + 1)
+    }
+
     /// The outputs a mix's channel plays on, by name ("3: Monitor L, 5: Sub"); empty: none.
     package func outputNames(of mix: InputMix, channel: Int) -> String {
         let names = selectedDevice?.channelNames ?? []

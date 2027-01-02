@@ -374,8 +374,11 @@ struct ChannelMatrixButton: View {
                     GridRow {
                         Text("")
                         ForEach(0 ..< outputs, id: \.self) { output in
-                            Text("\(output + 1)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
-                                .help(model.outputPairTitle(output / 2))
+                            // A mono output's placeholder: its left channel's number, dimmed.
+                            let routed = model.routedOutput(output)
+                            Text("\(routed + 1)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                                .opacity(routed == output ? 1 : 0.4)
+                                .help(Text(verbatim: model.outputChannelName(output)) + Text(verbatim: " – ") + Text(verbatim: model.outputPairTitle(output / 2)))
                         }
                         ForEach(others) { other in
                             ForEach(0 ..< other.channels, id: \.self) { channel in
@@ -388,16 +391,19 @@ struct ChannelMatrixButton: View {
                         GridRow {
                             Text(InputMix.channelName(channel, of: mix.channels)).font(.caption).gridColumnAlignment(.trailing)
                             ForEach(0 ..< outputs, id: \.self) { output in
-                                let on = mix.outputs(ofChannel: channel).contains(output)
+                                // A mono output's right channel: its left one.
+                                let routed = model.routedOutput(output)
+                                let on = mix.outputs(ofChannel: channel).contains(routed)
                                 Button {
-                                    model.updateMix(mix.id) { $0.setOutput(output, ofChannel: channel, !on) }
+                                    model.updateMix(mix.id) { $0.setOutput(routed, ofChannel: channel, !on) }
                                 } label: {
                                     RoundedRectangle(cornerRadius: 2)
                                         .fill(on ? Color.accentColor : Color.secondary.opacity(output / 2 % 2 == 0 ? 0.15 : 0.25))
                                         .frame(width: 16, height: 16)
                                 }
                                 .buttonStyle(.plain)
-                                .accessibilityLabel(Text("\(InputMix.channelName(channel, of: mix.channels)) to output \(output + 1)"))
+                                .help(Text(verbatim: "\(InputMix.channelName(channel, of: mix.channels)) → \(model.outputChannelName(output))"))
+                                .accessibilityLabel(Text("\(InputMix.channelName(channel, of: mix.channels)) to output \(routed + 1)"))
                                 .accessibilityValue(on ? Text("on") : Text("off"))
                             }
                             ForEach(others) { other in

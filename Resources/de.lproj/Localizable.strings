@@ -352,6 +352,16 @@
 "There are %lld MasterChain devices already." = "Es gibt schon %lld MasterChain-Geräte.";
 "Plays to" = "Spielt auf";
 "Show idle MasterChain devices" = "Ruhende MasterChain-Geräte zeigen";
+"Multichannel sources: fewer channels after" = "Mehrkanal-Quellen: weniger Kanäle nach";
+"%lld s on fewer" = "%lld s auf weniger";
+"Never (only chosen)" = "Nie (nur gewählt)";
+"How long a multichannel source plays on fewer channels before its strip has fewer (a film's stereo passage)" = "Wie lange eine Mehrkanal-Quelle auf weniger Kanälen spielt, bevor ihr Strip weniger hat (eine Stereo-Passage im Film)";
+"Multichannel sources: stereo again after" = "Mehrkanal-Quellen: wieder Stereo nach";
+"%lld s of silence" = "%lld s Stille";
+"%lld min of silence" = "%lld min Stille";
+"Never" = "Nie";
+"How long a multichannel source is silent before it counts as stereo again (its mix back to two meters) – paused shorter, it stays as it was" = "Wie lange eine Mehrkanal-Quelle still ist, bevor sie wieder als Stereo gilt (ihr Mix wieder mit zwei Metern) – kürzer pausiert, bleibt sie, wie sie war";
+"Mix down to stereo" = "Auf Stereo heruntermischen";
 "Solo in this mix: it plays only its soloed sources" = "Solo in diesem Mix: Er spielt nur seine Solo-Quellen";
 "Reset width" = "Breite zurücksetzen";
 "Reset height" = "Höhe zurücksetzen";

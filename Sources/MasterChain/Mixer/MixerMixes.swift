@@ -32,7 +32,7 @@ struct MixGroup: View {
                             // More than two channels: a column per channel in one strip.
                             // (Into a stereo mix: as two channels.)
                             #if MULTICHANNEL
-                                if source.strips == 1 || mix.stereo {
+                                if source.strips == 1 || mix.stereo || source.intoStereo {
                                     SourceStrip(mix: mix, source: source)
                                 } else {
                                     MultichannelSourceStrip(mix: mix, source: source)

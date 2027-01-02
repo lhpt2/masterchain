@@ -111,6 +111,11 @@ package enum Keys {
     package static let mixerShownViews = "mixerShownViews"
     package static let mixerCollapsedMixes = "mixerCollapsedMixes"
     package static let mixerShowsIdleDevices = "mixerShowsIdleDevices"
+    /// Multichannel sources: seconds of sound on fewer channels before their strips are fewer
+    /// (0: never fewer on their own), and seconds of silence before they are stereo again (0:
+    /// never) – Settings → Mixer.
+    package static let multichannelNarrowAfter = "multichannelNarrowAfter"
+    package static let multichannelSilentAfter = "multichannelSilentAfter"
     package static let mixerShowsIdleSources = "mixerShowsIdleSources"
     package static let mixerShowsGroupBar = "mixerShowsGroupBar"
     package static let mixerShowsLoudness = "mixerShowsLoudness"

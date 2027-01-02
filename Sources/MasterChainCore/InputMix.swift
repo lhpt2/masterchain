@@ -376,6 +376,8 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
     /// In a stereo mix (`InputMix.stereo`): the first of the two channels played (on left and
     /// right; 0 = channels 1 + 2, 2 = 3 + 4, …); nil: all mixed down.
     public var stereoPair: Int? { didSet { stale() } }
+    /// In a multichannel mix too as two channels (mixed down, or `stereoPair`): one strip.
+    public var intoStereo = false { didSet { stale() } }
 
     /// What the Rust foundation worked out of it (after every change).
     public struct Facts: Codable, Equatable, Sendable {
@@ -435,11 +437,12 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
         var playedChannels: Int
         var stripTargets: [Int]
         var stereoPair: Int?
+        var intoStereo: Bool
     }
 
     var shape: Shape {
         Shape(id: id, key: kind.key, chain: chain, channels: channels, chosenChannels: chosenChannels,
-              playedChannels: playedChannels, stripTargets: stripTargets, stereoPair: stereoPair)
+              playedChannels: playedChannels, stripTargets: stripTargets, stereoPair: stereoPair, intoStereo: intoStereo)
     }
 
     /// The two channels played in a stereo mix (nil: all mixed down), within its channels.
@@ -536,7 +539,7 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
 
     /// Fields added later are optional when decoding.
     private enum CodingKeys: String, CodingKey {
-        case id, kind, gainDB, pan, muted, solo, chain, linkedGain, channels, chosenChannels, stripGains, mutedStrips, playedChannels, stripTargets, linksStripFaders, linksStripMutes, stereoPair
+        case id, kind, gainDB, pan, muted, solo, chain, linkedGain, channels, chosenChannels, stripGains, mutedStrips, playedChannels, stripTargets, linksStripFaders, linksStripMutes, stereoPair, intoStereo
     }
 
     /// Read only: what the Rust foundation sends along (`Facts`).
@@ -568,6 +571,7 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
         linksStripFaders = try c.decodeIfPresent(Bool.self, forKey: .linksStripFaders) ?? false
         linksStripMutes = try c.decodeIfPresent(Bool.self, forKey: .linksStripMutes) ?? false
         stereoPair = try c.decodeIfPresent(Int.self, forKey: .stereoPair)
+        intoStereo = try c.decodeIfPresent(Bool.self, forKey: .intoStereo) ?? false
         if stereoPair == nil, try decoder.container(keyedBy: LegacyKeys.self).decodeIfPresent(Bool.self, forKey: .firstTwoOnly) == true {
             stereoPair = 0
         }

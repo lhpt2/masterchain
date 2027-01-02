@@ -79,11 +79,24 @@ extension RouterModel {
     }
 
     /// Multichannel sources: as many strips as channels play (once a second). More once heard
-    /// two seconds running (a click on one channel doesn't widen it); fewer after 5 s of sound
-    /// on fewer (pauses keep them: a 5.1 film paused stays 5.1 – for a minute).
+    /// two seconds running (a click on one channel doesn't widen it); fewer after some seconds
+    /// of sound on fewer, stereo again after some of silence (Settings → Mixer; pauses shorter
+    /// keep them: a 5.1 film paused stays 5.1).
+    /// Seconds of sound on fewer channels before a multichannel source's strips are fewer (0:
+    /// never on their own).
+    package static var multichannelNarrowAfter: Double {
+        Stored.defaults.object(forKey: Keys.multichannelNarrowAfter) as? Double ?? 5
+    }
+
+    /// Seconds of silence before a multichannel source is stereo again (0: never).
+    package static var multichannelSilentAfter: Double {
+        Stored.defaults.object(forKey: Keys.multichannelSilentAfter) as? Double ?? 60
+    }
+
     package func followPlayedChannels() {
         var mixes = inputMixes
         let now = Date()
+        let narrowAfter = Self.multichannelNarrowAfter, silentAfter = Self.multichannelSilentAfter
         // Each capture read once (reading resets it), for all its strips in all mixes.
         var played: [String: Int] = [:]
         for m in mixes.indices {
@@ -105,16 +118,16 @@ extension RouterModel {
                 let source = mixes[m].sources[s]
                 // Silent a minute (often hidden as idle): back to stereo, so its mix isn't
                 // wide for a source no one sees.
-                if played == 0, source.playedChannels > 2,
-                   now.timeIntervalSince(deviceLastHeard["sound:" + key] ?? .distantPast) > 60
+                if played == 0, source.playedChannels > 2, silentAfter > 0,
+                   now.timeIntervalSince(deviceLastHeard["sound:" + key] ?? .distantPast) > silentAfter
                 {
                     mixes[m].sources[s].playedChannels = 0
                     continue
                 }
                 if played > source.playedChannels {
                     mixes[m].sources[s].playedChannels = played
-                } else if played > 0, played < source.playedChannels,
-                          now.timeIntervalSince(deviceLastHeard["wide:" + key] ?? .distantPast) > 5
+                } else if played > 0, played < source.playedChannels, narrowAfter > 0,
+                          now.timeIntervalSince(deviceLastHeard["wide:" + key] ?? .distantPast) > narrowAfter
                 {
                     mixes[m].sources[s].playedChannels = played
                 }
@@ -130,7 +143,7 @@ extension RouterModel {
     /// it is the source's own.)
     package func inheritStereoChains(from old: [InputMix]) {
         func strips(_ source: MixSource, in mix: InputMix) -> Int {
-            mix.playsStereo ? 1 : source.strips
+            mix.playsStereo || source.intoStereo ? 1 : source.strips
         }
         let before = Dictionary(old.flatMap { mix in mix.sources.map { ($0.id, strips($0, in: mix)) } }, uniquingKeysWith: { a, _ in a })
         var chains = sourceChains

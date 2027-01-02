@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Multichannel sources: "Mix down to stereo" (their channels menu, in a multichannel mix) plays one as a stereo strip mixed down (or a pair of its channels, as in a stereo mix) instead of a column per channel. Settings → Mixer: how long a source plays on fewer channels before its strip has fewer (2 s … 60 s, or never), and how long it is silent before it is stereo again (30 s … 15 min, or never).
 - Fixed: a mix kept more than two meters after a multichannel source stopped (hidden as idle, it still counted as wide). A source silent for a minute goes back to stereo.
 - Multichannel strips: the fader height bar really at the other strips' height (below it they now take as much room as a stereo strip's pan and level).
 - Multichannel sources: whether more than two channels play is told more reliably – a channel counts above -60 dB (not noise or an upmix's leak), more channels once heard two seconds running, back to stereo (two meters) after 5 s of sound on two. Their strip shows its channels ("6 ch") above the fader height bar as a stereo strip does, and the channel names in the columns' FX bars, so the fader height bar is as high as in the other strips.

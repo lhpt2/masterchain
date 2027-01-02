@@ -49,6 +49,8 @@ struct RoutingSettings: View {
 struct MixerSettings: View {
     @Environment(RouterModel.self) private var model
     @AppStorage(Keys.mixerShowsIdleDevices) private var showsIdleDevices = false
+    @AppStorage(Keys.multichannelNarrowAfter) private var narrowAfter = 5.0
+    @AppStorage(Keys.multichannelSilentAfter) private var silentAfter = 60.0
 
     var body: some View {
         Section("Mixer") {
@@ -74,6 +76,18 @@ struct MixerSettings: View {
             }
             Button("Reset all strip widths") { model.resetMixerStripWidths() }
             Toggle("Show idle MasterChain devices", isOn: $showsIdleDevices)
+            #if MULTICHANNEL
+                Picker("Multichannel sources: fewer channels after", selection: $narrowAfter) {
+                    ForEach([2.0, 5, 10, 30, 60], id: \.self) { Text("\(Int($0)) s on fewer").tag($0) }
+                    Text("Never (only chosen)").tag(0.0)
+                }
+                .help("How long a multichannel source plays on fewer channels before its strip has fewer (a film's stereo passage)")
+                Picker("Multichannel sources: stereo again after", selection: $silentAfter) {
+                    ForEach([30.0, 60, 300, 900], id: \.self) { Text($0 < 60 ? "\(Int($0)) s of silence" : "\(Int($0 / 60)) min of silence").tag($0) }
+                    Text("Never").tag(0.0)
+                }
+                .help("How long a multichannel source is silent before it counts as stereo again (its mix back to two meters) – paused shorter, it stays as it was")
+            #endif
             Button("Input mixer…") { model.showMixer() }
         }
         ResetSection(category: .mixer)

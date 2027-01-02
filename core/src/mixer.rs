@@ -137,6 +137,9 @@ pub struct MixSource {
     /// In a stereo mix: the first of the two channels played (none: all mixed down).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stereo_pair: Option<i64>,
+    /// In a multichannel mix too as two channels (mixed down, or `stereo_pair`): one strip.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub into_stereo: bool,
     /// How many of its channels played sound so far (the highest one's number).
     #[serde(default)]
     pub played_channels: i64,
@@ -166,6 +169,7 @@ impl MixSource {
             links_strip_faders: false,
             links_strip_mutes: false,
             stereo_pair: None,
+            into_stereo: false,
             played_channels: 0,
             strip_targets: vec![],
             extra: Default::default(),
@@ -625,7 +629,7 @@ impl InputMix {
             .iter()
             .map(|s| {
                 let strips = s.strips();
-                if strips > 1 { strips.max((0..strips).map(|k| s.strip_target(k) + 1).max().unwrap_or(0)) } else { 2 }
+                if strips > 1 && !s.into_stereo { strips.max((0..strips).map(|k| s.strip_target(k) + 1).max().unwrap_or(0)) } else { 2 }
             })
             .max()
             .unwrap_or(2)
@@ -939,7 +943,7 @@ pub fn engine_plan(mixes: &[InputMix], multichannel: bool) -> EnginePlan {
         for source in mix.sources.iter().take(MAX_SOURCES) {
             let (gl, gr) = source.channel_gains_soloed(solo_in_mix);
             let strips = source.strips();
-            if strips > 1 && mix.plays_stereo(multichannel) {
+            if strips > 1 && (mix.plays_stereo(multichannel) || source.into_stereo) {
                 let pair = source.stereo_pair_start();
                 let range = pair.map_or(0..strips, |p| p..p + 2);
                 for strip in range {
@@ -1248,6 +1252,17 @@ mod tests {
         let down = engine_plan(&[InputMix { stereo: true, ..wide }], true);
         assert_eq!(down.mixes.len(), 1);
         assert_eq!(down.mixes[0].sources.len(), 5);
+    }
+
+    #[test]
+    fn a_surround_source_into_stereo_in_a_wide_mix() {
+        let source = MixSource { into_stereo: true, ..surround(6) };
+        let wide = mix("5.1", vec![source]);
+        assert_eq!(wide.channels(true), 2);
+        let plan = engine_plan(&[wide], true);
+        assert_eq!(plan.mixes.len(), 1);
+        // Mixed down (the LFE left out), as in a stereo mix.
+        assert_eq!(plan.mixes[0].sources.len(), 5);
     }
 
 

@@ -128,6 +128,7 @@ extension RouterModel {
         // Its link off for this movement: it moves alone (a single step – a double click, a key,
         // MIDI – is the whole movement; a drag until it ends).
         if linksSuspended.contains(member) {
+            linkPressMoved = true
             endSuspensionOnRelease(member)
             return
         }
@@ -170,6 +171,35 @@ extension RouterModel {
             linksSuspended.remove(member)
         } else {
             linksSuspended.insert(member)
+            watchClicksElsewhere()
+        }
+    }
+
+    /// While links are off: a click that moves none of their faders (elsewhere) puts them back
+    /// on. The click that turned one off doesn't count.
+    private func watchClicksElsewhere() {
+        linkClickArmed = NSEvent.pressedMouseButtons != 0
+        guard linkClickMonitor == nil else { return }
+        linkClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp, .rightMouseDown]) { [weak self] event in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                switch event.type {
+                case .leftMouseDown, .rightMouseDown:
+                    self.linkPressMoved = false
+                case .leftMouseUp:
+                    if self.linkClickArmed {
+                        self.linkClickArmed = false
+                    } else if !self.linkPressMoved {
+                        self.linksSuspended.removeAll()
+                    }
+                default: break
+                }
+                if self.linksSuspended.isEmpty, let monitor = self.linkClickMonitor {
+                    NSEvent.removeMonitor(monitor)
+                    self.linkClickMonitor = nil
+                }
+            }
+            return event
         }
     }
 

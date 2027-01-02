@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Fixed: an output with its limiter on showed as clipping (meters and clip lamp) though it was limited – its meters showed the level before the limiter. They show what goes out now (after the limiter and the post-fader chain), and the clip lamp lights only above 0 dBFS (a limiter at 0 dB reaches it, not more).
 - Build: a build for this Mac only names its architecture to Swift too – a build system that builds release for Intel as well (swiftbuild) failed to link (the Rust library is built for this Mac only).
 ## 9.4 – 2027-01-02
 

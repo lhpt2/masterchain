@@ -54,11 +54,19 @@ extension StereoRouter {
 
     /// The processes the main tap leaves out: ourselves and the captured applications'.
     package func excludedProcesses(_ appProcesses: [[AudioObjectID]]) -> [AudioObjectID] {
+        Self.excludedProcesses(appProcesses, excludedApps: excludedApps, capturesAll: capturesAll, tapsSystemDevice: tapsSystemDevice)
+    }
+
+    /// The same of the values given (asks Core Audio only: also off the main thread).
+    static func excludedProcesses(_ appProcesses: [[AudioObjectID]], excludedApps: Set<String>,
+                                              capturesAll: Bool, tapsSystemDevice: Bool) -> [AudioObjectID]
+    {
         let own = CA.processObject(for: getpid()).map { [$0] } ?? []
         // And the applications rules leave out of the stereo mix.
         let processes = excludedApps.isEmpty ? [] : CA.audioProcesses()
         let ruled = excludedApps.flatMap { CA.processObjects(ofApp: $0, in: processes) }
-        return own + Array(Set(appProcesses.flatMap(\.self) + onMasterChainDevices() + ruled)).sorted()
+        let devices = onMasterChainDevices(capturesAll: capturesAll, tapsSystemDevice: tapsSystemDevice)
+        return own + Array(Set(appProcesses.flatMap(\.self) + devices + ruled)).sorted()
     }
 
     package func setExcludedApps(_ apps: Set<String>) {
@@ -90,6 +98,10 @@ extension StereoRouter {
     /// On "MasterChain System": the processes that play elsewhere (not to it) – the global tap
     /// takes only what plays to it.
     package func onMasterChainDevices() -> [AudioObjectID] {
+        Self.onMasterChainDevices(capturesAll: capturesAll, tapsSystemDevice: tapsSystemDevice)
+    }
+
+    static func onMasterChainDevices(capturesAll: Bool, tapsSystemDevice: Bool) -> [AudioObjectID] {
         guard capturesAll || tapsSystemDevice else { return [] }
         return CA.audioProcessInfos().filter { process in
             !process.outputDevices.isEmpty && (tapsSystemDevice
@@ -103,10 +115,20 @@ extension StereoRouter {
         exclusionTimer = nil
         guard capturesAll || tapsSystemDevice else { return }
         exclusionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-            guard let self, isRunning, tapID != kAudioObjectUnknown else { return }
-            let excluded = excludedProcesses(mutedCaptureProcesses)
-            if excluded != mainTapExcluded, Self.update(tap: tapID, mainTapDescription(excluding: excluded)) {
-                mainTapExcluded = excluded
+            guard let self, isRunning, tapID != kAudioObjectUnknown, !exclusionsReading else { return }
+            // Asking Core Audio about every process takes long: not on the main thread (the
+            // faders would stutter every two seconds).
+            exclusionsReading = true
+            let (apps, excludedApps, all, system) = (mutedCaptureProcesses, self.excludedApps, capturesAll, tapsSystemDevice)
+            DispatchQueue.global(qos: .utility).async { [self] in
+                let excluded = Self.excludedProcesses(apps, excludedApps: excludedApps, capturesAll: all, tapsSystemDevice: system)
+                DispatchQueue.main.async { [self] in
+                    exclusionsReading = false
+                    guard isRunning, tapID != kAudioObjectUnknown else { return }
+                    if excluded != mainTapExcluded, Self.update(tap: tapID, mainTapDescription(excluding: excluded)) {
+                        mainTapExcluded = excluded
+                    }
+                }
             }
         }
     }

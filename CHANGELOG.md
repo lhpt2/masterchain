@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Smoother faders (all of them): the main thread no longer lists every audio process on each redraw of the mixer (programs without an app, kept a second) or every two seconds for the stereo mix's exclusions (now read off the main thread); the scenes menu no longer reads every scene file on each redraw, the interface combination isn't decoded anew on each.
 - Removed: exporting the mixes as a REAPER track template or project, and importing mixes from REAPER (the mixer's ⋯ menu → REAPER). Chains (`.RfxChain`) and JSFX presets stay in REAPER's formats.
 - Fixed: moving output strips (dragged or *Move left*/*Move right*) and the link symbol's OFF state didn't show until something else redrew the mixer.
 - Mixer: *Leave the link* in the link symbol's context menu takes a strip out of its fader link (a link left with one strip goes). Fixed: the link symbol's OFF state didn't show – the click that turned it on turned it off again.

@@ -70,9 +70,9 @@ such as [BlackHole 16ch](https://github.com/ExistentialAudio/BlackHole) and choo
 Settings → Audio → **Made on**.
 
 Best use a device of its own for this that nothing else plays to: what plays to it counts as
-playing to "MasterChain System". BlackHole can be built under another name (see its
-"Customizing BlackHole" section), e.g. a second 16-channel "MasterChainBase" next to the
-BlackHole 16ch you record with.
+playing to "MasterChain System". `Tools/build-base-device.sh` builds and
+installs such a BlackHole of its own ("MasterChainBase 16ch"; `--channels`, `--name`,
+`--uninstall`), next to the BlackHole 16ch you record with.
 
 ## Editions
 

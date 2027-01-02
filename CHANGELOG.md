@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- `Tools/build-base-device.sh`: builds and installs a BlackHole of its own ("MasterChainBase 16ch") to make MasterChain's devices on, for surround.
 - README: surround needs a multichannel device to make MasterChain's devices on (BlackHole 16ch, ideally a build of its own).
 - Applications that Core Audio says play to the device "MasterChain System" is made on (e.g. BlackHole) instead of to it – Electron apps such as VacuumTube – count as playing to the system output: they were left out of the stereo mix and never routed to the mix for new applications, and played nowhere.
 - Opening or moving a window no longer writes current.mcscene and settings.cson: only a change of MasterChain's own settings does (macOS keeps window frames in the same defaults, and every change there counted).

@@ -236,6 +236,7 @@ struct VerticalFader: View {
                     anchorPosition = position
                     drag = .knob(startDB: startDB, anchorY: anchorY, anchorPosition: anchorPosition, fine: fine)
                 }
+                model.faderDragging = true
                 let moved = Double((anchorY - value.location.y) / travel) * (fine ? Self.fineFactor : 1)
                 let new = min(max(anchorPosition + moved, 0), 1)
                 // A detent at 0 dB.
@@ -246,7 +247,10 @@ struct VerticalFader: View {
                     onChange(FaderCurve.decibels(at: new, range: range))
                 }
             }
-            .onEnded { _ in drag = nil }
+            .onEnded { _ in
+                drag = nil
+                model.endFaderMovement()
+            }
     }
 
     /// The scale: a tick and the value at each mark, at the knob's center for that value.

@@ -18,7 +18,7 @@ public enum OutputNames {
                 return String(name.dropFirst(number.count))
             }
             let numbered = numberedName(channel + 1)
-            // "Output 3 (not there)": the word and the number say nothing the pair's numbers
+            // "Output 3 (missing)": the word and the number say nothing the pair's numbers
             // don't – its mark alone.
             if name.hasPrefix(numbered + " ("), name.hasSuffix(")") {
                 return String(name.dropFirst(numbered.count + 1))
@@ -31,7 +31,7 @@ public enum OutputNames {
         if given[0] == given[1], given[0].hasPrefix("(") {
             return given[0]
         }
-        // The same mark after both ("(not there)"): once, at the end – "HDMI L/R (not there)".
+        // The same mark after both ("(missing)"): once, at the end – "HDMI L/R (missing)".
         if let open = given[0].lastIndex(of: "("), given[0].hasSuffix(")") {
             let mark = String(given[0][open...])
             if given[1].hasSuffix(" " + mark), given[0].count > mark.count + 1 {

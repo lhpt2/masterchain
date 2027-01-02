@@ -83,9 +83,9 @@ extension InterfaceCombination {
     package func channelNames(inputs: Bool) -> [String] {
         channels(inputs: inputs).enumerated().map { number, channel in
             guard let name = channelName(channel, inputs: inputs) else {
-                return inputs ? String(localized: "Input \(number + 1) (placeholder)") : String(localized: "Output \(number + 1) (placeholder)")
+                return inputs ? String(localized: "Input \(number + 1) (empty)") : String(localized: "Output \(number + 1) (empty)")
             }
-            return physicalIndex(channel, inputs: inputs) == nil ? String(localized: "\(name) (not there)") : name
+            return physicalIndex(channel, inputs: inputs) == nil ? String(localized: "\(name) (missing)") : name
         }
     }
 

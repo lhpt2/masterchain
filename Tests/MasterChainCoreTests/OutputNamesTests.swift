@@ -18,6 +18,12 @@ final class OutputNamesTests: XCTestCase {
         XCTAssertEqual(name(1, ["1: a", "2: b", "3: Monitor Left", "4: Monitor Right"]), "Monitor Left/Right")
     }
 
+    /// A mono output: its left channel's name alone.
+    func testMono() {
+        XCTAssertEqual(OutputNames.pairName(1, channelNames: ["1: a", "2: b", "3: Sub", "Output 4"], mono: true) { "Output \($0)" }, "Sub")
+        XCTAssertNil(OutputNames.pairName(0, channelNames: ["Output 1", "2: Placeholder"], mono: true) { "Output \($0)" })
+    }
+
     /// Not cut inside a word, nor after a beginning too short.
     func testNoSharedWord() {
         XCTAssertEqual(name(0, ["Left", "Lefty"]), "Left / Lefty")

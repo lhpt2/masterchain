@@ -8,8 +8,9 @@ public enum OutputNames {
     /// - Parameters:
     ///   - channelNames: the interface's output channels' names as the lists show them ("3: Monitor L").
     ///   - numberedName: what a channel without a name of its own is called ("Output 3").
-    public static func pairName(_ pair: Int, channelNames names: [String], numberedName: (Int) -> String) -> String? {
-        let channels = [pair * 2, pair * 2 + 1].filter { $0 >= 0 && $0 < names.count }
+    /// A mono output (`mono`): its left channel's name alone (its right is a placeholder).
+    public static func pairName(_ pair: Int, channelNames names: [String], mono: Bool = false, numberedName: (Int) -> String) -> String? {
+        let channels = (mono ? [pair * 2] : [pair * 2, pair * 2 + 1]).filter { $0 >= 0 && $0 < names.count }
         // The lists say "3: Monitor L" (or "Output 3" without a name): the name alone.
         func nameOf(_ channel: Int) -> String? {
             let name = names[channel], number = "\(channel + 1): "

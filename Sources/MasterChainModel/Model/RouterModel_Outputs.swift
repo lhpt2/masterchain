@@ -40,7 +40,7 @@ extension RouterModel {
     /// interface's), shortened where they share a beginning ("Monitor L", "Monitor R": "Monitor
     /// L/R"); nil while they are only numbered.
     package func outputPairName(_ pair: Int) -> String? {
-        OutputNames.pairName(pair, channelNames: selectedDevice?.channelNames ?? []) { Self.numberedOutputName($0) }
+        OutputNames.pairName(pair, channelNames: selectedDevice?.channelNames ?? [], mono: isMonoOutput(pair)) { Self.numberedOutputName($0) }
     }
 
     /// "Output n", localized once per number (asked for every channel on every redraw;
@@ -57,7 +57,11 @@ extension RouterModel {
     /// The outputs a mix's channel plays on, by name ("3: Monitor L, 5: Sub"); empty: none.
     package func outputNames(of mix: InputMix, channel: Int) -> String {
         let names = selectedDevice?.channelNames ?? []
+        // A mono output's right channel is a placeholder: its left one names it.
+        var seen = Set<Int>()
         return mix.outputs(ofChannel: channel)
+            .map { isMonoOutput($0 / 2) ? $0 / 2 * 2 : $0 }
+            .filter { seen.insert($0).inserted }
             .map { names.indices.contains($0) ? names[$0] : Self.numberedOutputName($0 + 1) }
             .joined(separator: ", ")
     }

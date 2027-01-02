@@ -238,24 +238,28 @@ struct GroupColumn: View {
                         MuteGroupButton(group: group)
                     }
                     if linked {
-                        // Click: VCA (the others follow by as many dB) or mimic (to its value).
+                        // Click: mimic (to its value) → VCA (the others by as many dB) → off for
+                        // one movement (then as it was).
                         let vca = model.isVCA(member)
+                        let off = model.linksSuspended.contains(member)
                         Button {
-                            model.setVCA(member, !vca)
+                            model.cycleLinkMode(member)
                         } label: {
                             VStack(spacing: 0) {
-                                Image(systemName: "link").font(.caption2)
-                                Text(vca ? "VCA" : "=").font(.system(size: 7, weight: .bold))
+                                Image(systemName: off ? "personalhotspot.slash" : "link").font(.caption2)
+                                Text(off ? "OFF" : vca ? "VCA" : "=").font(.system(size: 7, weight: .bold))
                             }
-                            .foregroundStyle(vca ? Color.accentColor : .secondary)
+                            .foregroundStyle(off ? Color.orange : vca ? Color.accentColor : .secondary)
                             .frame(width: MuteGroupButton.width, height: 24)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .help(vca
-                            ? Text("Linked as VCA: moving this fader moves the others by as many dB, keeping their distances. Click: mimic")
+                        .help(off
+                            ? Text("Link off for the next movement of this fader: it moves alone, then the link is back. Click: mimic")
+                            : vca
+                            ? Text("Linked as VCA: moving this fader moves the others by as many dB, keeping their distances. Click: off for one movement")
                             : Text("Linked (mimic): moving this fader sets the others to its value. Click: VCA"))
-                        .accessibilityLabel(vca ? Text("Fader link: VCA") : Text("Fader link: mimic"))
+                        .accessibilityLabel(off ? Text("Fader link: off for one movement") : vca ? Text("Fader link: VCA") : Text("Fader link: mimic"))
                     }
                 }
             }

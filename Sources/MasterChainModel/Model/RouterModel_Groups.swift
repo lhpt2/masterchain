@@ -124,6 +124,12 @@ extension RouterModel {
     /// own range; set directly, no further following).
     package func followLinks(of member: UUID, from before: Double? = nil, db: Double) {
         guard !linkedMixes(of: member).isEmpty else { return }
+        // Its link off for this movement: it moves alone (a single step – a double click, a key,
+        // MIDI – is the whole movement; a drag until it ends).
+        if linksSuspended.contains(member) {
+            if !faderDragging { linksSuspended.remove(member) }
+            return
+        }
         var faders = faders
         faders.follow(member, from: before, to: db, linkedBy: mixerGroups)
         store(faders)
@@ -155,6 +161,26 @@ extension RouterModel {
 
     package func setVCA(_ member: UUID, _ on: Bool) {
         mixerGroups.setVCA(member, on)
+    }
+
+    /// The link symbol clicked: mimic → VCA → off for one movement → back as it was (mimic).
+    package func cycleLinkMode(_ member: UUID) {
+        if linksSuspended.contains(member) {
+            linksSuspended.remove(member)
+            setVCA(member, false)
+        } else if isVCA(member) {
+            linksSuspended.insert(member)
+        } else {
+            setVCA(member, true)
+        }
+    }
+
+    /// A fader movement ended (its drag): the links off for it are back.
+    package func endFaderMovement() {
+        faderDragging = false
+        if !linksSuspended.isEmpty {
+            linksSuspended.removeAll()
+        }
     }
 
     /// Sets the output pairs' volumes at once (volume keys, a speaker's buttons), and the fader

@@ -545,7 +545,10 @@ package enum CA {
             var path = [CChar](repeating: 0, count: 4096)
             let executable = proc_pidpath(pid, &path, UInt32(path.count)) > 0
                 ? URL(fileURLWithPath: String(cString: path)).lastPathComponent : "?"
-            return AudioProcessInfo(object: id, pid: pid, bundleID: string(id, kAudioProcessPropertyBundleID) ?? "",
+            // A program without a bundle ID by its executable's name ("exec:mpv", as `audioProcesses`).
+            let bundle = string(id, kAudioProcessPropertyBundleID) ?? ""
+            return AudioProcessInfo(object: id, pid: pid,
+                                    bundleID: bundle.isEmpty && executable != "?" ? executablePrefix + executable : bundle,
                                     executable: executable,
                                     playing: uint32(id, kAudioProcessPropertyIsRunningOutput) != 0,
                                     recording: uint32(id, kAudioProcessPropertyIsRunningInput) != 0,

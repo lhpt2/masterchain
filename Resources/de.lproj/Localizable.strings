@@ -1007,11 +1007,14 @@
 "Remove this output (the ones after it move up)" = "Diesen Ausgang entfernen (die folgenden rücken nach)";
 "A mono output (Settings → Audio, the channel list): it plays its left side on its one channel" = "Ein Mono-Ausgang (Einstellungen → Audio, Kanalliste): er spielt seine linke Seite auf seinem einen Kanal";
 
-"Linked as VCA: moving this fader moves the others by as many dB, keeping their distances. Click: off for one movement" = "Als VCA verknüpft: Dieser Fader bewegt die anderen um gleich viele dB, ihre Abstände bleiben. Klick: für eine Bewegung aus";
-"Linked (mimic): moving this fader sets the others to its value. Click: VCA" = "Verknüpft (Mimic): Dieser Fader setzt die anderen auf seinen Wert. Klick: VCA";
 "Fader link: VCA" = "Fader-Link: VCA";
 "Fader link: mimic" = "Fader-Link: Mimic";
 "Drag onto another output to put it there" = "Auf einen anderen Ausgang ziehen, um ihn dorthin zu setzen";
-"Link off for the next movement of this fader: it moves alone, then the link is back. Click: mimic" = "Link für die nächste Bewegung dieses Faders aus: Er bewegt sich allein, danach gilt der Link wieder. Klick: Mimic";
 "Fader link: off for one movement" = "Fader-Link: für eine Bewegung aus";
 "OFF" = "AUS";
+"Link off for the next movement of this fader: it moves alone, then the link is back as it was. Click: on again" = "Link für die nächste Bewegung dieses Faders aus: Er bewegt sich allein, danach gilt der Link wieder wie vorher. Klick: wieder an";
+"Linked as VCA: moving this fader moves the others by as many dB, keeping their distances. Click: mimic; ⌥-click: off for one movement" = "Als VCA verknüpft: Dieser Fader bewegt die anderen um gleich viele dB, ihre Abstände bleiben. Klick: Mimic; ⌥-Klick: für eine Bewegung aus";
+"Linked (mimic): moving this fader sets the others to its value. Click: VCA; ⌥-click: off for one movement" = "Verknüpft (Mimic): Dieser Fader setzt die anderen auf seinen Wert. Klick: VCA; ⌥-Klick: für eine Bewegung aus";
+"Mimic: the others to its value" = "Mimic: die anderen auf seinen Wert";
+"VCA: the others by as many dB" = "VCA: die anderen um gleich viele dB";
+"Off for the next movement" = "Für die nächste Bewegung aus";

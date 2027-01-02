@@ -163,15 +163,12 @@ extension RouterModel {
         mixerGroups.setVCA(member, on)
     }
 
-    /// The link symbol clicked: mimic → VCA → off for one movement → back as it was (mimic).
-    package func cycleLinkMode(_ member: UUID) {
+    /// Its link off for its next movement (or back on): its mode (VCA or mimic) stays.
+    package func toggleLinkSuspended(_ member: UUID) {
         if linksSuspended.contains(member) {
             linksSuspended.remove(member)
-            setVCA(member, false)
-        } else if isVCA(member) {
-            linksSuspended.insert(member)
         } else {
-            setVCA(member, true)
+            linksSuspended.insert(member)
         }
     }
 

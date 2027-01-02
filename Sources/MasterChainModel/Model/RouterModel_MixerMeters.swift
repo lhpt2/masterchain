@@ -7,6 +7,7 @@ import CryptoKit
 import Foundation
 import MasterChainAudio
 import MasterChainCore
+import MasterChainFoundation
 import Observation
 import ServiceManagement
 import SwiftUI

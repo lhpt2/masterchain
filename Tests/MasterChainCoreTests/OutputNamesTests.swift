@@ -24,6 +24,10 @@ final class OutputNamesTests: XCTestCase {
         XCTAssertEqual(name(0, ["1: Out (missing)", "2: Out (missing)"]), "Out / Out (missing)")
         // Only numbered: the mark alone (the pair's numbers go in front of it).
         XCTAssertEqual(name(1, ["a", "b", "Output 3 (empty)", "Output 4 (empty)"]), "(empty)")
+        // One of them: each side as it is, a mark with its channel's number.
+        XCTAssertEqual(name(0, ["1: Main L", "Output 2 (empty)"]), "Main L / 2 (empty)")
+        XCTAssertEqual(name(0, ["Output 1 (missing)", "Output 2"]), "1 (missing) / 2")
+        XCTAssertEqual(name(0, ["1: HDMI L (missing)", "2: Studio R"]), "HDMI L (missing) / Studio R")
     }
 
     /// A mono output: its left channel's name alone.

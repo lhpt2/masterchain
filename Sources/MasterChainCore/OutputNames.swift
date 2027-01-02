@@ -26,10 +26,14 @@ public enum OutputNames {
             return name == numbered ? nil : name
         }
         guard channels.contains(where: { nameOf($0) != nil }) else { return nil }
-        let given = channels.map { nameOf($0) ?? String($0 + 1) }
+        var given = channels.map { nameOf($0) ?? String($0 + 1) }
         guard given.count == 2 else { return given.first }
         if given[0] == given[1], given[0].hasPrefix("(") {
             return given[0]
+        }
+        // Only one of them a mark: it with its channel's number ("Main L / 4 (empty)").
+        for (i, channel) in channels.enumerated() where given[i].hasPrefix("(") {
+            given[i] = "\(channel + 1) \(given[i])"
         }
         // The same mark after both ("(missing)"): once, at the end – "HDMI L/R (missing)".
         if let open = given[0].lastIndex(of: "("), given[0].hasSuffix(")") {

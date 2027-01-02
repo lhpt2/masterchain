@@ -126,7 +126,7 @@ package final class VolumeHUD {
         let panel = panel ?? makePanel()
         self.panel = panel
         // As wide as its name needs (within bounds), higher for a second line or linked strips.
-        let size = state.message == nil ? Self.volumeSize(label: state.label, linked: state.linked) : Self.size
+        let size = state.message == nil ? Self.volumeSize(label: state.label, linked: state.linked, colored: state.color != nil) : Self.size
         if panel.frame.size != size {
             panel.setContentSize(size)
         }
@@ -188,11 +188,15 @@ package final class VolumeHUD {
     }
 
     /// The name on one line if the widest overlay holds it, else on two; linked strips a line more.
-    fileprivate static func volumeSize(label: String, linked: Linked?) -> NSSize {
+    fileprivate static func volumeSize(label: String, linked: Linked?, colored: Bool) -> NSSize {
         let parts = split(label)
-        let number = (parts.number.map { textWidth($0 + "  ", nameFont) } ?? 0) + 16 // its color dot
+        let number = (parts.number.map { textWidth($0 + "  ", nameFont) } ?? 0) + (colored ? 16 : 0) // its color dot
         let name = number + textWidth(parts.name, nameFont)
-        let links = linked.map { textWidth($0.full, .systemFont(ofSize: NSFont.smallSystemFontSize)) + 22 } ?? 0
+        // Linked strips make it wider only as far as their short form needs (the names by the
+        // name's width: shown in full where they fit, else short).
+        let links = linked.map { linked in
+            textWidth(linked.items.map(\.short).joined(separator: " "), .systemFont(ofSize: NSFont.smallSystemFontSize)) + 22
+        } ?? 0
         let width = min(max(max(name, links) + 2 * padding, minWidth), maxWidth)
         let twoLines = name > width - 2 * padding
         // icon 34, name 18 (36), bar row 16, spacing 12 each, linked 16
@@ -247,7 +251,7 @@ package final class VolumeHUD {
 
         private var volume: some View {
             let parts = VolumeHUD.split(state.label)
-            let size = VolumeHUD.volumeSize(label: state.label, linked: state.linked)
+            let size = VolumeHUD.volumeSize(label: state.label, linked: state.linked, colored: state.color != nil)
             return VStack(spacing: 12) {
                 Image(systemName: icon)
                     .font(.system(size: 30, weight: .medium))

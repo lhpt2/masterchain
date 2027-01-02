@@ -12,7 +12,7 @@ struct OutputsGroup: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         HStack(alignment: .top, spacing: 4) {
-            // In the order they were dragged to (each dropped before the one it is dropped on).
+            // In the order they were dragged to (dropped on another: to its place).
             let _ = model.outputOrderChanged
             ForEach(model.orderedOutputPairs, id: \.self) { pair in
                 OutputStrip(pair: pair)

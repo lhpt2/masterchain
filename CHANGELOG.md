@@ -9,15 +9,12 @@ Full); entries marked with an edition refer to those.
 From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine that the Linux
 version uses too.
 
-## Unreleased
+## 9.5 – 2027-01-02
 
 - Shorter names for channels of an interface that isn't there: "(n/a)" instead of "(missing)" (German too), and a channel the driver only numbers as the interface's name with the number – "Scarlett 1/2 (n/a)", was "Scarlett: Output 1/2 (missing)".
 - Volume overlay: linked strips that don't fit by name are shown short (outputs by their numbers, others abbreviated), so all of them are seen.
 - Mixer's Audio tab: "All settings…" at the top, outside the scrolling form.
 - Volume overlay: the linked strips that moved with it on a line of their own, with the chain symbol, the overlay wider then (they were squeezed into the name's line).
-
-## 9.5 – 2027-01-02
-
 - `Tools/build-base-device.sh`: builds and installs a BlackHole of its own ("MasterChainBase 16ch") to make MasterChain's devices on, for surround.
 - README: surround needs a multichannel device to make MasterChain's devices on (BlackHole 16ch, ideally a build of its own).
 - Applications that Core Audio says play to the device "MasterChain System" is made on (e.g. BlackHole) instead of to it – Electron apps such as VacuumTube – count as playing to the system output: they were left out of the stereo mix and never routed to the mix for new applications, and played nowhere.

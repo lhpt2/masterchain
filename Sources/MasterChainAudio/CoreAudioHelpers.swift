@@ -492,10 +492,25 @@ package enum CA {
     }
 
     /// Programs without a bundle ID that use audio now (by their IDs, "exec:mpv"), each once.
+    /// (Asked by the views: the answer is kept a second – Core Audio lists every process.)
     package static func programsWithoutBundle() -> [String] {
+        programsRead.lock.lock()
+        defer { programsRead.lock.unlock() }
+        let now = Date()
+        if now.timeIntervalSince(programsRead.time) < 1 { return programsRead.programs }
         var seen = Set<String>()
-        return audioProcesses().map(\.bundleID).filter { $0.hasPrefix(executablePrefix) && seen.insert($0).inserted }
+        programsRead.programs = audioProcesses().map(\.bundleID).filter { $0.hasPrefix(executablePrefix) && seen.insert($0).inserted }
+        programsRead.time = now
+        return programsRead.programs
     }
+
+    private final class ProgramsRead: @unchecked Sendable {
+        let lock = NSLock()
+        var time = Date.distantPast
+        var programs: [String] = []
+    }
+
+    private static let programsRead = ProgramsRead()
 
     /// The process objects of an application: the app and its helpers.
     package static func processObjects(ofApp bundleID: String,

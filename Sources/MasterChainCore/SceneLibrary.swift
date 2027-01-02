@@ -34,9 +34,28 @@ public struct SceneLibrary: Sendable {
     }
 
     /// Whether a scene file holds only settings (exported settings).
+    /// (Asked by the menus on every redraw: read once per file and change of it.)
     public static func isSettingsOnly(_ url: URL) -> Bool {
+        let changed = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        settingsOnlyRead.lock.lock()
+        if let known = settingsOnlyRead.answers[url], known.changed == changed {
+            settingsOnlyRead.lock.unlock()
+            return known.answer
+        }
+        settingsOnlyRead.lock.unlock()
         guard let data = try? Data(contentsOf: url) else { return false }
         // Written with sorted keys and pretty-printed; cheaper than decoding the whole scene.
-        return String(decoding: data, as: UTF8.self).contains("\"settingsOnly\" : true")
+        let answer = String(decoding: data, as: UTF8.self).contains("\"settingsOnly\" : true")
+        settingsOnlyRead.lock.lock()
+        settingsOnlyRead.answers[url] = (changed, answer)
+        settingsOnlyRead.lock.unlock()
+        return answer
     }
+
+    private final class SettingsOnlyRead: @unchecked Sendable {
+        let lock = NSLock()
+        var answers: [URL: (changed: Date?, answer: Bool)] = [:]
+    }
+
+    private static let settingsOnlyRead = SettingsOnlyRead()
 }

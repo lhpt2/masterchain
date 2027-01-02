@@ -20,8 +20,10 @@ extension RouterModel {
         guard !rules.isEmpty else { return }
         let processes = CA.audioProcesses()
         for rule in rules {
-            guard let app = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == rule.bundleID }),
-                  !CA.processObjects(ofApp: rule.bundleID, in: processes).isEmpty else { continue }
+            // Plays first (Core Audio, already read), then the application by its bundle ID: asking
+            // each running application for its ID cost a Launch Services round trip apiece.
+            guard !CA.processObjects(ofApp: rule.bundleID, in: processes).isEmpty,
+                  let app = NSRunningApplication.runningApplications(withBundleIdentifier: rule.bundleID).first else { continue }
             let launch = "\(rule.bundleID)#\(app.processIdentifier)"
             guard !appliedRuleLaunches.contains(launch) else { continue }
             appliedRuleLaunches.insert(launch)

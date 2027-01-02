@@ -168,9 +168,10 @@ struct InputMatrix: View {
         return rest + tidy(apps) + inputs + tidy(devices)
     }
 
-    /// The inputs that would feed back (read afresh: the combined interfaces can change).
+    /// The inputs that would feed back: the model's (kept up to date when the interfaces change),
+    /// not asked of Core Audio for each row while drawing.
     private var feedbackInputs: Set<Int> {
-        InterfaceCombination.current?.feedbackInputs(isLoopback: CA.isLoopback(uid:)) ?? []
+        model.feedbackInputs
     }
 
     var body: some View {

@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Less work on the main thread: the routing matrix uses the known feedback inputs instead of asking Core Audio for each row while drawing; the application rules look up only the applications that play, by their bundle ID.
 - The spinner for a window being opened is a panel of its own: the volume overlay (empty: 0 %, muted) no longer shows with it.
 - Mixer and overview open faster with many strips: only the strips and columns in view are made and laid out (lazy stacks).
 - Mixer window opens much faster: how much room a tab needs is reported from its scroll view directly, no longer as a preference gathered at the window's root (that laid the whole mixer out again – over two seconds in a profile).

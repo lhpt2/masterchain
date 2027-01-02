@@ -14,10 +14,13 @@ import MasterChainRust
 public struct InputMix: Codable, Equatable, Identifiable, Sendable {
     public var id: UUID
     public var name: String
-    public var sources: [MixSource] { didSet { stale() } }
+    public var sources: [MixSource] {
+        // A source's level changing (a fader drag) changes nothing worked out of the mix.
+        didSet { if sources.map(\.shape) != oldValue.map(\.shape) { stale() } }
+    }
     /// Volume after the chain, in dB.
-    public var volumeDB: Double { didSet { stale() } }
-    public var muted: Bool { didSet { stale() } }
+    public var volumeDB: Double { didSet { staleGains() } }
+    public var muted: Bool { didSet { staleGains() } }
     /// Soloed: while one mix is, only the soloed mixes play (the stereo mix plays on).
     public var solo: Bool
     /// Balance of the whole mix, -1 (left) … 1 (right).
@@ -57,15 +60,25 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
 
     /// What is worked out of it: see `Facts`. Asked of the Rust foundation when first read
     /// after a change (copies made along the way, e.g. for the engine, never ask).
+    /// A level changing (a fader drag) leaves the rest as it is: only its gain is asked anew.
     public var facts: Facts {
-        factsBox.value { MixerCore.facts(of: self) ?? Facts() }
+        var facts = factsBox.value { MixerCore.facts(of: self) ?? Facts() }
+        facts.gain = gainBox.value { MixerCore.facts(of: self)?.gain ?? 1 }
+        return facts
     }
 
     private var factsBox = FactsBox<Facts>()
+    private var gainBox = FactsBox<Float>()
 
     /// A value changed: its facts are asked anew when next read.
     private mutating func stale() {
         factsBox = FactsBox()
+        gainBox = FactsBox()
+    }
+
+    /// Its level or mute changed: its gain is asked anew when next read.
+    private mutating func staleGains() {
+        gainBox = FactsBox()
     }
 
     /// A change by the Rust foundation's rules (`masterchain_core::mixer::edit`).
@@ -261,7 +274,9 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         outputs = try c.decodeIfPresent([[Int]].self, forKey: .outputs) ?? []
         chainsPerChannel = try c.decodeIfPresent(Bool.self, forKey: .chainsPerChannel) ?? false
         stereo = try c.decodeIfPresent(Bool.self, forKey: .stereo) ?? false
-        factsBox = FactsBox(try c.decodeIfPresent(Facts.self, forKey: .facts))
+        let facts = try c.decodeIfPresent(Facts.self, forKey: .facts)
+        factsBox = FactsBox(facts)
+        gainBox = FactsBox(facts?.gain)
     }
 }
 
@@ -303,10 +318,10 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
     public var id: UUID
     public var kind: Kind
     /// Level in dB.
-    public var gainDB: Double { didSet { stale() } }
+    public var gainDB: Double { didSet { staleGains() } }
     /// -1 (left) … 1 (right); for stereo sources the balance.
-    public var pan: Double { didSet { stale() } }
-    public var muted: Bool { didSet { stale() } }
+    public var pan: Double { didSet { staleGains() } }
+    public var muted: Bool { didSet { staleGains() } }
     /// Soloed in its mix: while one source of a mix is, the mix plays only its soloed ones.
     public var solo: Bool
     /// The effect chain it runs through: `nil` the source's shared one (`kind.key`), otherwise
@@ -323,8 +338,8 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
     /// application plays 6 to, say.
     public var chosenChannels: Int? { didSet { stale() } }
     /// Per strip (channel): its level in dB after the source's (missing: 0), and the muted ones.
-    public var stripGains: [Double] = [] { didSet { stale() } }
-    public var mutedStrips: [Int] = [] { didSet { stale() } }
+    public var stripGains: [Double] = [] { didSet { staleGains() } }
+    public var mutedStrips: [Int] = [] { didSet { staleGains() } }
     /// Its strips' faders as one group (moving one sets all to its level), and their mutes.
     public var linksStripFaders = false
     public var linksStripMutes = false
@@ -344,15 +359,27 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
 
     /// What is worked out of it: see `Facts`. Asked of the Rust foundation when first read
     /// after a change.
+    /// A level changing (a fader drag) leaves the rest as it is: only its gains are asked anew.
     public var facts: Facts {
-        factsBox.value { MixerCore.facts(of: self) ?? Facts() }
+        var facts = factsBox.value { MixerCore.facts(of: self) ?? Facts() }
+        let gains = gainsBox.value { MixerCore.facts(of: self) ?? facts }
+        facts.gains = gains.gains
+        facts.stripGains = gains.stripGains
+        return facts
     }
 
     private var factsBox = FactsBox<Facts>()
+    private var gainsBox = FactsBox<Facts>()
 
     /// A value changed: its facts are asked anew when next read.
     private mutating func stale() {
         factsBox = FactsBox()
+        gainsBox = FactsBox()
+    }
+
+    /// Its level, balance or mutes changed: its gains are asked anew when next read.
+    private mutating func staleGains() {
+        gainsBox = FactsBox()
     }
 
     /// A change by the Rust foundation's rules (`masterchain_core::mixer::edit_source`).
@@ -360,6 +387,23 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
         if let edited = MixerCore.edited(self, operation, arguments) {
             self = edited
         }
+    }
+
+    /// What the mix's facts depend on of it (not its levels).
+    struct Shape: Equatable {
+        var id: UUID
+        var key: String
+        var chain: String?
+        var channels: Int
+        var chosenChannels: Int?
+        var playedChannels: Int
+        var stripTargets: [Int]
+        var stereoPair: Int?
+    }
+
+    var shape: Shape {
+        Shape(id: id, key: kind.key, chain: chain, channels: channels, chosenChannels: chosenChannels,
+              playedChannels: playedChannels, stripTargets: stripTargets, stereoPair: stereoPair)
     }
 
     /// The two channels played in a stereo mix (nil: all mixed down), within its channels.
@@ -491,7 +535,9 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
         if stereoPair == nil, try decoder.container(keyedBy: LegacyKeys.self).decodeIfPresent(Bool.self, forKey: .firstTwoOnly) == true {
             stereoPair = 0
         }
-        factsBox = FactsBox(try decoder.container(keyedBy: FactsKey.self).decodeIfPresent(Facts.self, forKey: .facts))
+        let facts = try decoder.container(keyedBy: FactsKey.self).decodeIfPresent(Facts.self, forKey: .facts)
+        factsBox = FactsBox(facts)
+        gainsBox = FactsBox(facts)
     }
 
     /// Its gains in a mix where some sources are soloed (`soloInMix`): silent unless it is one.

@@ -147,6 +147,35 @@ extension RouterModel {
     // MARK: Mixes following the volume keys or a device's buttons
 
     /// The mixes among stored IDs that exist (in the mixer's order).
+    /// Whether a strip (an output pair's by its strip ID, a mix) follows the volume keys – the
+    /// mixer's "Volume keys" group.
+    package func followsVolumeKeys(_ strip: UUID) -> Bool {
+        switch faderStrip(strip) {
+        case let .output(pair): pairVolumes.indices.contains(pair) && pairVolumes[pair].followsVolumeKeys
+        case .mix: audioState.volumeKeyMixes.contains(strip.uuidString)
+        default: false
+        }
+    }
+
+    /// A strip into the volume keys' group or out of it (the same switches as the menu's and the
+    /// settings').
+    package func setFollowsVolumeKeys(_ strip: UUID, _ on: Bool) {
+        switch faderStrip(strip) {
+        case let .output(pair):
+            updateVolume(for: pair) { $0.followsVolumeKeys = on }
+        case .mix:
+            var mixes = audioState.volumeKeyMixes.filter { $0 != strip.uuidString }
+            if on { mixes.append(strip.uuidString) }
+            audioState.volumeKeyMixes = mixes
+        default: break
+        }
+    }
+
+    /// How many strips follow the volume keys.
+    package var volumeKeyStripCount: Int {
+        pairVolumes.filter(\.followsVolumeKeys).count + mixIDs(audioState.volumeKeyMixes).count
+    }
+
     package func mixIDs(_ stored: [String]) -> [UUID] {
         let wanted = Set(stored)
         return inputMixes.map(\.id).filter { wanted.contains($0.uuidString) }

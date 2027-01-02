@@ -99,6 +99,16 @@ struct MixerGroupBar: View {
                 }
                 Divider().padding(.vertical, 4)
                 header("Fader links", kind: .link)
+                // The volume keys' faders: a fixed group, moved by the keys and OSC only (by as
+                // much each, as VCA) – not linked to each other.
+                HStack(spacing: 4) {
+                    Image(systemName: "speaker.wave.2.circle").font(.caption).foregroundStyle(.secondary)
+                    Text("Volume keys").lineLimit(1)
+                    Spacer(minLength: 0)
+                    Text(verbatim: "\(model.volumeKeyStripCount)").font(.caption).foregroundStyle(.secondary)
+                    VolumeKeysMembersMenu()
+                }
+                .help(Text("The faders the volume keys (and OSC) move, each by as much (as VCA). They don't move each other: not a link."))
                 ForEach(groups.filter { $0.kind == .link }) { group in
                     HStack(spacing: 4) {
                         Image(systemName: "link").font(.caption).foregroundStyle(.secondary)
@@ -173,5 +183,31 @@ struct GroupMembersMenu: View {
         } label: {
             if group.members.contains(strip.id) { Label(title, systemImage: "checkmark") } else { Text(title) }
         }
+    }
+}
+
+/// The volume keys' group: which output pairs and mixes the keys move (the same switches as the
+/// menu bar's and the settings'). Fixed: no rename, no delete, no sources.
+struct VolumeKeysMembersMenu: View {
+    @Environment(RouterModel.self) private var model
+
+    var body: some View {
+        let strips = model.groupableStrips.filter { $0.inMix == nil }
+        Menu {
+            ForEach(strips) { strip in
+                let on = model.followsVolumeKeys(strip.id)
+                Button {
+                    model.setFollowsVolumeKeys(strip.id, !on)
+                } label: {
+                    if on { Label(strip.title, systemImage: "checkmark") } else { Text(strip.title) }
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(Text("The strips the volume keys move"))
     }
 }

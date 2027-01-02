@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Mixer, groups bar: *Volume keys* – a fixed group under the fader links with the output pairs and mixes the volume keys (and OSC) move, each by as much (as VCA); chosen in its menu, the same switches as the menu bar's and the settings'.
 - Mixer window, Audio tab: an *All settings…* button opens the settings window.
 - Fixed: a rack window (single view) opened from the menu bar or the mixer could show empty places for its effects – their interfaces (Audio Units, CLAP) stayed where they were shown before (the effects window, the overview); they come into the rack now. A single view stored without its rack shows its chain again.
 - Volume overlay: the strips whose faders moved with it through a link group, after its name with a chain symbol – "Out 1/2 (🔗 Music, Out 3/4)" (volume keys and remote control).

@@ -1038,3 +1038,5 @@
 "Source %@ – volume" = "Quelle %@ – Lautstärke";
 "Source %@ – mute" = "Quelle %@ – Mute";
 "All settings…" = "Alle Einstellungen…";
+"The faders the volume keys (and OSC) move, each by as much (as VCA). They don't move each other: not a link." = "Die Fader, die die Lautstärketasten (und OSC) bewegen, jeden um gleich viel (wie VCA). Sie bewegen einander nicht: kein Link.";
+"The strips the volume keys move" = "Die Strips, die die Lautstärketasten bewegen";

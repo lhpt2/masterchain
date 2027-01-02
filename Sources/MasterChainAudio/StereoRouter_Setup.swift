@@ -21,10 +21,15 @@ extension StereoRouter {
     /// The device an application's tap is on: one it plays to alone with more than two channels
     /// (surround to BlackHole, say – all of them taken), else `appTapDeviceUID`.
     package func appTapDevice(for processes: [AudioObjectID]) -> String? {
+        Self.appTapDevice(for: processes, tapped: tappedDeviceUID, fallback: appTapDeviceUID)
+    }
+
+    /// The same of the values given (asks Core Audio only: also off the main thread).
+    package static func appTapDevice(for processes: [AudioObjectID], tapped: String?, fallback: String?) -> String? {
         let devices = Set(processes.flatMap { CA.outputDevices(ofProcess: $0) })
-        guard devices.count == 1, let uid = devices.first, uid != tappedDeviceUID, !uid.hasPrefix(MasterChainDevices.uidPrefix),
+        guard devices.count == 1, let uid = devices.first, uid != tapped, !uid.hasPrefix(MasterChainDevices.uidPrefix),
               CA.aggregateSubDevices(ofUID: uid) == nil, let id = CA.deviceID(forUID: uid),
-              CA.channelCount(id, scope: kAudioObjectPropertyScopeOutput) > 2 else { return appTapDeviceUID }
+              CA.channelCount(id, scope: kAudioObjectPropertyScopeOutput) > 2 else { return fallback }
         return uid
     }
 
@@ -384,14 +389,34 @@ extension StereoRouter {
         // Asked of Core Audio off the main thread (one query per capture; cheap, but the faders
         // shouldn't wait for it).
         let taps = appTaps.map(\.id)
+        // The captured applications' taps: also whether each is still on the device its
+        // application plays to (one that moved to a surround device gets its channels).
+        let apps = zip(capturedApps, appTaps).map { key, tap in
+            key.hasPrefix("app:") && tap.id != kAudioObjectUnknown && !tap.processes.isEmpty ? tap.processes : []
+        }
+        let (tapped, fallback) = (tappedDeviceUID, appTapDeviceUID)
         tapWidthsReading = true
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let widths = taps.map { $0 == kAudioObjectUnknown ? nil : CA.tapChannelCount($0) }
+            let moved: [String?]? = zip(taps, apps).map { tap, processes in
+                guard !processes.isEmpty else { return nil }
+                let wanted = Self.appTapDevice(for: processes, tapped: tapped, fallback: fallback)
+                return CA.tapDescription(tap)?.deviceUID == wanted ? nil : wanted ?? ""
+            }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 tapWidthsReading = false
                 // Taps made anew meanwhile: next time.
                 guard isRunning, !isSettingUp, appTaps.map(\.id) == taps else { return }
+                for (app, device) in (moved ?? []).enumerated() {
+                    guard let device, app < capturedApps.count, appTaps[app].processes == apps[app] else { continue }
+                    let bundleID = String(capturedApps[app].dropFirst("app:".count))
+                    let description = Self.appTapDescription(apps[app], uuid: appTaps[app].uuid, bundleID: bundleID,
+                                                             deviceUID: device.isEmpty ? nil : device)
+                    if Self.update(tap: appTaps[app].id, description) {
+                        Log.audio.note("%@ plays on another device now: its tap follows", bundleID)
+                    }
+                }
                 var changed = false
                 for (app, width) in widths.enumerated() {
                     if let width, width > 0, width != appTaps[app].channels {

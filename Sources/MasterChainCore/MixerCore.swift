@@ -9,11 +9,14 @@ enum MixerCore {
     static func call<Result: Decodable>(_ operation: String, mixes: [InputMix], _ arguments: [String: Any] = [:],
                                         as _: Result.Type = Result.self) -> Result?
     {
+        // The mixes' JSON written straight in (asked on every change: no detour through objects).
         var object = arguments
+        object["multichannel"] = InputMix.multichannel
         guard let encoded = try? JSONEncoder().encode(mixes),
-              let list = try? JSONSerialization.jsonObject(with: encoded) else { return nil }
-        object["mixes"] = list
-        return run(operation, object)
+              let rest = try? JSONSerialization.data(withJSONObject: object) else { return nil }
+        let text = "{\"mixes\":" + String(decoding: encoded, as: UTF8.self) + "," + String(decoding: rest.dropFirst(), as: UTF8.self)
+        guard let answer = rustString(mc_mixer(operation, text)) else { return nil }
+        return try? JSONDecoder().decode(Result.self, from: Data(answer.utf8))
     }
 
     /// Runs an operation on the arguments as they are (`multichannel` added).

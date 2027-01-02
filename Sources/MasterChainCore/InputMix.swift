@@ -14,29 +14,29 @@ import MasterChainRust
 public struct InputMix: Codable, Equatable, Identifiable, Sendable {
     public var id: UUID
     public var name: String
-    public var sources: [MixSource] { didSet { refresh() } }
+    public var sources: [MixSource] { didSet { stale() } }
     /// Volume after the chain, in dB.
-    public var volumeDB: Double { didSet { refresh() } }
-    public var muted: Bool { didSet { refresh() } }
+    public var volumeDB: Double { didSet { stale() } }
+    public var muted: Bool { didSet { stale() } }
     /// Soloed: while one mix is, only the soloed mixes play (the stereo mix plays on).
     public var solo: Bool
     /// Balance of the whole mix, -1 (left) … 1 (right).
     public var pan: Double
     /// Per channel of the mix (0: left, 1: right, …): the output channels it plays on, added to
     /// what they play, before their pairs' chains (like the Mac's mix).
-    public var outputs: [[Int]] = [] { didSet { refresh() } }
+    public var outputs: [[Int]] = [] { didSet { stale() } }
     /// The mixes it plays into (nested, like a bus): after its fader, before their chains.
-    public var intoMixes: [UUID] = [] { didSet { refresh() } }
+    public var intoMixes: [UUID] = [] { didSet { stale() } }
     /// Where its sides go in those mixes (mix ID → bits; missing: as they are): see `RouteBit`.
-    public var intoRoutes: [String: Int] = [:] { didSet { refresh() } }
+    public var intoRoutes: [String: Int] = [:] { didSet { stale() } }
     /// Into those mixes beyond its first two channels' four points: per mix ID, per channel of
     /// it (as text), the channels there it plays on (missing: none; see `linkChannels`).
-    public var intoChannels: [String: [String: [Int]]] = [:] { didSet { refresh() } }
+    public var intoChannels: [String: [String: [Int]]] = [:] { didSet { stale() } }
     /// Its chains work on each of its channels alone (else on each pair of them).
-    public var chainsPerChannel = false { didSet { refresh() } }
+    public var chainsPerChannel = false { didSet { stale() } }
     /// A stereo output: its multichannel sources come in as two channels (each by its
     /// `stereoPair`), the mix stays at two.
-    public var stereo = false { didSet { refresh() } }
+    public var stereo = false { didSet { stale() } }
 
     /// What the Rust foundation worked out of it (after every change).
     public struct Facts: Codable, Equatable, Sendable {
@@ -55,14 +55,17 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         public var targets: [String: [[Int]]] = [:]
     }
 
-    /// What is worked out of it: see `Facts`.
-    public private(set) var facts = Facts()
+    /// What is worked out of it: see `Facts`. Asked of the Rust foundation when first read
+    /// after a change (copies made along the way, e.g. for the engine, never ask).
+    public var facts: Facts {
+        factsBox.value { MixerCore.facts(of: self) ?? Facts() }
+    }
 
-    /// Its facts anew from the Rust foundation (a value changed).
-    private mutating func refresh() {
-        if let facts = MixerCore.facts(of: self) {
-            self.facts = facts
-        }
+    private var factsBox = FactsBox<Facts>()
+
+    /// A value changed: its facts are asked anew when next read.
+    private mutating func stale() {
+        factsBox = FactsBox()
     }
 
     /// A change by the Rust foundation's rules (`masterchain_core::mixer::edit`).
@@ -161,7 +164,6 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         self.muted = muted
         self.solo = solo
         self.pan = pan
-        refresh()
         if !outputPairs.isEmpty {
             self.outputPairs = outputPairs
         }
@@ -259,11 +261,7 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         outputs = try c.decodeIfPresent([[Int]].self, forKey: .outputs) ?? []
         chainsPerChannel = try c.decodeIfPresent(Bool.self, forKey: .chainsPerChannel) ?? false
         stereo = try c.decodeIfPresent(Bool.self, forKey: .stereo) ?? false
-        if let facts = try c.decodeIfPresent(Facts.self, forKey: .facts) {
-            self.facts = facts
-        } else {
-            refresh()
-        }
+        factsBox = FactsBox(try c.decodeIfPresent(Facts.self, forKey: .facts))
     }
 }
 
@@ -305,10 +303,10 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
     public var id: UUID
     public var kind: Kind
     /// Level in dB.
-    public var gainDB: Double { didSet { refresh() } }
+    public var gainDB: Double { didSet { stale() } }
     /// -1 (left) … 1 (right); for stereo sources the balance.
-    public var pan: Double { didSet { refresh() } }
-    public var muted: Bool { didSet { refresh() } }
+    public var pan: Double { didSet { stale() } }
+    public var muted: Bool { didSet { stale() } }
     /// Soloed in its mix: while one source of a mix is, the mix plays only its soloed ones.
     public var solo: Bool
     /// The effect chain it runs through: `nil` the source's shared one (`kind.key`), otherwise
@@ -320,19 +318,19 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
     public var linkedGain: Bool
     /// How many channels it has (an application's as its tap last had them; 0: not known yet,
     /// as its kind has: an input one, the others two).
-    public var channels: Int = 0 { didSet { refresh() } }
+    public var channels: Int = 0 { didSet { stale() } }
     /// The channels chosen for it (nil: as its tap has them) – a device of 16 channels an
     /// application plays 6 to, say.
-    public var chosenChannels: Int? { didSet { refresh() } }
+    public var chosenChannels: Int? { didSet { stale() } }
     /// Per strip (channel): its level in dB after the source's (missing: 0), and the muted ones.
-    public var stripGains: [Double] = [] { didSet { refresh() } }
-    public var mutedStrips: [Int] = [] { didSet { refresh() } }
+    public var stripGains: [Double] = [] { didSet { stale() } }
+    public var mutedStrips: [Int] = [] { didSet { stale() } }
     /// Its strips' faders as one group (moving one sets all to its level), and their mutes.
     public var linksStripFaders = false
     public var linksStripMutes = false
     /// In a stereo mix (`InputMix.stereo`): the first of the two channels played (on left and
     /// right; 0 = channels 1 + 2, 2 = 3 + 4, …); nil: all mixed down.
-    public var stereoPair: Int? { didSet { refresh() } }
+    public var stereoPair: Int? { didSet { stale() } }
 
     /// What the Rust foundation worked out of it (after every change).
     public struct Facts: Codable, Equatable, Sendable {
@@ -344,14 +342,17 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
         public var stripGains: [Float] = [1]
     }
 
-    /// What is worked out of it: see `Facts`.
-    public private(set) var facts = Facts()
+    /// What is worked out of it: see `Facts`. Asked of the Rust foundation when first read
+    /// after a change.
+    public var facts: Facts {
+        factsBox.value { MixerCore.facts(of: self) ?? Facts() }
+    }
 
-    /// Its facts anew from the Rust foundation (a value changed).
-    private mutating func refresh() {
-        if let facts = MixerCore.facts(of: self) {
-            self.facts = facts
-        }
+    private var factsBox = FactsBox<Facts>()
+
+    /// A value changed: its facts are asked anew when next read.
+    private mutating func stale() {
+        factsBox = FactsBox()
     }
 
     /// A change by the Rust foundation's rules (`masterchain_core::mixer::edit_source`).
@@ -398,9 +399,9 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
     }
 
     /// How many of its channels played sound so far (the highest one's number).
-    public var playedChannels: Int = 0 { didSet { refresh() } }
+    public var playedChannels: Int = 0 { didSet { stale() } }
     /// Per strip: the channel of the mix it plays on (missing: its own number).
-    public var stripTargets: [Int] = [] { didSet { refresh() } }
+    public var stripTargets: [Int] = [] { didSet { stale() } }
 
     /// Its strips: one per channel when it has more than two (each with a chain of its own,
     /// `stripKey`), else one. Not chosen: as many as play – a stereo or mono application on a
@@ -451,7 +452,6 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
         self.solo = solo
         self.chain = chain
         self.linkedGain = linkedGain
-        refresh()
     }
 
     /// Fields added later are optional when decoding.
@@ -491,11 +491,7 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
         if stereoPair == nil, try decoder.container(keyedBy: LegacyKeys.self).decodeIfPresent(Bool.self, forKey: .firstTwoOnly) == true {
             stereoPair = 0
         }
-        if let facts = try decoder.container(keyedBy: FactsKey.self).decodeIfPresent(Facts.self, forKey: .facts) {
-            self.facts = facts
-        } else {
-            refresh()
-        }
+        factsBox = FactsBox(try decoder.container(keyedBy: FactsKey.self).decodeIfPresent(Facts.self, forKey: .facts))
     }
 
     /// Its gains in a mix where some sources are soloed (`soloInMix`): silent unless it is one.
@@ -613,8 +609,10 @@ public enum InputMixStorage {
     /// What all mixes capture on their own (each once, in order of first use): applications and
     /// devices, by `MixSource.Kind.key`. Their index here is the engine's application index.
     public static func captures(_ mixes: [InputMix]) -> [String] {
-        MixerCore.call("captures", mixes: mixes) ?? []
+        lastCaptures.answer(for: mixes) { MixerCore.call("captures", mixes: mixes) ?? [] }
     }
+
+    private static let lastCaptures = LastAnswer<[InputMix], [String]>()
 
     /// The applications all mixes take (each once, in order of first use): the ones captured
     /// on their own.
@@ -660,5 +658,29 @@ final class LastAnswer<Question: Equatable & Sendable, Answer: Sendable>: @unche
         last = (question, answer)
         lock.unlock()
         return answer
+    }
+}
+
+/// Facts worked out of a value, once, when first read: shared by its copies until one of them
+/// changes (and gets a new box). Left out of comparisons – they follow from the values.
+final class FactsBox<Facts: Sendable>: Equatable, @unchecked Sendable {
+    private let lock = NSLock()
+    private var facts: Facts?
+
+    init(_ facts: Facts? = nil) {
+        self.facts = facts
+    }
+
+    func value(_ work: () -> Facts) -> Facts {
+        lock.lock()
+        defer { lock.unlock() }
+        if let facts { return facts }
+        let made = work()
+        facts = made
+        return made
+    }
+
+    static func == (_: FactsBox, _: FactsBox) -> Bool {
+        true
     }
 }

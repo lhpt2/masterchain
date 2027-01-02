@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Faders of mixes (multichannel ones most) no longer lag: what is worked out of a mix or source is asked of the Rust foundation only when read (not for every copy made on the way to the engine), the mixes cross as JSON once per call instead of twice, and the captured applications are kept while the mixes stay the same.
 - The input mixer's rules live in the Rust foundation alone (`masterchain_core::mixer`): channels, lanes, strips, gains, where a mix plays and into which mixes, and everything the engine takes of the mixes (`engine_plan`, one call per change instead of working it out in Swift). The Swift values keep what is worked out of them (`facts`), asked anew once per change. Fixes along the way: the Rust side knew neither strips nor multichannel mixes (the source list for the engine now counts strips on every system), and a mix whose lanes didn't all fit into the engine could index past them.
 - Removed: exporting the mixes as a REAPER track template or project, and importing mixes from REAPER (the mixer's ⋯ menu → REAPER). Chains (`.RfxChain`) and JSFX presets stay in REAPER's formats.
 

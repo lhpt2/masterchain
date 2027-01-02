@@ -222,18 +222,25 @@ package final class StereoRouter {
     /// `setCapturedApps`).
     package func setMixes(_ mixes: [InputMix]) {
         self.mixes = Array(mixes.prefix(Int(MC_MAX_MIXES)))
-        // Pushed once the current events are handled: the steps of a fader drag that come
-        // together go to the engine as one (the latest mixes).
+        // At once (a mute, a single step); steps coming faster than a frame (a fader drag)
+        // go to the engine together, the latest mixes, once the current events are handled.
         guard !mixesPushPending else { return }
+        let now = DispatchTime.now().uptimeNanoseconds
+        if now - lastMixesPush > 16_000_000 {
+            lastMixesPush = now
+            return pushMixes()
+        }
         mixesPushPending = true
         DispatchQueue.main.async { [self] in
             mixesPushPending = false
+            lastMixesPush = DispatchTime.now().uptimeNanoseconds
             pushMixes()
         }
     }
 
-    /// A push of the mixes is on its way (`setMixes`).
+    /// A push of the mixes is on its way (`setMixes`), and when the last one went.
     private var mixesPushPending = false
+    private var lastMixesPush: UInt64 = 0
 
     /// A device made anew under the same UID (a MasterChain device renamed): its taps (captured
     /// or dormant) take it again, live – only their description is set anew. False if Core

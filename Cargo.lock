@@ -1797,6 +1797,7 @@ dependencies = [
  "masterchain-engine",
  "masterchain-ysfx",
  "serde",
+ "serde_json",
  "uuid",
 ]
 

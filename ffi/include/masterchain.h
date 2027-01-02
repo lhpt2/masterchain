@@ -397,7 +397,9 @@ void mc_control_forget(McControl *control, size_t index);
 
 /* What the input mixer does to the mixes (masterchain_core::mixer): `operation` is "sources",
    "captures", "capturedApps", "moving", "ordered", "orderBy", "orderBefore", "followingLinkedGain",
-   "linkedGain" or "removingMix"; `arguments` a JSON object ("mixes" and what the operation takes).
+   "linkedGain", "removingMix", "plan", "nestingOrder", "wouldNest", "facts", "sourceFacts", "edit",
+   "editSource" or "tables"; `arguments` a JSON object ("mixes", "multichannel" and what the
+   operation takes). Mixes and sources come back with their "facts".
    Returns JSON (free with mc_string_free), NULL for an unknown operation or unfitting arguments. */
 char *mc_mixer(const char *operation, const char *arguments);
 

@@ -7,32 +7,70 @@ import MasterChainRust
 /// or one of its own in a mix (`MixSource.chain`). A mix plays on
 /// output pairs of the interface directly, or as a source in the routing ("Mix 1 L/R"),
 /// through a pair's chain like the Mac's stereo mix.
+///
+/// What is worked out of it (channels, lanes, gains, where it plays) comes from the Rust
+/// foundation (`masterchain_core::mixer`) once per change and is kept in `facts`; changes that
+/// follow rules go there too (`MixerCore.edited`). Here: the values, and reading them.
 public struct InputMix: Codable, Equatable, Identifiable, Sendable {
     public var id: UUID
     public var name: String
-    public var sources: [MixSource]
+    public var sources: [MixSource] { didSet { refresh() } }
     /// Volume after the chain, in dB.
-    public var volumeDB: Double
-    public var muted: Bool
+    public var volumeDB: Double { didSet { refresh() } }
+    public var muted: Bool { didSet { refresh() } }
     /// Soloed: while one mix is, only the soloed mixes play (the stereo mix plays on).
     public var solo: Bool
     /// Balance of the whole mix, -1 (left) … 1 (right).
     public var pan: Double
     /// Per channel of the mix (0: left, 1: right, …): the output channels it plays on, added to
     /// what they play, before their pairs' chains (like the Mac's mix).
-    public var outputs: [[Int]] = []
+    public var outputs: [[Int]] = [] { didSet { refresh() } }
     /// The mixes it plays into (nested, like a bus): after its fader, before their chains.
-    public var intoMixes: [UUID] = []
+    public var intoMixes: [UUID] = [] { didSet { refresh() } }
     /// Where its sides go in those mixes (mix ID → bits; missing: as they are): see `RouteBit`.
-    public var intoRoutes: [String: Int] = [:]
+    public var intoRoutes: [String: Int] = [:] { didSet { refresh() } }
     /// Into those mixes beyond its first two channels' four points: per mix ID, per channel of
     /// it (as text), the channels there it plays on (missing: none; see `linkChannels`).
-    public var intoChannels: [String: [String: [Int]]] = [:]
+    public var intoChannels: [String: [String: [Int]]] = [:] { didSet { refresh() } }
     /// Its chains work on each of its channels alone (else on each pair of them).
-    public var chainsPerChannel = false
+    public var chainsPerChannel = false { didSet { refresh() } }
     /// A stereo output: its multichannel sources come in as two channels (each by its
     /// `stereoPair`), the mix stays at two.
-    public var stereo = false
+    public var stereo = false { didSet { refresh() } }
+
+    /// What the Rust foundation worked out of it (after every change).
+    public struct Facts: Codable, Equatable, Sendable {
+        public var channels = 2
+        public var lanes = 1
+        public var playsStereo = true
+        public var gain: Float = 1
+        /// Per channel: its lane and side.
+        public var places: [[Int]] = [[0, 0], [0, 1]]
+        public var channelNames: [String] = ["L", "R"]
+        public var outputPairs: [Int] = []
+        /// Per output pair (as text): its points there.
+        public var pairRoutes: [String: Int] = [:]
+        /// Per mix it plays into (ID): its points there, and per channel the channels there.
+        public var routesInto: [String: Int] = [:]
+        public var targets: [String: [[Int]]] = [:]
+    }
+
+    /// What is worked out of it: see `Facts`.
+    public private(set) var facts = Facts()
+
+    /// Its facts anew from the Rust foundation (a value changed).
+    private mutating func refresh() {
+        if let facts = MixerCore.facts(of: self) {
+            self.facts = facts
+        }
+    }
+
+    /// A change by the Rust foundation's rules (`masterchain_core::mixer::edit`).
+    private mutating func edit(_ operation: String, _ arguments: [String: Any]) {
+        if let edited = MixerCore.edited(self, operation, arguments) {
+            self = edited
+        }
+    }
     /// Built with multichannel support (`MULTICHANNEL`); without, every mix plays as stereo.
     #if MULTICHANNEL
         public static let multichannel = true
@@ -41,100 +79,59 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
     #endif
     /// Plays as stereo: chosen so, or no multichannel support built in.
     public var playsStereo: Bool {
-        stereo || !Self.multichannel
+        facts.playsStereo
     }
 
     /// Its channels: as many as its widest source has, or the highest one a strip plays on
     /// (at least two).
     public var channels: Int {
-        guard !playsStereo else { return 2 }
-        return max(2, sources.map { source in
-            source.strips > 1 ? max(source.strips, (0 ..< source.strips).map { source.stripTarget($0) + 1 }.max() ?? 0) : 2
-        }.max() ?? 2)
+        facts.channels
     }
 
     /// The engine runs it as stereo lanes: one per pair of its channels, or per channel
     /// (`chainsPerChannel`), each through the same chains.
     public var lanes: Int {
-        chainsPerChannel ? channels : (channels + 1) / 2
+        facts.lanes
     }
 
     /// A channel's name in a mix of so many: the speakers of 5.1 and 7.1 (as macOS orders
     /// them), L/R for stereo, numbers otherwise.
     public static func channelName(_ channel: Int, of channels: Int) -> String {
-        let names: [String] = switch channels {
-        case 2: ["L", "R"]
-        case 6: ["L", "R", "C", "LFE", "Ls", "Rs"]
-        case 8: ["L", "R", "C", "LFE", "Ls", "Rs", "Lrs", "Rrs"]
-        default: []
-        }
-        return channel < names.count ? names[channel] : "\(channel + 1)"
+        MixerCore.tables.name(channel, of: channels)
     }
 
     /// The channels of another mix (of `count`) one of its channels plays on.
     public func targets(ofChannel channel: Int, intoMix target: UUID, of count: Int) -> [Int] {
-        guard intoMixes.contains(target) else { return [] }
-        let bits = routes(intoMix: target)
-        let points = channel < 2 ? Self.pairPoints.filter { bits & $0.0 != 0 && $0.1 == channel }.map(\.2) : []
-        let more = intoChannels[target.uuidString]?[String(channel)] ?? []
-        return (points + more).filter { $0 < count }
+        let list = facts.targets[target.uuidString] ?? []
+        return channel < list.count ? list[channel].filter { $0 < count } : []
     }
 
     /// Into another mix (of `count` channels) with linked channels: its channels from 3 on onto
     /// the same ones there, as left and right go together.
     public mutating func linkChannels(intoMix target: UUID, of count: Int) {
-        guard intoMixes.contains(target) else { return }
-        for channel in 2 ..< max(2, min(channels, count)) {
-            intoChannels[target.uuidString, default: [:]][String(channel)] = [channel]
-        }
+        edit("linkChannels", ["target": target.uuidString, "count": count])
     }
 
     /// Lets one of its channels play on a channel of another mix (of `count`), or not.
     public mutating func setTarget(_ to: Int, ofChannel channel: Int, intoMix target: UUID, of count: Int, _ on: Bool) {
-        if channel < 2, to < 2 {
-            let point = Self.pairPoints.first { $0.1 == channel && $0.2 == to }?.0 ?? 0
-            let bits = routes(intoMix: target)
-            return setRoutes(intoMix: target, on ? bits | point : bits & ~point)
-        }
-        let key = target.uuidString
-        if !intoMixes.contains(target) {
-            intoMixes.append(target)
-            intoRoutes[key] = 0
-        }
-        var list = targets(ofChannel: channel, intoMix: target, of: count).filter { channel >= 2 || $0 >= 2 }
-        list.removeAll { $0 == to }
-        if on { list = (list + [to]).sorted() }
-        intoChannels[key, default: [:]][String(channel)] = list
-        if routes(intoMix: target) == 0 {
-            setRoutes(intoMix: target, 0)
-        }
+        edit("setTarget", ["to": to, "channel": channel, "target": target.uuidString, "count": count, "on": on])
     }
 
     /// Where one of its channels is in its lanes: the lane, and the lane's side (0: left, 1:
     /// right – a channel alone in its lane keeps its side, so a stereo source needs no crossing).
-    public static func place(ofChannel channel: Int, perChannel: Bool) -> (lane: Int, side: Int) {
-        (perChannel ? channel : channel / 2, channel % 2)
+    public func place(ofChannel channel: Int) -> (lane: Int, side: Int) {
+        channel < facts.places.count && facts.places[channel].count == 2 ? (facts.places[channel][0], facts.places[channel][1]) : (0, 0)
     }
 
     /// Its points into another mix (0: not into it).
     public func routes(intoMix target: UUID) -> Int {
-        intoMixes.contains(target) ? intoRoutes[target.uuidString] ?? RouteBit.straight : 0
+        facts.routesInto[target.uuidString] ?? 0
     }
 
     /// Sets its points into another mix (0: not into it any more, unless channels beyond the
     /// first two play there).
     public mutating func setRoutes(intoMix target: UUID, _ bits: Int) {
-        let key = target.uuidString
-        if bits == 0, intoChannels[key]?.values.contains(where: { !$0.isEmpty }) == true {
-            intoRoutes[key] = 0
-        } else if bits == 0 {
-            intoMixes.removeAll { $0 == target }
-            intoRoutes[key] = nil
-            intoChannels[key] = nil
-        } else {
-            if !intoMixes.contains(target) { intoMixes.append(target) }
-            intoRoutes[target.uuidString] = bits == RouteBit.straight ? nil : bits
-        }
+        edit("setRoutesIntoMix", ["target": target.uuidString, "bits": bits])
     }
 
     /// The four points of a mix on a pair: its left or right side to the pair's left or right.
@@ -164,24 +161,17 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         self.muted = muted
         self.solo = solo
         self.pan = pan
-        self.outputPairs = outputPairs
+        refresh()
+        if !outputPairs.isEmpty {
+            self.outputPairs = outputPairs
+        }
     }
 
     /// The output pairs (0 = 1/2) it plays on; set: new ones as they are (left to left, right
     /// to right), ones left out off.
     public var outputPairs: [Int] {
-        get { Array(Set(outputs.joined().map { $0 / 2 })).sorted() }
-        set {
-            // A pair it leaves: all its channels leave it.
-            for pair in outputPairs where !newValue.contains(pair) {
-                for channel in outputs.indices {
-                    outputs[channel].removeAll { $0 / 2 == pair }
-                }
-            }
-            for pair in newValue where pair >= 0 && !outputPairs.contains(pair) {
-                setRoutes(RouteBit.straight, onPair: pair)
-            }
-        }
+        get { facts.outputPairs }
+        set { edit("setOutputPairs", ["pairs": newValue]) }
     }
 
     /// The output channels one of its channels plays on.
@@ -191,32 +181,7 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
 
     /// Lets one of its channels play on an output channel or not.
     public mutating func setOutput(_ output: Int, ofChannel channel: Int, _ on: Bool) {
-        while outputs.count <= channel {
-            outputs.append([])
-        }
-        outputs[channel].removeAll { $0 == output }
-        if on {
-            outputs[channel] = (outputs[channel] + [output]).sorted()
-        }
-    }
-
-    /// The output channels one of its channels plays on, as the engine takes them (bit n:
-    /// channel n; the low and the high 64 bits).
-    public func outputMask(ofChannel channel: Int) -> (low: UInt64, high: UInt64) {
-        outputs(ofChannel: channel).filter { (0 ..< 128).contains($0) }.reduce((UInt64(0), UInt64(0))) {
-            $1 < 64 ? ($0.0 | 1 << UInt64($1), $0.1) : ($0.0, $0.1 | 1 << UInt64($1 - 64))
-        }
-    }
-
-    /// Its left and right side on a pair's channels: (bit, side, output channel of the pair).
-    private static let pairPoints = [(RouteBit.leftToLeft, 0, 0), (RouteBit.leftToRight, 0, 1),
-                                     (RouteBit.rightToLeft, 1, 0), (RouteBit.rightToRight, 1, 1)]
-
-    /// Linear gains of a balance (-1 … 1) for left and right: the middle leaves both at 1,
-    /// turning to one side lowers the other.
-    public static func balanceGains(_ pan: Double) -> (left: Float, right: Float) {
-        let pan = Float(min(max(pan, -1), 1))
-        return (min(1, 1 - pan), min(1, 1 + pan))
+        edit("setOutput", ["output": output, "channel": channel, "on": on])
     }
 
     /// Whether one of its sources is soloed (the mix then plays only those).
@@ -231,30 +196,25 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
 
     /// Linear gain of the whole mix.
     public var gain: Float {
-        muted ? 0 : GraphicEQ.decibelsToGain(min(max(volumeDB, Self.volumeRange.lowerBound), Self.volumeRange.upperBound))
+        facts.gain
     }
 
     /// Its left and right side's points on a pair (0: it doesn't play there).
     public func routes(onPair pair: Int) -> Int {
-        Self.pairPoints.reduce(0) { bits, point in
-            outputs(ofChannel: point.1).contains(2 * pair + point.2) ? bits | point.0 : bits
-        }
+        facts.pairRoutes[String(pair)] ?? 0
     }
 
     /// Sets its left and right side's points on a pair (0: off the pair; its other channels
     /// keep theirs).
     public mutating func setRoutes(_ bits: Int, onPair pair: Int) {
-        for channel in outputs.indices.prefix(2) {
-            outputs[channel].removeAll { $0 / 2 == pair }
-        }
-        for (bit, side, output) in Self.pairPoints where bits & bit != 0 {
-            setOutput(2 * pair + output, ofChannel: side, true)
-        }
+        edit("setRoutesOnPair", ["bits": bits, "pair": pair])
     }
 
     /// Fields added later are optional when decoding.
     private enum CodingKeys: String, CodingKey {
         case id, name, sources, volumeDB, muted, solo, pan, outputs, intoMixes, intoRoutes, intoChannels, chainsPerChannel, stereo
+        /// Read only: what the Rust foundation sends along (`Facts`).
+        case facts
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -299,6 +259,11 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         outputs = try c.decodeIfPresent([[Int]].self, forKey: .outputs) ?? []
         chainsPerChannel = try c.decodeIfPresent(Bool.self, forKey: .chainsPerChannel) ?? false
         stereo = try c.decodeIfPresent(Bool.self, forKey: .stereo) ?? false
+        if let facts = try c.decodeIfPresent(Facts.self, forKey: .facts) {
+            self.facts = facts
+        } else {
+            refresh()
+        }
     }
 }
 
@@ -340,10 +305,10 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
     public var id: UUID
     public var kind: Kind
     /// Level in dB.
-    public var gainDB: Double
+    public var gainDB: Double { didSet { refresh() } }
     /// -1 (left) … 1 (right); for stereo sources the balance.
-    public var pan: Double
-    public var muted: Bool
+    public var pan: Double { didSet { refresh() } }
+    public var muted: Bool { didSet { refresh() } }
     /// Soloed in its mix: while one source of a mix is, the mix plays only its soloed ones.
     public var solo: Bool
     /// The effect chain it runs through: `nil` the source's shared one (`kind.key`), otherwise
@@ -355,24 +320,50 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
     public var linkedGain: Bool
     /// How many channels it has (an application's as its tap last had them; 0: not known yet,
     /// as its kind has: an input one, the others two).
-    public var channels: Int = 0
+    public var channels: Int = 0 { didSet { refresh() } }
     /// The channels chosen for it (nil: as its tap has them) – a device of 16 channels an
     /// application plays 6 to, say.
-    public var chosenChannels: Int?
+    public var chosenChannels: Int? { didSet { refresh() } }
     /// Per strip (channel): its level in dB after the source's (missing: 0), and the muted ones.
-    public var stripGains: [Double] = []
-    public var mutedStrips: [Int] = []
+    public var stripGains: [Double] = [] { didSet { refresh() } }
+    public var mutedStrips: [Int] = [] { didSet { refresh() } }
     /// Its strips' faders as one group (moving one sets all to its level), and their mutes.
     public var linksStripFaders = false
     public var linksStripMutes = false
     /// In a stereo mix (`InputMix.stereo`): the first of the two channels played (on left and
     /// right; 0 = channels 1 + 2, 2 = 3 + 4, …); nil: all mixed down.
-    public var stereoPair: Int?
+    public var stereoPair: Int? { didSet { refresh() } }
+
+    /// What the Rust foundation worked out of it (after every change).
+    public struct Facts: Codable, Equatable, Sendable {
+        public var strips = 1
+        public var stereoPairStart: Int?
+        /// Linear gains to the mix's left and right (level, balance, mute).
+        public var gains: [Float] = [1, 1]
+        /// Per strip: its linear gain.
+        public var stripGains: [Float] = [1]
+    }
+
+    /// What is worked out of it: see `Facts`.
+    public private(set) var facts = Facts()
+
+    /// Its facts anew from the Rust foundation (a value changed).
+    private mutating func refresh() {
+        if let facts = MixerCore.facts(of: self) {
+            self.facts = facts
+        }
+    }
+
+    /// A change by the Rust foundation's rules (`masterchain_core::mixer::edit_source`).
+    private mutating func edit(_ operation: String, _ arguments: [String: Any]) {
+        if let edited = MixerCore.edited(self, operation, arguments) {
+            self = edited
+        }
+    }
 
     /// The two channels played in a stereo mix (nil: all mixed down), within its channels.
     public var stereoPairStart: Int? {
-        guard let first = stereoPair, strips > 1 else { return nil }
-        return min(max(first, 0), strips - 2)
+        facts.stereoPairStart
     }
 
     /// A strip's level in dB.
@@ -383,31 +374,17 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
     /// Sets a strip's level in dB.
     /// Linked faders: all strips (as many as there are).
     public mutating func setStripGainDB(_ strip: Int, _ db: Double) {
-        let count = linksStripFaders ? max(strip + 1, strips, stripGains.count) : strip + 1
-        while stripGains.count < count {
-            stripGains.append(0)
-        }
-        if linksStripFaders {
-            stripGains = Array(repeating: db, count: count)
-        } else {
-            stripGains[strip] = db
-        }
+        edit("setStripGainDB", ["strip": strip, "db": db])
     }
 
     /// Mutes a strip or turns it on again – linked mutes: all strips with it.
     public mutating func toggleStripMute(_ strip: Int) {
-        let mute = !mutedStrips.contains(strip)
-        let affected = linksStripMutes ? Array(0 ..< max(strip + 1, strips)) : [strip]
-        mutedStrips.removeAll { affected.contains($0) }
-        if mute {
-            mutedStrips += affected
-        }
+        edit("toggleStripMute", ["strip": strip])
     }
 
     /// A strip's linear gain (its level and mute; the source's own comes on top).
     public func stripGain(_ strip: Int) -> Float {
-        mutedStrips.contains(strip) ? 0
-            : GraphicEQ.decibelsToGain(min(max(stripGainDB(strip), Self.gainRange.lowerBound), Self.gainRange.upperBound))
+        strip < facts.stripGains.count ? facts.stripGains[strip] : 1
     }
 
     /// One of its strips as a source of its own (for its meter: its chain, its level).
@@ -421,34 +398,22 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
     }
 
     /// How many of its channels played sound so far (the highest one's number).
-    public var playedChannels: Int = 0
+    public var playedChannels: Int = 0 { didSet { refresh() } }
     /// Per strip: the channel of the mix it plays on (missing: its own number).
-    public var stripTargets: [Int] = []
+    public var stripTargets: [Int] = [] { didSet { refresh() } }
 
     /// Its strips: one per channel when it has more than two (each with a chain of its own,
     /// `stripKey`), else one. Not chosen: as many as play – a stereo or mono application on a
     /// device of 16 channels is one stereo strip, 5.1 six strips.
     public var strips: Int {
-        let count = chosenChannels ?? channels
-        guard count > 2 else { return 1 }
-        if chosenChannels != nil {
-            return min(count, Self.maxChannels)
-        }
-        return playedChannels > 2 ? min(count, Self.maxChannels, playedChannels) : 1
+        facts.strips
     }
 
     /// A channel's share of left and right when its source of `count` channels is mixed down
     /// to stereo: L and R as they are, the center (5 channels or more) on both at -3 dB, the
     /// LFE (6 or more) left out, the others to their side at -3 dB.
     public static func downmixGains(ofChannel channel: Int, of count: Int) -> (left: Float, right: Float) {
-        let half: Float = 0.7071
-        switch channel {
-        case 0: return (1, 0)
-        case 1: return (0, 1)
-        case 2 where count >= 5: return (half, half)
-        case 3 where count >= 6: return (0, 0)
-        default: return channel % 2 == 0 ? (half, 0) : (0, half)
-        }
+        MixerCore.tables.downmix(channel, of: count)
     }
 
     /// Strips shown of a source without a choice, unless more channels play.
@@ -461,10 +426,7 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
 
     /// Lets a strip play on a mix channel.
     public mutating func setStripTarget(_ strip: Int, _ channel: Int) {
-        while stripTargets.count <= strip {
-            stripTargets.append(stripTargets.count)
-        }
-        stripTargets[strip] = channel
+        edit("setStripTarget", ["strip": strip, "channel": channel])
     }
 
     /// The most channels taken of a source (as the engine takes them of an application).
@@ -489,11 +451,17 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
         self.solo = solo
         self.chain = chain
         self.linkedGain = linkedGain
+        refresh()
     }
 
     /// Fields added later are optional when decoding.
     private enum CodingKeys: String, CodingKey {
         case id, kind, gainDB, pan, muted, solo, chain, linkedGain, channels, chosenChannels, stripGains, mutedStrips, playedChannels, stripTargets, linksStripFaders, linksStripMutes, stereoPair
+    }
+
+    /// Read only: what the Rust foundation sends along (`Facts`).
+    private enum FactsKey: String, CodingKey {
+        case facts
     }
 
     /// Read only (saved before stereoPair): only the first two channels.
@@ -523,6 +491,11 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
         if stereoPair == nil, try decoder.container(keyedBy: LegacyKeys.self).decodeIfPresent(Bool.self, forKey: .firstTwoOnly) == true {
             stereoPair = 0
         }
+        if let facts = try decoder.container(keyedBy: FactsKey.self).decodeIfPresent(Facts.self, forKey: .facts) {
+            self.facts = facts
+        } else {
+            refresh()
+        }
     }
 
     /// Its gains in a mix where some sources are soloed (`soloInMix`): silent unless it is one.
@@ -543,10 +516,7 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
     /// Linear gains to the mix's left and right: the level, and the pan as a balance (the
     /// middle leaves both sides at the level, turning to one side lowers the other).
     public var channelGains: (left: Float, right: Float) {
-        guard !muted else { return (0, 0) }
-        let level = GraphicEQ.decibelsToGain(min(max(gainDB, Self.gainRange.lowerBound), Self.gainRange.upperBound))
-        let pan = Float(min(max(pan, -1), 1))
-        return (level * min(1, 1 - pan), level * min(1, 1 + pan))
+        facts.gains.count == 2 ? (facts.gains[0], facts.gains[1]) : (0, 0)
     }
 
     /// The application's bundle ID, if this is one.
@@ -618,23 +588,27 @@ public enum InputMixStorage {
 
     /// A source as the engine runs it: one source (or one channel of it, a strip) through one
     /// chain.
-    public struct Source: Equatable, Sendable {
+    public struct Source: Decodable, Equatable, Sendable {
         public var kind: MixSource.Kind
         public var chainKey: String
         /// The channel of a strip (nil: the whole source).
         public var channel: Int? = nil
+
+        public init(kind: MixSource.Kind, chainKey: String, channel: Int? = nil) {
+            self.kind = kind
+            self.chainKey = chainKey
+            self.channel = channel
+        }
     }
 
     /// The sources of all mixes with their chains, each chain once, in order of first use:
-    /// the engine runs each once; its index here is its index in the engine.
+    /// the engine runs each once; its index here is its index in the engine. (Asked often by
+    /// the views: the last answer is kept while the mixes stay the same.)
     public static func sources(_ mixes: [InputMix]) -> [Source] {
-        var seen = Set<String>()
-        let all = mixes.flatMap(\.sources).filter { seen.insert($0.chainKey).inserted }.flatMap { source in
-            source.strips == 1 ? [Source(kind: source.kind, chainKey: source.chainKey)]
-                : (0 ..< source.strips).map { Source(kind: source.kind, chainKey: source.stripKey($0), channel: $0) }
-        }
-        return Array(all.prefix(maxSources))
+        lastSources.answer(for: mixes) { MixerCore.call("sources", mixes: mixes) ?? [] }
     }
+
+    private static let lastSources = LastAnswer<[InputMix], [Source]>()
 
     /// What all mixes capture on their own (each once, in order of first use): applications and
     /// devices, by `MixSource.Kind.key`. Their index here is the engine's application index.
@@ -659,31 +633,32 @@ public extension [InputMix] {
     /// Whether `mix` playing into `target` would close a circle (`target` plays into `mix`,
     /// directly or through others), or is the mix itself.
     func wouldNest(_ mix: UUID, into target: UUID) -> Bool {
-        if mix == target { return true }
-        var seen: Set<UUID> = []
-        var stack = [target]
-        while let current = stack.popLast() {
-            guard seen.insert(current).inserted, let found = first(where: { $0.id == current }) else { continue }
-            if found.intoMixes.contains(mix) { return true }
-            stack += found.intoMixes
-        }
-        return false
+        MixerCore.call("wouldNest", mixes: self, ["mix": mix.uuidString, "target": target.uuidString]) ?? true
     }
 
     /// The mixes' indices in the order they are worked out: a mix after every mix that plays
     /// into it.
     var nestingOrder: [Int] {
-        var order: [Int] = []
-        var placed: Set<Int> = []
-        func place(_ index: Int, _ depth: Int) {
-            guard !placed.contains(index), depth < count + 1 else { return }
-            let id = self[index].id
-            for (child, other) in enumerated() where other.intoMixes.contains(id) {
-                place(child, depth + 1)
-            }
-            if placed.insert(index).inserted { order.append(index) }
+        MixerCore.call("nestingOrder", mixes: self) ?? Array(indices)
+    }
+}
+
+/// The last answer to a question, kept while it is asked of the same value (thread-safe).
+final class LastAnswer<Question: Equatable & Sendable, Answer: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var last: (Question, Answer)?
+
+    func answer(for question: Question, _ work: () -> Answer) -> Answer {
+        lock.lock()
+        if let last, last.0 == question {
+            lock.unlock()
+            return last.1
         }
-        for index in indices { place(index, 0) }
-        return order
+        lock.unlock()
+        let answer = work()
+        lock.lock()
+        last = (question, answer)
+        lock.unlock()
+        return answer
     }
 }

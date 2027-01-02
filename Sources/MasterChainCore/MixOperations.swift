@@ -9,17 +9,16 @@ public extension InputMix {
     /// whether it did.
     @discardableResult
     mutating func add(_ source: MixSource) -> Bool {
-        guard !sources.contains(where: { $0.kind.key == source.kind.key }), sources.count < Self.maxSources else { return false }
-        sources.append(source)
+        guard let object = MixerCore.object(source), let edited = MixerCore.edited(self, "add", ["source": object]),
+              edited.sources.count > sources.count else { return false }
+        self = edited
         return true
     }
 
     /// Plays on an output pair or not (off: its points there go too).
     mutating func setPlaying(onPair pair: Int, _ on: Bool) {
-        if on, !outputPairs.contains(pair) {
-            setRoutes(RouteBit.straight, onPair: pair)
-        } else if !on {
-            outputPairs.removeAll { $0 == pair }
+        if let edited = MixerCore.edited(self, "setPlaying", ["pair": pair, "on": on]) {
+            self = edited
         }
     }
 }

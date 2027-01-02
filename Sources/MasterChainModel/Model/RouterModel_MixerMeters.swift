@@ -25,12 +25,12 @@ extension RouterModel {
         let mixes = router.mixes
         guard index < mixes.count, mixes[index].channels > 2 else { return nil }
         let mix = mixes[index]
-        let lanes = StereoRouter.lanes(of: mixes)[index]
+        let lanes = index < router.engineLanes.count ? router.engineLanes[index] : [index]
         let peaks = lanes.enumerated().map { lane, engineMix in
             (falling(router.takeMixMeters(engineMix), key: "mix-\(index)-lane\(lane)"), router.mixRMS(engineMix))
         }
         return (0 ..< mix.channels).map { channel in
-            let place = InputMix.place(ofChannel: channel, perChannel: mix.chainsPerChannel)
+            let place = mix.place(ofChannel: channel)
             guard place.lane < peaks.count else { return (0, 0) }
             let (peak, rms) = peaks[place.lane]
             return place.side == 0 ? (peak.left, rms.left) : (peak.right, rms.right)

@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- The input mixer's rules live in the Rust foundation alone (`masterchain_core::mixer`): channels, lanes, strips, gains, where a mix plays and into which mixes, and everything the engine takes of the mixes (`engine_plan`, one call per change instead of working it out in Swift). The Swift values keep what is worked out of them (`facts`), asked anew once per change. Fixes along the way: the Rust side knew neither strips nor multichannel mixes (the source list for the engine now counts strips on every system), and a mix whose lanes didn't all fit into the engine could index past them.
 - Removed: exporting the mixes as a REAPER track template or project, and importing mixes from REAPER (the mixer's ⋯ menu → REAPER). Chains (`.RfxChain`) and JSFX presets stay in REAPER's formats.
 
 ## 9.2 – 2027-01-02

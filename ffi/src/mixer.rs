@@ -17,25 +17,54 @@ fn to_json<T: serde::Serialize>(value: &T) -> Option<String> {
 
 fn run(operation: &str, args: &Opaque) -> Option<String> {
     let mixes: Vec<InputMix> = field(args, "mixes").unwrap_or_default();
+    let multichannel: bool = field(args, "multichannel").unwrap_or(false);
+    let facts = |mixes: &[InputMix]| to_json(&mixes.iter().map(|m| mixer::with_facts(m, multichannel)).collect::<Vec<_>>());
     match operation {
         "sources" => to_json(&mixer::engine_sources(&mixes)),
         "captures" => to_json(&mixer::captures(&mixes)),
         "capturedApps" => to_json(&mixer::captured_apps(&mixes)),
-        "moving" => to_json(&mixer::moving_source(&mixes, field(args, "source")?, field(args, "from")?, field(args, "to")?)),
-        "ordered" => to_json(&mixer::ordered(&mixes, &field::<Vec<Uuid>>(args, "ids")?)),
+        "moving" => facts(&mixer::moving_source(&mixes, field(args, "source")?, field(args, "from")?, field(args, "to")?)),
+        "ordered" => facts(&mixer::ordered(&mixes, &field::<Vec<Uuid>>(args, "ids")?)),
         "orderBy" => to_json(&mixer::order_moving_by(&mixes, field(args, "id")?, field(args, "step")?)),
         "orderBefore" => to_json(&mixer::order_moving_before(&mixes, field(args, "id")?, field::<Option<Uuid>>(args, "before").flatten())),
-        "followingLinkedGain" => to_json(&mixer::following_linked_gain(&mixes, &field::<MixSource>(args, "changed")?, field(args, "mix")?)),
+        "followingLinkedGain" => facts(&mixer::following_linked_gain(&mixes, &field::<MixSource>(args, "changed")?, field(args, "mix")?)),
         "linkedGain" => to_json(&mixer::linked_gain(&mixes, &field::<String>(args, "key")?, field(args, "except")?)),
         "removingMix" => to_json(&mixer::removing_mix(&field::<Vec<u8>>(args, "routes")?, field(args, "index")?)),
+        "plan" => to_json(&mixer::engine_plan(&mixes, multichannel)),
+        "nestingOrder" => to_json(&mixer::nesting_order(&mixes)),
+        "wouldNest" => to_json(&mixer::would_nest(&mixes, field(args, "mix")?, field(args, "target")?)),
+        "facts" => to_json(&mixer::with_facts(&field::<InputMix>(args, "mix")?, multichannel)),
+        "sourceFacts" => to_json(&mixer::source_with_facts(&field::<MixSource>(args, "source")?)),
+        "edit" => {
+            let mut mix: InputMix = field(args, "mix")?;
+            let values: serde_json::Value = field(args, "args")?;
+            mixer::edit(&mut mix, &field::<String>(args, "op")?, &values, multichannel)?;
+            to_json(&mixer::with_facts(&mix, multichannel))
+        }
+        "editSource" => {
+            let mut source: MixSource = field(args, "source")?;
+            let values: serde_json::Value = field(args, "args")?;
+            mixer::edit_source(&mut source, &field::<String>(args, "op")?, &values)?;
+            to_json(&mixer::source_with_facts(&source))
+        }
+        // Per count of channels (0 … 16), per channel: its name, and its share when mixed down.
+        "tables" => {
+            let most = mixer::MAX_CHANNELS as usize;
+            let names: Vec<Vec<String>> = (0..=most).map(|n| (0..most).map(|c| mixer::channel_name(c, n)).collect()).collect();
+            let downmix: Vec<Vec<[f32; 2]>> = (0..=most).map(|n| (0..most).map(|c| { let (l, r) = mixer::downmix_gains(c, n); [l, r] }).collect()).collect();
+            to_json(&serde_json::json!({ "names": names, "downmix": downmix }))
+        }
         _ => None,
     }
 }
 
-/// An operation on mixes: `"sources"`, `"captures"`, `"capturedApps"`, `"moving"`, `"ordered"`,
-/// `"orderBy"`, `"orderBefore"`, `"followingLinkedGain"`, `"linkedGain"`, `"removingMix"` (see
-/// `masterchain_core::mixer`), the arguments as a JSON object (`mixes` and what the operation
-/// takes). Returns JSON (free with `mc_string_free`), or NULL for an unknown operation or
+/// An operation on mixes (see `masterchain_core::mixer`): `"sources"`, `"captures"`,
+/// `"capturedApps"`, `"moving"`, `"ordered"`, `"orderBy"`, `"orderBefore"`,
+/// `"followingLinkedGain"`, `"linkedGain"`, `"removingMix"`, `"plan"` (all the engine takes),
+/// `"nestingOrder"`, `"wouldNest"`, `"facts"`/`"sourceFacts"` (a mix or source with what the app
+/// reads of it), `"edit"`/`"editSource"` (a change, by `op` and `args`), `"tables"`; the
+/// arguments as a JSON object (`mixes`, `multichannel` and what the operation takes). Mixes and
+/// sources come back with their `facts`. Returns JSON (free with `mc_string_free`), or NULL for an unknown operation or
 /// arguments that don't fit.
 ///
 /// # Safety
@@ -74,5 +103,19 @@ mod tests {
         assert_eq!(call("orderBefore", &format!(r#"{{{MIXES},"id":"6B1D6D7E-3C1A-4D53-9B0F-0D2A1C9E5F22","before":null}}"#)).unwrap().matches('"').count(), 4);
         assert_eq!(call("removingMix", r#"{"routes":[1,128,130],"index":0}"#).unwrap(), "[1,0,128]");
         assert!(call("nothing", "{}").is_none());
+    }
+
+    #[test]
+    fn plan_edits_and_facts() {
+        let wide = r#"{"id":"6B1D6D7E-3C1A-4D53-9B0F-0D2A1C9E5F33","name":"W","sources":[{"kind":{"app":{"bundleID":"mpv","name":"mpv"}},"channels":6,"playedChannels":6}]}"#;
+        let plan = call("plan", &format!(r#"{{"mixes":[{wide}],"multichannel":true}}"#)).unwrap();
+        assert!(plan.contains(r#""lanes":[[0,1,2]]"#), "{plan}");
+        let edited = call("edit", &format!(r#"{{"mix":{wide},"op":"setOutputPairs","args":{{"pairs":[1]}},"multichannel":true}}"#)).unwrap();
+        assert!(edited.contains(r#""outputs":[[2],[3]]"#) && edited.contains(r#""channels":6,"gain":1,"lanes":3"#), "{edited}");
+        let source = call("editSource", r#"{"source":{"kind":{"input":{"channel":0}}},"op":"setStripGainDB","args":{"strip":1,"db":-6}}"#).unwrap();
+        assert!(source.contains(r#""stripGains":[0,-6]"#), "{source}");
+        assert!(call("edit", &format!(r#"{{"mix":{wide},"op":"nope","args":{{}}}}"#)).is_none());
+        let tables = call("tables", "{}").unwrap();
+        assert!(tables.contains(r#"["L","R","C","LFE","Ls","Rs","7""#));
     }
 }

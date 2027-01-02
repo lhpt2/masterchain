@@ -277,12 +277,13 @@ No Core Audio, no AppKit: data types, file formats through Rust, rules. `swift t
 | [Decibels.swift](../Sources/MasterChainCore/Decibels.swift) | Decibels and linear gain. | `Decibels`, `FaderCurve` |
 | [DelayMath.swift](../Sources/MasterChainCore/DelayMath.swift) | The arithmetic of delay compensation (Settings → Audio), apart from where the delays are kept. | `DelayMath` |
 | [Effects.swift](../Sources/MasterChainCore/Effects.swift) | What an effect slot does. | `EffectKind`, `AUComponent`, `EffectSlot`, `JSFXSlider`, `EffectChain`, `EffectStorage` |
+| [EnginePlan.swift](../Sources/MasterChainCore/EnginePlan.swift) | Everything the engine takes of the input mixes, worked out by the Rust foundation at once (`masterchain_core::mixer::engine_plan`): | `EnginePlan` |
 | [Failover.swift](../Sources/MasterChainCore/Failover.swift) | What to play on when interfaces come and go: | `Failover` |
 | [FallingMeters.swift](../Sources/MasterChainCore/FallingMeters.swift) | Meter levels as meters show them: | `FallingMeters` |
 | [FileNames.swift](../Sources/MasterChainCore/FileNames.swift) | A file name for a name (a chain's, a scene's): |  |
 | [GraphicEQ.swift](../Sources/MasterChainCore/GraphicEQ.swift) | A 10-band graphic equalizer: | `GraphicEQ`, `EQProfile`, `EQCurve`, `EQStorage`, `EQPresetSliders` |
 | [GroupFaders.swift](../Sources/MasterChainCore/GroupFaders.swift) | The strip IDs of output pairs: | `OutputStripID`, `FaderStrip`, `Faders` |
-| [InputMix.swift](../Sources/MasterChainCore/InputMix.swift) | An input mix: | `InputMix`, `MixSource`, `SourceChain`, `InputMixSetup`, `InputMixStorage` |
+| [InputMix.swift](../Sources/MasterChainCore/InputMix.swift) | An input mix: | `InputMix`, `MixSource`, `SourceChain`, `InputMixSetup`, `InputMixStorage`, `LastAnswer` |
 | [InterfaceCombination.swift](../Sources/MasterChainCore/InterfaceCombination.swift) | Several audio interfaces as one output device of MasterChain's own ("MasterChain Combined"), in the order chosen in Settings → Audio – the order its outputs and inputs are numbered… | `InterfaceCombination` |
 | [JSFXScanner.swift](../Sources/MasterChainCore/JSFXScanner.swift) | A JSFX plugin found in one of the search folders. | `JSFXPluginEntry`, `JSFXScanner` |
 | [JSONValue.swift](../Sources/MasterChainCore/JSONValue.swift) | Any JSON value, for parts of files whose content the app doesn't type (a scene's settings). | `JSONValue` |

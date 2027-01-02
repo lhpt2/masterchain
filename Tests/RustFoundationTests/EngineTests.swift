@@ -63,8 +63,8 @@ final class EngineTests: XCTestCase {
             return McMixSource(source: 0, gain_left: gains.left, gain_right: gains.right)
         }
         mc_engine_set_mix(engine, 0, true, mix.gain, sources, sources.count)
-        let (left, right) = (mix.outputMask(ofChannel: 0), mix.outputMask(ofChannel: 1))
-        mc_engine_set_mix_outputs(engine, 0, left.low, left.high, right.low, right.high)
+        let outputs = try XCTUnwrap(EnginePlan.of([mix]).mixes.first?.outputs)
+        mc_engine_set_mix_outputs(engine, 0, outputs[0][0], outputs[0][1], outputs[1][0], outputs[1][1])
         let routes: [ChannelSource] = [.mix(0, right: false), .mix(0, right: true), .off, .off]
         mc_engine_set_routes(engine, routes.map(\.rawValue), routes.count)
         let out = run(engine)

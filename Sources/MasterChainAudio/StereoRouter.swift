@@ -167,11 +167,13 @@ package final class StereoRouter {
 
     /// The input mixes and their sources to the engine (all its places: unused ones off). Mix m
     /// is the engine's mix m (its first lane, which its chains, meters and the routing know);
-    /// a mix of more lanes (`InputMix.lanes`) gets the others after all mixes' first ones.
+    /// a mix of more lanes (`InputMix.lanes`) gets the others after all mixes' first ones. What
+    /// the engine takes is worked out by the Rust foundation at once (`EnginePlan`).
     package func pushMixes() {
+        let plan = EnginePlan.of(mixes)
+        engineLanes = plan.lanes
         guard let rustEngine else { return }
-        let sources = InputMixStorage.sources(mixes)
-        let inputs: [McSourceInput] = sources.map { source -> McSourceInput in
+        let inputs: [McSourceInput] = plan.sources.map { source -> McSourceInput in
             switch source.kind {
             case .app, .device:
                 guard let app = capturedApps.firstIndex(of: source.kind.key) else { return McSourceInput(kind: 0, index: 0, channel: 0) }
@@ -188,114 +190,33 @@ package final class StereoRouter {
             }
         }
         mc_engine_set_sources(rustEngine, inputs, inputs.count)
-        let gains = sources.map { sourceInputGains[$0.chainKey] ?? 1 }
+        let gains = plan.sources.map { sourceInputGains[$0.chainKey] ?? 1 }
         mc_engine_set_source_gains(rustEngine, gains, gains.count)
         // The engine's own sum of the main tap plays nowhere: the mixes play it ("Everything else", a source).
         mc_engine_set_main_gain(rustEngine, 0)
-        let index = Dictionary(sources.enumerated().map { ($1.chainKey, $0) }, uniquingKeysWith: { first, _ in first })
-        let lanes = Self.lanes(of: mixes)
-        let anySolo = mixes.contains(where: \.solo)
         var used = Set<Int>()
-        for (m, mix) in mixes.enumerated() {
-            let perChannel = mix.chainsPerChannel
-            let soloInMix = mix.hasSoloedSource
-            // Per lane: its sources (a strip onto its channel's side, a whole source as it is
-            // onto the first two channels).
-            var entries = [[McMixSource]](repeating: [], count: lanes[m].count)
-            for source in mix.sources.prefix(InputMix.maxSources) {
-                let gains = source.channelGains(soloInMix: soloInMix)
-                if source.strips > 1, mix.playsStereo {
-                    // Into a stereo mix: its channels mixed down (or two of them, chosen), its own
-                    // level and balance on top.
-                    let pair = source.stereoPairStart
-                    for strip in pair.map({ $0 ..< $0 + 2 }) ?? (0 ..< source.strips) {
-                        guard let k = index[source.stripKey(strip)] else { continue }
-                        let share: (Float, Float) = pair.map { strip == $0 ? (1, 0) : (0, 1) }
-                            ?? MixSource.downmixGains(ofChannel: strip, of: source.strips)
-                        guard share.0 > 0 || share.1 > 0 else { continue }
-                        let (left, right) = (InputMix.place(ofChannel: 0, perChannel: perChannel), InputMix.place(ofChannel: 1, perChannel: perChannel))
-                        if left.lane == right.lane {
-                            entries[left.lane].append(McMixSource(source: UInt32(k), gain_left: share.0 * gains.left, gain_right: share.1 * gains.right))
-                        } else {
-                            entries[left.lane].append(McMixSource(source: UInt32(k), gain_left: share.0 * gains.left, gain_right: 0))
-                            entries[right.lane].append(McMixSource(source: UInt32(k), gain_left: 0, gain_right: share.1 * gains.right))
-                        }
-                    }
-                } else if source.strips > 1 {
-                    let level = max(gains.left, gains.right)
-                    for strip in 0 ..< source.strips {
-                        let level = level * source.stripGain(strip)
-                        guard let k = index[source.stripKey(strip)] else { continue }
-                        let place = InputMix.place(ofChannel: min(source.stripTarget(strip), mix.channels - 1), perChannel: perChannel)
-                        entries[place.lane].append(McMixSource(source: UInt32(k), gain_left: place.side == 0 ? level : 0,
-                                                               gain_right: place.side == 1 ? level : 0))
-                    }
-                } else if let k = index[source.chainKey] {
-                    let (left, right) = (InputMix.place(ofChannel: 0, perChannel: perChannel), InputMix.place(ofChannel: 1, perChannel: perChannel))
-                    if left.lane == right.lane {
-                        entries[left.lane].append(McMixSource(source: UInt32(k), gain_left: gains.left, gain_right: gains.right))
-                    } else {
-                        entries[left.lane].append(McMixSource(source: UInt32(k), gain_left: gains.left, gain_right: 0))
-                        entries[right.lane].append(McMixSource(source: UInt32(k), gain_left: 0, gain_right: gains.right))
-                    }
-                }
-            }
-            // Its outputs and the mixes it plays into, per lane and side.
-            // (Bit n of side s: [lane][s][n / 64].)
-            var outputs = [[[UInt64]]](repeating: [[0, 0], [0, 0]], count: lanes[m].count)
-            var into = outputs
-            for channel in 0 ..< mix.channels {
-                let place = InputMix.place(ofChannel: channel, perChannel: perChannel)
-                let mask = mix.outputMask(ofChannel: channel)
-                outputs[place.lane][place.side][0] |= mask.low
-                outputs[place.lane][place.side][1] |= mask.high
-            }
-            for target in mix.intoMixes {
-                guard let t = mixes.firstIndex(where: { $0.id == target }) else { continue }
-                for from in 0 ..< mix.channels {
-                    for to in mix.targets(ofChannel: from, intoMix: target, of: mixes[t].channels) {
-                        let source = InputMix.place(ofChannel: from, perChannel: perChannel)
-                        let goal = InputMix.place(ofChannel: to, perChannel: mixes[t].chainsPerChannel)
-                        guard goal.lane < lanes[t].count else { continue }
-                        let bit = 2 * lanes[t][goal.lane] + goal.side
-                        into[source.lane][source.side][bit / 64] |= 1 << UInt64(bit % 64)
-                    }
-                }
-            }
-            let balance = InputMix.balanceGains(mix.pan)
-            for (lane, engineMix) in lanes[m].enumerated() {
-                used.insert(engineMix)
-                // The balance on the first two channels' sides.
-                let left = InputMix.place(ofChannel: 0, perChannel: perChannel), right = InputMix.place(ofChannel: 1, perChannel: perChannel)
-                mc_engine_set_balance(rustEngine, engineMix, lane == left.lane ? balance.left : 1, lane == right.lane ? balance.right : 1)
-                mc_engine_set_mix(rustEngine, engineMix, true, mix.gain(soloAmongMixes: anySolo), entries[lane], entries[lane].count)
-                let (o, n) = (outputs[lane], into[lane])
-                mc_engine_set_mix_outputs(rustEngine, engineMix, o[0][0], o[0][1], o[1][0], o[1][1])
-                mc_engine_set_mix_into(rustEngine, engineMix, n[0][0], n[0][1], n[1][0], n[1][1])
-            }
+        for mix in plan.mixes where mix.index < Int(MC_MAX_MIXES) {
+            used.insert(mix.index)
+            let entries = mix.sources.map { McMixSource(source: UInt32($0.source), gain_left: $0.left, gain_right: $0.right) }
+            mc_engine_set_balance(rustEngine, mix.index, mix.balance[0], mix.balance[1])
+            mc_engine_set_mix(rustEngine, mix.index, true, mix.gain, entries, entries.count)
+            let (o, n) = (mix.outputs, mix.into)
+            mc_engine_set_mix_outputs(rustEngine, mix.index, o[0][0], o[0][1], o[1][0], o[1][1])
+            mc_engine_set_mix_into(rustEngine, mix.index, n[0][0], n[0][1], n[1][0], n[1][1])
         }
         for engineMix in 0 ..< Int(MC_MAX_MIXES) where !used.contains(engineMix) {
             mc_engine_set_mix(rustEngine, engineMix, false, 0, nil, 0)
         }
         // A mix after the ones playing into it (each with all its lanes).
-        let order = mixes.nestingOrder.filter { $0 < lanes.count }.flatMap { lanes[$0] }.map { UInt8($0) }
+        let order = plan.order.map { UInt8($0) }
         mc_engine_set_mix_order(rustEngine, order, order.count)
         // The routing's mix sides: where they are in the lanes.
         pushRoutes()
     }
 
-    /// Each mix's lanes in the engine: its own index first, then the rest after all first
-    /// lanes (as many as there are places).
-    package static func lanes(of mixes: [InputMix]) -> [[Int]] {
-        var next = mixes.count
-        return mixes.enumerated().map { m, mix in
-            [m] + (1 ..< max(1, mix.lanes)).compactMap { _ in
-                guard next < Int(MC_MAX_MIXES) else { return nil }
-                defer { next += 1 }
-                return next
-            }
-        }
-    }
+    /// Each mix's lanes in the engine (as pushed last): its own index first, then the rest
+    /// after all first lanes.
+    package private(set) var engineLanes: [[Int]] = []
 
     /// The input mixes (can be changed live; their applications are set with
     /// `setCapturedApps`).
@@ -457,10 +378,13 @@ package final class StereoRouter {
     /// The routing to the engine: a mix's right side is where its second channel is (in the
     /// next lane, if its chains work per channel).
     package func pushRoutes() {
+        if engineLanes.count != mixes.count {
+            engineLanes = EnginePlan.of(mixes).lanes
+        }
         for i in 0 ..< Self.maxChannels {
             var route = i < routes.count ? routes[i] : .off
             if let side = route.mixSide, side.right, side.index < mixes.count, mixes[side.index].chainsPerChannel {
-                let lanes = Self.lanes(of: mixes)[side.index]
+                let lanes = side.index < engineLanes.count ? engineLanes[side.index] : []
                 route = lanes.count > 1 ? .mix(lanes[1], right: true) : .off
             }
             routesPtr[i] = route.rawValue

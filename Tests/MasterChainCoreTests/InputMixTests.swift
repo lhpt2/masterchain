@@ -19,7 +19,7 @@ final class InputMixTests: XCTestCase {
             MixSource(kind: .app(bundleID: "com.hnc.Discord", name: "Discord")),
         ], outputPairs: [0, 2, 99])
         XCTAssertEqual(mix.outputs, [[0, 4, 198], [1, 5, 199]])
-        XCTAssertEqual(mix.outputMask(ofChannel: 1).low, 0b100010)
+        XCTAssertEqual(EnginePlan.of([mix]).mixes.first?.outputs[1][0], 0b100010)
         XCTAssertEqual(mix.gain, 1)
         mix.muted = true
         XCTAssertEqual(mix.gain, 0)
@@ -108,8 +108,11 @@ final class InputMixTests: XCTestCase {
         XCTAssertEqual(mix.lanes, 3)
         mix.chainsPerChannel = true
         XCTAssertEqual(mix.lanes, 6)
-        XCTAssertTrue(InputMix.place(ofChannel: 3, perChannel: true) == (3, 1))
-        XCTAssertTrue(InputMix.place(ofChannel: 3, perChannel: false) == (1, 1))
+        XCTAssertTrue(mix.place(ofChannel: 3) == (3, 1))
+        mix.chainsPerChannel = false
+        XCTAssertTrue(mix.place(ofChannel: 3) == (1, 1))
+        XCTAssertEqual(InputMix.channelName(3, of: 6), "LFE")
+        XCTAssertEqual(EnginePlan.of([mix]).lanes, [[0, 1, 2]])
         let sources = InputMixStorage.sources([mix])
         XCTAssertEqual(sources.map(\.chainKey), ["app:com.apple.TV", "app:com.apple.TV/2", "app:com.apple.TV/3",
                                                   "app:com.apple.TV/4", "app:com.apple.TV/5", "app:com.apple.TV/6", "input:0"])

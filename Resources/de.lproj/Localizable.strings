@@ -1037,3 +1037,4 @@
 "Mix %lld %@ – mute" = "Mix %1$lld %2$@ – Mute";
 "Source %@ – volume" = "Quelle %@ – Lautstärke";
 "Source %@ – mute" = "Quelle %@ – Mute";
+"All settings…" = "Alle Einstellungen…";

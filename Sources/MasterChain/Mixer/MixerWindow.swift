@@ -101,9 +101,18 @@ struct MixerWindowView: View {
                 case .rules: AppRulesView()
                 // The same as the settings' Audio pane, at the width it has there.
                 case .audio:
-                    Form { AudioSettings() }
-                        .formStyle(.grouped)
-                        .frame(maxWidth: 680)
+                    Form {
+                        AudioSettings()
+                        // The rest of the settings (this tab has only the Audio pane).
+                        Section {
+                            HStack {
+                                Spacer()
+                                Button("All settings…") { model.showSettings() }
+                            }
+                        }
+                    }
+                    .formStyle(.grouped)
+                    .frame(maxWidth: 680)
                 }
             }
             // A tab that needs less room than the window: centered, from the top.

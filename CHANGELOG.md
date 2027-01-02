@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Fixed: an output with its limiter on showed as clipping (meters and clip lamp) though it was limited – its meters showed the level before the limiter. They show what goes out now (after the limiter and the post-fader chain), and the clip lamp lights only above 0 dBFS (a limiter at 0 dB reaches it, not more).
 - The mixer's "More" menu no longer mentions the REAPER export and import (removed) in its tooltip.
 - Fixed: a double-click on a mix or source fader set 0 dB again (the fader dragged live put its old value back when the click ended).
 - Smoother still: the running applications are read in the background (the main thread stalled once a second for them), and the outputs' numbered names ("Output n") are localized once, not for every channel on every redraw.

@@ -1088,16 +1088,11 @@ impl Core {
             };
             let step = (target - start) / n.max(1) as f32;
             let mut peak = 0f32;
-            let mut power = 0f64;
             for (i, s) in buffer[..n].iter_mut().enumerate() {
                 *s *= start + step * i as f32;
                 peak = peak.max(s.abs());
-                power += (*s as f64) * (*s as f64);
             }
             self.current_gains[c] = target;
-            params.raise_meter(c, peak);
-            rms_step(&mut self.channel_power[c], power / n.max(1) as f64, seconds);
-            params.rms[c].store((self.channel_power[c].sqrt() as f32).to_bits(), Ordering::Relaxed);
             // Safety mute: far too loud (feedback, a plugin gone wild) – the pair goes silent.
             let limit = f32::from_bits(params.safety_limit.load(Ordering::Relaxed));
             if limit > 0.0 && (peak > limit || !peak.is_finite()) && c / 2 < 64 {
@@ -1135,6 +1130,19 @@ impl Core {
         // 5. The limiters after the post-fader chains, where so set.
         if params.limit_after_post.load(Ordering::Relaxed) {
             limit(params, &mut self.buffers, &mut self.limiter_gains, n);
+        }
+        // The meters: what goes out (after the limiters and the post-fader chains, so a limited
+        // output doesn't show as clipping).
+        for (c, buffer) in self.buffers.iter().enumerate() {
+            let mut peak = 0f32;
+            let mut power = 0f64;
+            for s in &buffer[..n] {
+                peak = peak.max(s.abs());
+                power += (*s as f64) * (*s as f64);
+            }
+            params.raise_meter(c, peak);
+            rms_step(&mut self.channel_power[c], power / n.max(1) as f64, seconds);
+            params.rms[c].store((self.channel_power[c].sqrt() as f32).to_bits(), Ordering::Relaxed);
         }
         // Each pair's loudness.
         let rate = f64::from_bits(params.sample_rate.load(Ordering::Relaxed));

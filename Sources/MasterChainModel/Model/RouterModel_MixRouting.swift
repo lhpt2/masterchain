@@ -78,8 +78,9 @@ extension RouterModel {
         }
     }
 
-    /// Multichannel sources: as many strips as channels play (once a second). More at once;
-    /// fewer only after 10 s of sound on fewer (pauses keep them: a 5.1 film paused stays 5.1).
+    /// Multichannel sources: as many strips as channels play (once a second). More once heard
+    /// two seconds running (a click on one channel doesn't widen it); fewer after 5 s of sound
+    /// on fewer (pauses keep them: a 5.1 film paused stays 5.1).
     package func followPlayedChannels() {
         var mixes = inputMixes
         let now = Date()
@@ -89,7 +90,11 @@ extension RouterModel {
             for s in mixes[m].sources.indices where mixes[m].sources[s].channels > 2 {
                 let key = mixes[m].sources[s].kind.key
                 if played[key] == nil {
-                    let count = 32 - router.takeCaptureChannels(key).leadingZeroBitCount
+                    let heard = 32 - router.takeCaptureChannels(key).leadingZeroBitCount
+                    // Wider than it plays: only what was heard the second before as well.
+                    let before = widthHeard[key] ?? 0
+                    widthHeard[key] = heard
+                    let count = heard > mixes[m].sources[s].playedChannels ? min(heard, max(before, mixes[m].sources[s].playedChannels)) : heard
                     played[key] = count
                     if count >= mixes[m].sources[s].playedChannels {
                         deviceLastHeard["wide:" + key] = now
@@ -100,7 +105,7 @@ extension RouterModel {
                 if played > source.playedChannels {
                     mixes[m].sources[s].playedChannels = played
                 } else if played > 0, played < source.playedChannels,
-                          now.timeIntervalSince(deviceLastHeard["wide:" + key] ?? .distantPast) > 10
+                          now.timeIntervalSince(deviceLastHeard["wide:" + key] ?? .distantPast) > 5
                 {
                     mixes[m].sources[s].playedChannels = played
                 }

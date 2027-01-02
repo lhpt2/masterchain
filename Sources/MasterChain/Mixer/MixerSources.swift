@@ -157,15 +157,18 @@ struct MultichannelSourceStrip: View {
             }
             // Its head clicked: all its columns marked.
             .onTapGesture { model.clickStrips((0 ..< source.strips).map { .source(mix: mix.id, source: source.id, strip: $0) }) }
-            // Its channels, as in a stereo strip's "2 ch".
+            // Its channels ("6 ch"), where a stereo strip has its input gain: as high as that,
+            // so the fader height bar is at the same height in all strips.
             Menu {
                 ChannelsPicker(mix: mix, source: source)
             } label: {
-                Text("\(source.strips) ch").font(.caption2)
+                Text("\(source.strips) ch").font(.caption2.weight(.semibold)).foregroundStyle(.primary)
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
+            .buttonStyle(.borderless)
             .menuIndicator(.hidden)
             .fixedSize()
+            .frame(maxWidth: .infinity, minHeight: 22, maxHeight: 22)
             .help(Text("Its channels: as it plays or chosen; more than two get a chain each"))
             HStack(alignment: .top, spacing: 2) {
                 ForEach(0 ..< source.strips, id: \.self) { strip in
@@ -213,16 +216,15 @@ private struct ChannelColumn: View {
         let channels = max(mix.channels, source.strips)
         let ref = StripRef.source(mix: mix.id, source: source.id, strip: strip)
         VStack(spacing: 4) {
-            Text(InputMix.channelName(strip, of: source.strips))
-                .font(.caption2.weight(.semibold))
-                .frame(maxWidth: .infinity)
             StripFXList(chainIndex: model.sourceChain(ofKey: key), effects: model.sourceChainEntry(key).effects,
                         stripID: source.id, place: "mixer-\(mix.id.uuidString)-\(strip)",
                         rackHelp: Text("Channel \(name)'s effect chain in a window of its own"),
                         editorHelp: Text("Channel \(name)'s effect chain, in the Effects tab"),
                         onRack: { if let chain = model.sourceChain(ofKey: key) { model.showEffectsTab(chain: chain) } },
                         onEditor: { if let chain = model.sourceChain(ofKey: key) { model.showEffectsTab(chain: chain) } }) {
-                Text(name).font(.caption2.weight(.bold)).monospacedDigit()
+                // Its channel's name (L, R, C, LFE, …) in the FX bar.
+                Text(InputMix.channelName(strip, of: source.strips)).font(.caption2.weight(.bold))
+                    .lineLimit(1).fixedSize()
             }
             FaderHeightHandleIfLists()
             // Like every other strip's: red while muted.

@@ -46,6 +46,10 @@ pub const MAX_MIX_SOURCES: usize = 64;
 pub const MAX_SOURCES: usize = 64;
 /// Most applications captured on their own (`Inputs::app`), and channels taken of each.
 pub const MAX_APPS: usize = 32;
+/// A captured channel counts as playing above this (-60 dB): not for noise, dither or what
+/// an upmix leaks into the other channels.
+const APP_CHANNEL_HEARD: f32 = 1e-3;
+
 pub const MAX_APP_CHANNELS: usize = 16;
 /// Most output channels a mix plays on (a bit each, `Params::set_mix_outputs`).
 pub const MAX_MIX_OUTPUTS: usize = 128;
@@ -980,7 +984,7 @@ impl Core {
                 }
             }
             let playing = (0..MAX_APP_CHANNELS)
-                .filter(|&c| inputs.app(app, c).is_some_and(|d| slice(d, offset, n).iter().any(|s| s.abs() > 1e-4)))
+                .filter(|&c| inputs.app(app, c).is_some_and(|d| slice(d, offset, n).iter().any(|s| s.abs() > APP_CHANNEL_HEARD)))
                 .fold(0u32, |m, c| m | 1 << c);
             if playing != 0 {
                 self.params.app_channels[app].fetch_or(playing, Ordering::Relaxed);

@@ -417,6 +417,8 @@ package final class RouterModel {
     /// Not observed: the mixer's strips write it while they are drawn – observed, every write
     /// redrew all of them again, over and over (the mixer made the whole Mac slow).
     @ObservationIgnored package var deviceLastHeard: [String: Date] = [:]
+    /// The channels each multichannel capture played in the last second (`followPlayedChannels`).
+    @ObservationIgnored package var widthHeard: [String: Int] = [:]
     /// Counts changes of the output strips' order (stored in the defaults): the mixer redraws
     /// (observed in `mixerState`; this class isn't).
     package var outputOrderChanged: Int {

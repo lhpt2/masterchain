@@ -17,6 +17,7 @@ version uses too.
 - Fixed: a multichannel mix put on an output pair (its Outputs menu) played only its first two channels there. Its channels from 3 on now go on the output channels after the pair's (a 7.1 mix on 1/2: on 1–8), as into a nested mix – unless the matrix is set to single points; taken off the pair, they leave too.
 - Mixer: fader links per fader as VCA or mimic – click the link symbol in a strip. A VCA fader moves the others of its link by as many dB (their distances kept); a mimic fader (as before) sets them to its value. And outputs in the same group (link or mute group) stand side by side among the output strips.
 - Mixer: the link symbol's third state – off for one movement: the fader moves alone once (a drag, a double click, a key), then its link is back as it was. Click cycles mimic → VCA → off.
+- Mixer: a VCA fader in a link keeps its distance also when a mimic fader of the link moves – it follows by as many dB instead of jumping to its value.
 - Mixer: a fader's link off for one movement – ⌥-click the link symbol (or its context menu): the fader moves alone once (a drag, a double click, a key), then its link is back as it was, mimic or VCA. A click switches mimic/VCA.
 - Mixer: output strips can be put in any order – drag one by its speaker icon onto another to put it before that one (kept).
 - Mixer: fader links per fader as VCA or mimic – click the link symbol in a strip. A VCA fader moves the others of its link by as many dB (their distances kept); a mimic fader (as before) sets them to its value. 

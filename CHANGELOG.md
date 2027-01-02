@@ -11,7 +11,7 @@ version uses too.
 
 ## Unreleased
 
-- Shorter names for channels of an interface that isn't there: "(n/a)" instead of "(missing)" (German still "(fehlt)"), and a channel the driver only numbers as the interface's name with the number – "Scarlett 1/2 (n/a)", was "Scarlett: Output 1/2 (missing)".
+- Shorter names for channels of an interface that isn't there: "(n/a)" instead of "(missing)" (German too), and a channel the driver only numbers as the interface's name with the number – "Scarlett 1/2 (n/a)", was "Scarlett: Output 1/2 (missing)".
 - Volume overlay: linked strips that don't fit by name are shown short (outputs by their numbers, others abbreviated), so all of them are seen.
 - Mixer's Audio tab: "All settings…" at the top, outside the scrolling form.
 - Volume overlay: the linked strips that moved with it on a line of their own, with the chain symbol, the overlay wider then (they were squeezed into the name's line).

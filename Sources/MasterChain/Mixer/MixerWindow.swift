@@ -293,14 +293,6 @@ struct InputMixerView: View {
                     Button("Graph…") { model.showGraph() }
                     Button("Rules/Defaults…") { model.showRules() }
                     Divider()
-                    // The mixes as REAPER tracks, and back.
-                    Menu("REAPER") {
-                        Button("Export as track template…") { model.exportReaperMixer(project: false) }
-                        Button("Export as project…") { model.exportReaperMixer(project: true) }
-                        Divider()
-                        Button("Import mixes from REAPER…") { model.importReaperMixer() }
-                    }
-                    Divider()
                     Button("Audio processes…") { showsProcesses = true }
                 } label: {
                     Image(systemName: "ellipsis.circle")

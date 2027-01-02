@@ -844,23 +844,7 @@
 "Fold the controls away – more room for the interface" = "Die Regler einklappen – mehr Platz für die Oberfläche";
 
 /* REAPER */
-"Export as track template…" = "Als Spurvorlage exportieren …";
-"Export as project…" = "Als Projekt exportieren …";
-"Import mixes from REAPER…" = "Mixe aus REAPER importieren …";
-"Export the mixes as a REAPER project" = "Die Mixe als REAPER-Projekt exportieren";
-"Export the mixes as a REAPER track template" = "Die Mixe als REAPER-Spurvorlage exportieren";
-"Each mix becomes a folder track with its sources inside; inputs of the interface become the tracks' inputs. Applications can't play into REAPER this way – their tracks keep their effects and levels." = "Jeder Mix wird eine Ordnerspur mit seinen Quellen darin; Eingänge des Interfaces werden die Eingänge der Spuren. Programme können so nicht in REAPER spielen – ihre Spuren behalten Effekte und Pegel.";
-"MasterChain mixes" = "MasterChain-Mixe";
-"The mixes could not be exported." = "Die Mixe konnten nicht exportiert werden.";
-"Import mixes from REAPER" = "Mixe aus REAPER importieren";
-"Folder tracks become mixes, the tracks in them their sources: tracks exported by MasterChain as they were, others by their audio input." = "Ordnerspuren werden Mixe, die Spuren darin ihre Quellen: von MasterChain exportierte Spuren wie sie waren, andere nach ihrem Audioeingang.";
-"“%@” holds no tracks MasterChain can take as mixes or sources." = "„%@“ enthält keine Spuren, die MasterChain als Mixe oder Quellen übernehmen kann.";
-"Import %lld mix(es) from “%@”" = "%lld Mix(e) aus „%@“ importieren";
-"Replace your mixes with them, or add them to your mixes?" = "Deine Mixe durch sie ersetzen oder sie zu deinen Mixen hinzufügen?";
 "%lld effect(s) MasterChain doesn't run (VST and others) were left out." = "%lld Effekt(e), die MasterChain nicht ausführt (VST u. a.), wurden ausgelassen.";
-"Not found in your JSFX folders: %@." = "Nicht in deinen JSFX-Ordnern gefunden: %@.";
-"Audio Units not installed here: %@." = "Hier nicht installierte Audio Units: %@.";
-"Tracks without an audio input were left out: %@." = "Spuren ohne Audioeingang wurden ausgelassen: %@.";
 "Save chains in REAPER's FX chains folder" = "Ketten in REAPERs Ordner für FX-Ketten speichern";
 "Save presets in REAPER's presets folder" = "Presets in REAPERs Preset-Ordner speichern";
 "REAPER isn't installed: chains and presets are saved in MasterChain's folders, laid out like REAPER's." = "REAPER ist nicht installiert: Ketten und Presets werden in MasterChains Ordnern gespeichert, aufgebaut wie die von REAPER.";

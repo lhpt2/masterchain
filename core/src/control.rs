@@ -3,8 +3,7 @@
 //! the app as `Command`s; the app's state comes back as OSC/MIDI feedback (levels, names, mutes …
 //! for motor faders, LEDs and displays).
 //!
-//! Tracks are numbered as in a REAPER project exported from the mixer (`reaper::mixer_to_tracks`):
-//! each mix, then its sources. The master is outputs 1/2; outputs are numbered by pair.
+//! Tracks are numbered as the mixer lists them: each mix, then its sources. The master is outputs 1/2; outputs are numbered by pair.
 
 use crate::osc::{Arg, Config, Message};
 use crate::reaper::Mixer;

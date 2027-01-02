@@ -65,9 +65,11 @@ final class VolumeTests: XCTestCase {
         XCTAssertEqual(result[0].level, 9.0 / 16, accuracy: 1e-9)
     }
 
-    func testUpUnmutes() {
+    func testUpKeepsMuted() {
+        // A muted output stays muted: only the mute key unmutes it.
         let result = Volume.apply(.up, to: [PairVolume(level: 0.5, muted: true)])
-        XCTAssertFalse(result[0].muted)
+        XCTAssertTrue(result[0].muted)
+        XCTAssertEqual(result[0].level, 9.0 / 16, accuracy: 1e-9)
     }
 
     func testMuteTogglesControlledPairs() {

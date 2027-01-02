@@ -86,7 +86,7 @@ public enum Volume {
 
     /// Applies a volume key press to all pairs that follow the volume keys.
     ///
-    /// Up/down move one step and unmute (like macOS). Mute mutes all those pairs, or
+    /// Up/down move one step; a muted pair stays muted (only the mute key unmutes). Mute mutes all those pairs, or
     /// unmutes them all if they are already all muted.
     public static func apply(_ key: VolumeKey, fine: Bool = false, to pairs: [PairVolume]) -> [PairVolume] {
         let controlled = pairs.indices.filter { pairs[$0].followsVolumeKeys }
@@ -106,7 +106,6 @@ public enum Volume {
                 // Snap to the step grid first so levels set with the slider don't drift.
                 let steps = (pairs[i].level / size).rounded() + direction
                 result[i].level = min(max(steps * size, 0), 1)
-                result[i].muted = false
             }
         }
         return result

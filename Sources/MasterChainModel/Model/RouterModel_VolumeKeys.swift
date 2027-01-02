@@ -183,7 +183,7 @@ extension RouterModel {
         return inputMixes.map(\.id).filter { wanted.contains($0.uuidString) }
     }
 
-    /// A volume key onto mixes: up/down a step in dB (and unmuted), mute toggles them all.
+    /// A volume key onto mixes: up/down a step in dB (a muted one stays muted), mute toggles them all.
     package func stepMixes(_ ids: [UUID], key: VolumeKey, fine: Bool) {
         guard !ids.isEmpty else { return }
         let mixes = inputMixes.filter { ids.contains($0.id) }
@@ -195,7 +195,6 @@ extension RouterModel {
                 case .up, .down:
                     let step = fine ? MixVolumeStep.fineDB : MixVolumeStep.db
                     mix.volumeDB = MixVolumeStep.clamp(mix.volumeDB + (key == .up ? step : -step))
-                    mix.muted = false
                 }
             }
         }

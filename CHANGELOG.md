@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Smoother faders (all of them): the main thread no longer lists every audio process on each redraw of the mixer (programs without an app, kept a second) or every two seconds for the stereo mix's exclusions (now read off the main thread); the scenes menu no longer reads every scene file on each redraw, the interface combination isn't decoded anew on each.
 - Mix and source faders: the engine's source list and the captured applications are no longer worked out anew (two calls with all mixes as JSON) on every step of a drag – they are kept by the mixes' sources, not their levels.
 - Mix and source faders as quick as the output faders: a drag that changes only levels sends them to the Rust foundation as a list of numbers (`mc_mixer_push_levels`), which sets the engine's gains itself – no JSON, no plan of all mixes in the app.
 - Mute buttons and single steps reach the engine at once again; only steps faster than a frame (a fader drag) are pushed together.

@@ -29,9 +29,13 @@ extension InterfaceCombination {
 
     private static let defaultsKey = "interfaceCombination"
 
+    private static let lastDecoded = LastDecoded()
+
     package static var current: InterfaceCombination? {
         get {
-            Stored.defaults.data(forKey: defaultsKey).flatMap { try? JSONDecoder().decode(InterfaceCombination.self, from: $0) }
+            // Read by the views: decoded once per change of what is stored.
+            let data = Stored.defaults.data(forKey: defaultsKey)
+            return lastDecoded.answer(for: data) { data.flatMap { try? JSONDecoder().decode(InterfaceCombination.self, from: $0) } }
         }
         set {
             if let newValue, let data = try? JSONEncoder().encode(newValue) {
@@ -145,5 +149,20 @@ extension InterfaceCombination {
         if let id = CA.deviceID(forUID: uid) {
             AudioHardwareDestroyAggregateDevice(id)
         }
+    }
+}
+
+/// The last combination decoded, by the data it came from (thread-safe).
+private final class LastDecoded: @unchecked Sendable {
+    private let lock = NSLock()
+    private var last: (Data?, InterfaceCombination?)?
+
+    func answer(for data: Data?, _ work: () -> InterfaceCombination?) -> InterfaceCombination? {
+        lock.lock()
+        defer { lock.unlock() }
+        if let last, last.0 == data { return last.1 }
+        let value = work()
+        last = (data, value)
+        return value
     }
 }

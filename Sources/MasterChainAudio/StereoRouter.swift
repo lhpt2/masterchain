@@ -813,6 +813,8 @@ package final class StereoRouter {
     /// Capturing every interface: the processes' devices change without the process list
     /// changing (a tab sent to a MasterChain device) – checked every two seconds.
     package var exclusionTimer: Timer?
+    /// The exclusions are being read off the main thread (`followMasterChainDevicePlayers`).
+    package var exclusionsReading = false
 
     /// Places kept free for captures that get a tap of their own later.
     package static let freeCapturePlaces = 6

@@ -2,6 +2,9 @@
 
 ## Next big topics
 
+- **Backups and scenes: check for overlap** – what a backup holds and what scenes already save
+  (settings, chains, presets, plugin states, windows): whether a backup stores things twice that
+  are in the scenes, and whether it should take the scenes as they are instead.
 - **Overview and mixer as one** – both show chains of the same entities (mixes, sources,
   outputs): the mixer as strips, the overview as columns/rows of plugin interfaces with the
   mixer below. Idea: one workspace where every strip can unfold into its plugin column (the

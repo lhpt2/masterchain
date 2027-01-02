@@ -230,6 +230,9 @@ private struct ChannelColumn: View {
             .allowsHitTesting(strip == 0)
             .help(Text("Its channels: as it plays or chosen; more than two get a chain each"))
             FaderHeightHandleIfLists()
+            // As high below the bar as a stereo strip (its pan, its level under the fader): the
+            // effects lists grow into the rest, so only then are the bars at one height.
+            SourcePan(mixID: mix.id, source: source).hidden()
             // Like every other strip's: red while muted.
             MuteButton(muted: muted) {
                 model.updateSource(source.id, in: mix.id) { $0.toggleStripMute(strip) }
@@ -246,6 +249,7 @@ private struct ChannelColumn: View {
                 }
                 .meterScale(MixSource.gainRange, retro: false)
             }
+            Text(verbatim: "-∞ dB").font(.caption.monospacedDigit()).hidden()
             // The mix channel it plays on, below its fader (like a mix's outputs).
             Menu {
                 ForEach(0 ..< channels, id: \.self) { channel in

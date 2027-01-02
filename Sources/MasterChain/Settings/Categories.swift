@@ -51,6 +51,7 @@ struct MixerSettings: View {
     @AppStorage(Keys.mixerShowsIdleDevices) private var showsIdleDevices = false
     @AppStorage(Keys.multichannelNarrowAfter) private var narrowAfter = 5.0
     @AppStorage(Keys.multichannelSilentAfter) private var silentAfter = 60.0
+    @AppStorage(Keys.upmixCrossover) private var upmixCrossover = 120.0
 
     var body: some View {
         Section("Mixer") {
@@ -87,6 +88,11 @@ struct MixerSettings: View {
                     Text("Never").tag(0.0)
                 }
                 .help("How long a multichannel source is silent before it counts as stereo again (its mix back to two meters) – paused shorter, it stays as it was")
+                Picker("Upmix: LFE below", selection: $upmixCrossover) {
+                    ForEach([60.0, 80, 100, 120, 150, 200], id: \.self) { Text("\(Int($0)) Hz").tag($0) }
+                }
+                .onChange(of: upmixCrossover) { model.router.upmixCrossover = upmixCrossover }
+                .help("Stereo sources upmixed to L, R, C and LFE (their channels menu): the LFE takes what is below this, L, R and C what is above (24 dB per octave)")
             #endif
             Button("Input mixer…") { model.showMixer() }
         }

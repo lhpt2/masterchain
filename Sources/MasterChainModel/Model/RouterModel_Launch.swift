@@ -52,6 +52,7 @@ extension RouterModel {
             MainActor.assumeIsolated { self?.scheduleRestart(reason: reason) }
         }
         observeDeviceList()
+        router.upmixCrossover = Stored.defaults.object(forKey: Keys.upmixCrossover) as? Double ?? 120
         // Plugins whose latency changes later (a lookahead setting): the dry signal follows.
         latencyTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {

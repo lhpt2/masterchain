@@ -647,6 +647,7 @@ extension MixerState {
         .at(Keys.mixerShowsIdleDevices, "mixer.show_idle_devices"),
         .at(Keys.multichannelNarrowAfter, "mixer.multichannel_narrow_after_s"),
         .at(Keys.multichannelSilentAfter, "mixer.multichannel_silent_after_s"),
+        .at(Keys.upmixCrossover, "mixer.upmix_crossover_hz"),
         .at(Keys.mixerShowsIdleSources, "mixer.show_idle_sources"),
         .at(Keys.mixerGroups, "mixer.groups", .json, in: .current),
         .at(Keys.mixerShowsLoudness, "mixer.show_loudness"),

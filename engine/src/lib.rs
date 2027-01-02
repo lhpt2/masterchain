@@ -88,6 +88,19 @@ pub enum MixInput {
     DevicePair(usize),
     /// What the main tap captures (everything that plays in no mix of its own), stereo.
     Main,
+    /// One part of a stereo input upmixed to L, R, C, LFE (`part` 0…3, see [`Upmix`]), mono.
+    Upmix { from: UpmixFrom, part: usize },
+}
+
+/// The stereo input an upmix is made of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UpmixFrom {
+    /// A captured application's first two channels.
+    App(usize),
+    /// Two device inputs from this one on.
+    DevicePair(usize),
+    /// The main tap.
+    Main,
 }
 
 impl MixInput {
@@ -99,6 +112,9 @@ impl MixInput {
             Self::DevicePair(i) => (3, i, 0),
             Self::Main => (4, 0, 0),
             Self::AppChannel { app, channel } => (5, app, channel),
+            Self::Upmix { from: UpmixFrom::App(app), part } => (6, app, part),
+            Self::Upmix { from: UpmixFrom::DevicePair(i), part } => (7, i, part),
+            Self::Upmix { from: UpmixFrom::Main, part } => (8, 0, part),
         };
         (kind << 24) | ((channel.min(0xFF) as u32) << 16) | (index.min(0xFFFF) as u32)
     }
@@ -112,7 +128,81 @@ impl MixInput {
             3 => Self::DevicePair(index),
             4 => Self::Main,
             5 => Self::AppChannel { app: index, channel },
+            6 => Self::Upmix { from: UpmixFrom::App(index), part: channel },
+            7 => Self::Upmix { from: UpmixFrom::DevicePair(index), part: channel },
+            8 => Self::Upmix { from: UpmixFrom::Main, part: channel },
             _ => Self::None,
+        }
+    }
+}
+
+/// Where upmixes split off their LFE by default (Hz).
+pub const DEFAULT_UPMIX_CROSSOVER: f64 = 120.0;
+
+/// One second-order section (transposed direct form II) with its state.
+#[derive(Clone, Copy, Debug, Default)]
+struct Section {
+    b: [f32; 3],
+    a: [f32; 2],
+    z: [f32; 2],
+}
+
+impl Section {
+    /// A Butterworth low or high pass (Q 1/√2): two in a row are a Linkwitz-Riley crossover.
+    fn butterworth(high: bool, frequency: f64, rate: f64) -> Self {
+        let w = 2.0 * std::f64::consts::PI * frequency.min(rate * 0.45) / rate;
+        let (sin, cos) = w.sin_cos();
+        let alpha = sin / (2.0 * std::f64::consts::FRAC_1_SQRT_2);
+        let a0 = 1.0 + alpha;
+        let (b0, b1) = if high { ((1.0 + cos) / 2.0, -(1.0 + cos)) } else { ((1.0 - cos) / 2.0, 1.0 - cos) };
+        Section {
+            b: [(b0 / a0) as f32, (b1 / a0) as f32, (b0 / a0) as f32],
+            a: [(-2.0 * cos / a0) as f32, ((1.0 - alpha) / a0) as f32],
+            z: [0.0; 2],
+        }
+    }
+
+    fn run(&mut self, x: f32) -> f32 {
+        let y = self.b[0] * x + self.z[0];
+        self.z[0] = self.b[1] * x - self.a[0] * y + self.z[1];
+        self.z[1] = self.b[2] * x - self.a[1] * y;
+        y
+    }
+}
+
+/// A stereo input upmixed to L, R, C and LFE: L and R high-passed as they are, the center their
+/// mid ((L + R) / 2) high-passed at -3 dB, the LFE the mid low-passed – a Linkwitz-Riley
+/// crossover (24 dB/octave), so high and low parts add up flat. Each part is worked out in its
+/// own source (its own chain and fader): this is one part's filters.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Upmix {
+    sections: [Section; 2],
+    made_for: (usize, u64, u64),
+}
+
+impl Upmix {
+    /// Part `part` (0 L, 1 R, 2 C, 3 LFE) of `l` and `r` into both.
+    fn part(&mut self, part: usize, crossover: f64, rate: f64, l: &mut [f32], r: &mut [f32]) {
+        if rate <= 0.0 {
+            return;
+        }
+        let key = (part, crossover.to_bits(), rate.to_bits());
+        if self.made_for != key {
+            let section = Section::butterworth(part != 3, crossover, rate);
+            self.sections = [section, section];
+            self.made_for = key;
+        }
+        for (a, b) in l.iter_mut().zip(r.iter_mut()) {
+            let x = match part {
+                0 => *a,
+                1 => *b,
+                2 => (*a + *b) * 0.5 * std::f32::consts::FRAC_1_SQRT_2,
+                _ => (*a + *b) * 0.5,
+            };
+            let first = self.sections[0].run(x);
+            let y = self.sections[1].run(first);
+            *a = y;
+            *b = y;
         }
     }
 }
@@ -464,6 +554,8 @@ pub struct Params {
     source_rms: Vec<[AtomicU32; 2]>,
     source_loudness: Vec<[AtomicU32; 2]>,
     source_detail: AtomicBool,
+    /// Where upmixes split off their LFE (Hz, f64 bits).
+    upmix_crossover: AtomicU64,
     /// Per mix source: linear gain before its chain (its input gain).
     source_gains: Vec<AtomicU32>,
     /// The Mac's mix (the captured stereo sum: all applications in no input mix): its linear
@@ -508,6 +600,7 @@ impl Params {
                 .map(|_| [AtomicU32::new(f32::NAN.to_bits()), AtomicU32::new(f32::NAN.to_bits())])
                 .collect(),
             source_detail: AtomicBool::new(false),
+            upmix_crossover: AtomicU64::new(DEFAULT_UPMIX_CROSSOVER.to_bits()),
             source_gains: (0..MAX_SOURCES).map(|_| AtomicU32::new(1f32.to_bits())).collect(),
             main_gain: AtomicU32::new(1f32.to_bits()),
             main_balance: [AtomicU32::new(1f32.to_bits()), AtomicU32::new(1f32.to_bits())],
@@ -621,6 +714,12 @@ impl Params {
     /// Whether the mix sources' RMS and loudness are measured (they cost a little). Live.
     pub fn set_source_detail(&self, on: bool) {
         self.source_detail.store(on, Ordering::Relaxed);
+    }
+
+    /// Where upmixes split off their LFE (Hz; 40…250).
+    pub fn set_upmix_crossover(&self, hz: f64) {
+        let hz = if hz.is_finite() { hz.clamp(40.0, 250.0) } else { DEFAULT_UPMIX_CROSSOVER };
+        self.upmix_crossover.store(hz.to_bits(), Ordering::Relaxed);
     }
 
     /// A mix source's RMS level after its chain (left, right; linear).
@@ -882,6 +981,8 @@ pub struct Core {
     mix_power: Vec<[f64; 2]>,
     /// Per mix source: its RMS state and loudness meter (see `Params::source_detail`).
     source_power: Vec<[f64; 2]>,
+    /// Per source: its upmix's crossover (when it is one).
+    upmixes: Vec<Upmix>,
     source_meters: Vec<loudness::Meter>,
 }
 
@@ -918,6 +1019,7 @@ pub fn new(channels: usize, hook: Option<PairHook>) -> (Handle, Core) {
         channel_power: vec![0.0; channels],
         mix_power: vec![[0.0; 2]; MAX_MIXES + 1],
         source_power: vec![[0.0; 2]; MAX_SOURCES],
+        upmixes: vec![Upmix::default(); MAX_SOURCES],
         source_meters: (0..MAX_SOURCES).map(|_| loudness::Meter::new(48_000.0)).collect(),
     };
     (handle, core)
@@ -1204,8 +1306,19 @@ impl Core {
             if !any {
                 continue;
             }
-            let (a, b) = match MixInput::decode(params.sources[k].load(Ordering::Relaxed)) {
+            let input = MixInput::decode(params.sources[k].load(Ordering::Relaxed));
+            let (a, b) = match input {
                 MixInput::None => continue,
+                MixInput::Upmix { from: UpmixFrom::App(app), .. } => match inputs.app(app, 0) {
+                    Some(a) => (slice(a, offset, n), slice(inputs.app(app, 1).unwrap_or(a), offset, n)),
+                    None => continue,
+                },
+                MixInput::Upmix { from: UpmixFrom::DevicePair(i), .. } => match (inputs.device(i), inputs.device(i + 1)) {
+                    (Some(a), Some(b)) => (slice(a, offset, n), slice(b, offset, n)),
+                    (Some(a), None) => (slice(a, offset, n), slice(a, offset, n)),
+                    _ => continue,
+                },
+                MixInput::Upmix { from: UpmixFrom::Main, .. } => (slice(inputs.left(), offset, n), slice(inputs.right(), offset, n)),
                 MixInput::App { app, channel } => match inputs.app(app, channel) {
                     Some(a) => (slice(a, offset, n), slice(inputs.app(app, channel + 1).unwrap_or(a), offset, n)),
                     None => continue,
@@ -1231,6 +1344,12 @@ impl Core {
             l[filled..].fill(0.0);
             let filled = copy(b, r);
             r[filled..].fill(0.0);
+            // An upmix's part: made of both sides, on both (mono).
+            if let MixInput::Upmix { part, .. } = input {
+                let rate = f64::from_bits(params.sample_rate.load(Ordering::Relaxed));
+                let crossover = f64::from_bits(params.upmix_crossover.load(Ordering::Relaxed));
+                self.upmixes[k].part(part, crossover, rate, l, r);
+            }
             // Its input gain, before the chain.
             let gain = f32::from_bits(params.source_gains[k].load(Ordering::Relaxed));
             if gain != 1.0 {

@@ -160,6 +160,7 @@ package final class StereoRouter {
         mc_engine_set_mono_outputs(rustEngine, monoOutputs)
         mc_engine_set_limits(rustEngine, limits, limits.count)
         mc_engine_set_source_detail(rustEngine, sourceDetail)
+        mc_engine_set_upmix_crossover(rustEngine, upmixCrossover)
         mc_engine_set_limit_after_post(rustEngine, limiterAfterPost)
         mc_engine_set_safety_limit(rustEngine, safetyLimit)
         // Everything, not only levels (an engine new or set up anew).
@@ -186,6 +187,14 @@ package final class StereoRouter {
         guard let rustEngine else { return }
         let inputs: [McSourceInput] = plan.sources.map { source -> McSourceInput in
             switch source.kind {
+            // A part of an upmix (L, R, C, LFE) of its two channels.
+            case .app where source.upmix == true, .device where source.upmix == true:
+                guard let app = capturedApps.firstIndex(of: source.kind.key) else { return McSourceInput(kind: 0, index: 0, channel: 0) }
+                return McSourceInput(kind: 6, index: UInt32(app), channel: UInt32(source.channel ?? 0))
+            case let .inputPair(first) where source.upmix == true:
+                return McSourceInput(kind: 7, index: UInt32(max(0, first)), channel: UInt32(source.channel ?? 0))
+            case .others where source.upmix == true:
+                return McSourceInput(kind: 8, index: 0, channel: UInt32(source.channel ?? 0))
             case .app, .device:
                 guard let app = capturedApps.firstIndex(of: source.kind.key) else { return McSourceInput(kind: 0, index: 0, channel: 0) }
                 // A strip: one channel of it.
@@ -413,6 +422,13 @@ package final class StereoRouter {
 
     /// Output pairs that are mono outputs (their left side only; a bit per pair). Live.
     package var monoOutputs: UInt64 = 0
+
+    /// Where upmixes split off their LFE (Hz). Live.
+    package var upmixCrossover: Double = 120 {
+        didSet {
+            if let rustEngine { mc_engine_set_upmix_crossover(rustEngine, upmixCrossover) }
+        }
+    }
 
     package func setMonoOutputs(_ pairs: UInt64) {
         guard pairs != monoOutputs else { return }

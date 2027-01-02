@@ -116,6 +116,9 @@ package enum Keys {
     /// never) – Settings → Mixer.
     package static let multichannelNarrowAfter = "multichannelNarrowAfter"
     package static let multichannelSilentAfter = "multichannelSilentAfter"
+    /// Where upmixes (a stereo source to L, R, C, LFE) split off their LFE, in Hz (Settings →
+    /// Mixer).
+    package static let upmixCrossover = "upmixCrossover"
     package static let mixerShowsIdleSources = "mixerShowsIdleSources"
     package static let mixerShowsGroupBar = "mixerShowsGroupBar"
     package static let mixerShowsLoudness = "mixerShowsLoudness"

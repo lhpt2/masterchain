@@ -79,7 +79,7 @@ struct SourceStrip: View {
             #endif
             ChainChoiceMenu(mix: mix, source: source)
             // A multichannel source in a stereo mix: how it becomes two channels.
-            if mix.playsStereo || source.intoStereo, source.strips > 1 {
+            if mix.playsStereo || source.intoStereo, source.strips > 1, !source.upmix {
                 Picker("Into stereo", selection: Binding(get: { source.stereoPairStart }, set: { first in
                     model.updateSource(source.id, in: mix.id) { $0.stereoPair = first }
                 })) {
@@ -355,9 +355,18 @@ struct ChannelsPicker: View {
         #if MULTICHANNEL
             // In a multichannel mix: one stereo strip, its channels mixed down (or a pair of
             // them: "Into stereo" in its menu).
-            if !mix.stereo, source.strips > 1 || source.intoStereo {
+            if !mix.stereo, !source.upmix, source.strips > 1 || source.intoStereo {
                 Toggle("Mix down to stereo", isOn: Binding(get: { source.intoStereo }, set: { on in
                     model.updateSource(source.id, in: mix.id) { $0.intoStereo = on }
+                }))
+            }
+            // A stereo source as L, R, C and LFE (a strip each; the crossover in Settings → Mixer).
+            if !mix.stereo, source.strips <= 1 || source.upmix {
+                Toggle("Upmix to L, R, C, LFE", isOn: Binding(get: { source.upmix }, set: { on in
+                    model.updateSource(source.id, in: mix.id) { source in
+                        source.upmix = on
+                        if on { source.intoStereo = false }
+                    }
                 }))
             }
         #endif

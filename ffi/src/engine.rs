@@ -315,6 +315,9 @@ pub unsafe extern "C" fn mc_engine_set_sources(engine: *mut McEngine, sources: *
                     2 => shared::MixInput::Device(index),
                     3 => shared::MixInput::DevicePair(index),
                     4 => shared::MixInput::Main,
+                    6 => shared::MixInput::Upmix { from: shared::UpmixFrom::App(index), part: s.channel as usize },
+                    7 => shared::MixInput::Upmix { from: shared::UpmixFrom::DevicePair(index), part: s.channel as usize },
+                    8 => shared::MixInput::Upmix { from: shared::UpmixFrom::Main, part: s.channel as usize },
                     _ => shared::MixInput::None,
                 }
             })
@@ -495,6 +498,19 @@ pub unsafe extern "C" fn mc_engine_mix_rms(engine: *mut McEngine, mix: usize, le
         }
         if !right.is_null() {
             *right = r;
+        }
+    })
+}
+
+/// Where upmixes split off their LFE (Hz, 40…250). Live.
+///
+/// # Safety
+/// `engine` as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_set_upmix_crossover(engine: *mut McEngine, hz: f64) {
+    guarded((), || {
+        if let Some(e) = engine.as_ref() {
+            e.params.set_upmix_crossover(hz);
         }
     })
 }

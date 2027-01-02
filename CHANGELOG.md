@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Upmix: a stereo source in a multichannel mix can play as L, R, C and LFE ("Upmix to L, R, C, LFE" in its channels menu) – a strip each with its own chain. L and R high-passed, the center their mid at -3 dB high-passed, the LFE the mid low-passed; a Linkwitz-Riley crossover (24 dB/octave, 60–200 Hz in Settings → Mixer, 120 Hz at first), so highs and lows add up flat. In a stereo mix it plays L and R with the LFE on both.
 - Mixer: a mix shows as multichannel (a meter per channel, a row per channel in its channel matrix – else L and R) only while one of its multichannel sources shows its channels' strips. One hidden as idle ("Show idle" options) leaves it a plain stereo mix there; it switches over once such strips show.
 - Fixed: an application that moved to a surround device (VLC to BlackHole 16ch) stayed captured in stereo until MasterChain restarted. Its tap follows the device it plays to now (checked once a second, off the main thread; not while it plays nowhere, so a stopping application doesn't make the aggregate reconfigure – a dropout for everything), and its strips get its channels.
 - A mix's channel matrix (below it): each output column and cell names its output channel in its tooltip ("C → 3: Center"); a mono output's right column (its placeholder) shows and sets its left channel.

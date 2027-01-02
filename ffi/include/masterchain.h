@@ -170,6 +170,8 @@ void mc_engine_set_post_gains(McEngine *engine, const float *gains, size_t count
 
 /* Whether the mix sources' RMS and loudness are measured (after their chains). Live. */
 void mc_engine_set_source_detail(McEngine *engine, bool on);
+/* Where upmixes (kinds 6-8 of McSourceInput) split off their LFE (Hz, 40-250). Live. */
+void mc_engine_set_upmix_crossover(McEngine *engine, double hz);
 /* A mix source's RMS level after its chain (linear), and its loudness (LUFS; NaN: none). */
 void mc_engine_source_rms(McEngine *engine, size_t source, float *left, float *right);
 void mc_engine_source_loudness(McEngine *engine, size_t source, float *momentary, float *short_term);
@@ -214,7 +216,9 @@ void mc_engine_set_limit_after_post(McEngine *engine, bool after);
  * (stereo; the first again if there is no second), 2 device input `index` (mono), 3 device
  * inputs `index` and `index` + 1 (stereo), 4 what the main tap captures (everything that plays
  * in no mix of its own; `index` unused), 5 channel `channel` of captured application `index`
- * (mono). */
+ * (mono), 6-8 part `channel` (0 L, 1 R, 2 C, 3 LFE; mono) of an upmix of captured application
+ * `index`'s first two channels (6), of device inputs `index` and `index` + 1 (7), of the main
+ * tap (8). */
 typedef struct {
     uint8_t kind;
     uint32_t index;

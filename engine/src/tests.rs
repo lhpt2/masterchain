@@ -343,7 +343,7 @@ fn the_main_tap_as_a_source_of_a_mix() {
 
 #[test]
 fn mix_sources_round_trip_and_mix_routes_are_stored_from_128() {
-    for input in [MixInput::None, MixInput::App { app: 3, channel: 5 }, MixInput::AppChannel { app: 1, channel: 7 }, MixInput::Device(7), MixInput::DevicePair(2), MixInput::Main] {
+    for input in [MixInput::None, MixInput::App { app: 3, channel: 5 }, MixInput::AppChannel { app: 1, channel: 7 }, MixInput::Device(7), MixInput::DevicePair(2), MixInput::Main, MixInput::Upmix { from: UpmixFrom::App(4), part: 3 }, MixInput::Upmix { from: UpmixFrom::DevicePair(6), part: 2 }, MixInput::Upmix { from: UpmixFrom::Main, part: 1 }] {
         assert_eq!(MixInput::decode(input.encode()), input);
     }
     let source = ChannelSource::Mix { mix: 2, right: true };
@@ -744,4 +744,33 @@ fn a_mix_post_fader_chain_runs_after_its_gain() {
     assert!(handle.set_chains(Chains(chains)).is_ok());
     let out = run(&mut core, &inputs, 2, 2);
     assert_eq!(out[0], [0.75; 2]); // 0.5 × 0.5 + 0.5
+}
+
+#[test]
+fn an_upmix_splits_the_lows_off_into_the_lfe() {
+    let rate = 48_000.0;
+    let n = 4800;
+    // Steady (0 Hz): all in the LFE (the mid), nothing left in L, R or C.
+    let part = |p: usize, l: f32, r: f32| {
+        let mut upmix = Upmix::default();
+        let (mut a, mut b) = (vec![l; n], vec![r; n]);
+        upmix.part(p, 120.0, rate, &mut a, &mut b);
+        (a[n - 1], b[n - 1])
+    };
+    assert!((part(3, 0.5, 0.3).0 - 0.4).abs() < 1e-3);
+    for p in 0..3 {
+        assert!(part(p, 0.5, 0.3).0.abs() < 1e-3);
+    }
+    // 2 kHz: L and R as they are, the center their mid at -3 dB, no LFE.
+    let tone: Vec<f32> = (0..n).map(|i| (2.0 * std::f32::consts::PI * 2000.0 * i as f32 / rate as f32).sin()).collect();
+    let peak = |p: usize, right: f32| {
+        let mut upmix = Upmix::default();
+        let (mut a, mut b) = (tone.clone(), tone.iter().map(|s| s * right).collect::<Vec<_>>());
+        upmix.part(p, 120.0, rate, &mut a, &mut b);
+        a[n / 2..].iter().fold(0f32, |m, s| m.max(s.abs()))
+    };
+    assert!((peak(0, 0.0) - 1.0).abs() < 0.02);
+    assert!((peak(1, 1.0) - 1.0).abs() < 0.02);
+    assert!((peak(2, 1.0) - 0.707).abs() < 0.02);
+    assert!(peak(3, 1.0) < 0.01);
 }

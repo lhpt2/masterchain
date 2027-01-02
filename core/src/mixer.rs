@@ -140,6 +140,10 @@ pub struct MixSource {
     /// In a multichannel mix too as two channels (mixed down, or `stereo_pair`): one strip.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub into_stereo: bool,
+    /// Its (first) two channels upmixed to L, R, C and LFE: four strips (the engine's
+    /// crossover splits off the LFE). In a stereo mix: L and R with the LFE on both.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub upmix: bool,
     /// How many of its channels played sound so far (the highest one's number).
     #[serde(default)]
     pub played_channels: i64,
@@ -170,6 +174,7 @@ impl MixSource {
             links_strip_mutes: false,
             stereo_pair: None,
             into_stereo: false,
+            upmix: false,
             played_channels: 0,
             strip_targets: vec![],
             extra: Default::default(),
@@ -467,9 +472,19 @@ pub const MAX_ENGINE_MIXES: usize = 16;
 
 /// A channel's name among so many: the speakers of 5.1 and 7.1 (as macOS orders them), L/R for
 /// stereo, numbers otherwise.
+/// An upmix's parts: L, R, C, LFE.
+pub const UPMIX_PARTS: usize = 4;
+
+/// An upmix's part in a stereo mix (left, right): L and R as they are, the LFE (the lows
+/// taken off them) on both, the center left out (it is in L and R already).
+pub fn upmix_stereo_gains(part: usize) -> (f32, f32) {
+    [(1.0, 0.0), (0.0, 1.0), (0.0, 0.0), (1.0, 1.0)].get(part).copied().unwrap_or((0.0, 0.0))
+}
+
 pub fn channel_name(channel: usize, of: usize) -> String {
     let names: &[&str] = match of {
         2 => &["L", "R"],
+        4 => &["L", "R", "C", "LFE"],
         6 => &["L", "R", "C", "LFE", "Ls", "Rs"],
         8 => &["L", "R", "C", "LFE", "Ls", "Rs", "Lrs", "Rrs"],
         _ => &[],
@@ -503,6 +518,9 @@ impl MixSource {
     /// one. Not chosen: as many as play – a stereo application on a device of 16 channels is one
     /// stereo strip, 5.1 six strips.
     pub fn strips(&self) -> usize {
+        if self.upmix {
+            return UPMIX_PARTS;
+        }
         let count = self.chosen_channels.unwrap_or(self.channels);
         if count <= 2 {
             return 1;
@@ -944,11 +962,15 @@ pub fn engine_plan(mixes: &[InputMix], multichannel: bool) -> EnginePlan {
             let (gl, gr) = source.channel_gains_soloed(solo_in_mix);
             let strips = source.strips();
             if strips > 1 && (mix.plays_stereo(multichannel) || source.into_stereo) {
-                let pair = source.stereo_pair_start();
+                let pair = if source.upmix { None } else { source.stereo_pair_start() };
                 let range = pair.map_or(0..strips, |p| p..p + 2);
                 for strip in range {
                     let Some(&k) = index.get(source.strip_key(strip).as_str()) else { continue };
-                    let share = pair.map_or_else(|| downmix_gains(strip, strips), |p| if strip == p { (1.0, 0.0) } else { (0.0, 1.0) });
+                    let share = if source.upmix {
+                        upmix_stereo_gains(strip)
+                    } else {
+                        pair.map_or_else(|| downmix_gains(strip, strips), |p| if strip == p { (1.0, 0.0) } else { (0.0, 1.0) })
+                    };
                     if share.0 > 0.0 || share.1 > 0.0 {
                         both(&mut entries, k, share.0 * gl, share.1 * gr);
                     }
@@ -1060,6 +1082,9 @@ pub struct EngineSource {
     /// The channel of a strip (none: the whole source).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel: Option<usize>,
+    /// `channel` is a part of its upmix (0 L, 1 R, 2 C, 3 LFE), not one of its own channels.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub upmix: bool,
 }
 
 /// The sources of all mixes with their chains, each chain once, in order of first use (a source
@@ -1074,9 +1099,9 @@ pub fn engine_sources(mixes: &[InputMix]) -> Vec<EngineSource> {
         .flat_map(|s| {
             let strips = s.strips();
             if strips == 1 {
-                vec![EngineSource { kind: s.kind.clone(), chain_key: s.chain_key(), channel: None }]
+                vec![EngineSource { kind: s.kind.clone(), chain_key: s.chain_key(), channel: None, upmix: false }]
             } else {
-                (0..strips).map(|k| EngineSource { kind: s.kind.clone(), chain_key: s.strip_key(k), channel: Some(k) }).collect()
+                (0..strips).map(|k| EngineSource { kind: s.kind.clone(), chain_key: s.strip_key(k), channel: Some(k), upmix: s.upmix }).collect()
             }
         })
         .take(MAX_ENGINE_SOURCES)
@@ -1252,6 +1277,22 @@ mod tests {
         let down = engine_plan(&[InputMix { stereo: true, ..wide }], true);
         assert_eq!(down.mixes.len(), 1);
         assert_eq!(down.mixes[0].sources.len(), 5);
+    }
+
+    #[test]
+    fn a_stereo_source_upmixed() {
+        let source = MixSource { upmix: true, ..app("vlc") };
+        assert_eq!(source.strips(), 4);
+        let wide = mix("4.0", vec![source.clone()]);
+        assert_eq!(wide.channels(true), 4);
+        assert_eq!(channel_name(3, 4), "LFE");
+        let plan = engine_plan(&[wide.clone()], true);
+        assert_eq!(plan.sources.iter().map(|s| (s.channel, s.upmix)).collect::<Vec<_>>(), (0..4).map(|k| (Some(k), true)).collect::<Vec<_>>());
+        assert_eq!(plan.lanes, vec![vec![0, 1]]);
+        // In a stereo mix: L, R and the LFE on both (the center is in L and R).
+        let stereo = engine_plan(&[InputMix { stereo: true, ..wide }], true);
+        let gains: Vec<_> = stereo.mixes[0].sources.iter().map(|s| (s.source, s.left, s.right)).collect();
+        assert_eq!(gains, vec![(0, 1.0, 0.0), (1, 0.0, 1.0), (3, 1.0, 1.0)]);
     }
 
     #[test]

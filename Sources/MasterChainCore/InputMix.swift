@@ -378,6 +378,9 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
     public var stereoPair: Int? { didSet { stale() } }
     /// In a multichannel mix too as two channels (mixed down, or `stereoPair`): one strip.
     public var intoStereo = false { didSet { stale() } }
+    /// Its two channels upmixed to L, R, C and LFE (four strips; in a stereo mix L and R with
+    /// the LFE on both).
+    public var upmix = false { didSet { stale() } }
 
     /// What the Rust foundation worked out of it (after every change).
     public struct Facts: Codable, Equatable, Sendable {
@@ -438,11 +441,12 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
         var stripTargets: [Int]
         var stereoPair: Int?
         var intoStereo: Bool
+        var upmix: Bool
     }
 
     var shape: Shape {
         Shape(id: id, key: kind.key, chain: chain, channels: channels, chosenChannels: chosenChannels,
-              playedChannels: playedChannels, stripTargets: stripTargets, stereoPair: stereoPair, intoStereo: intoStereo)
+              playedChannels: playedChannels, stripTargets: stripTargets, stereoPair: stereoPair, intoStereo: intoStereo, upmix: upmix)
     }
 
     /// The two channels played in a stereo mix (nil: all mixed down), within its channels.
@@ -539,7 +543,7 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
 
     /// Fields added later are optional when decoding.
     private enum CodingKeys: String, CodingKey {
-        case id, kind, gainDB, pan, muted, solo, chain, linkedGain, channels, chosenChannels, stripGains, mutedStrips, playedChannels, stripTargets, linksStripFaders, linksStripMutes, stereoPair, intoStereo
+        case id, kind, gainDB, pan, muted, solo, chain, linkedGain, channels, chosenChannels, stripGains, mutedStrips, playedChannels, stripTargets, linksStripFaders, linksStripMutes, stereoPair, intoStereo, upmix
     }
 
     /// Read only: what the Rust foundation sends along (`Facts`).
@@ -572,6 +576,7 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
         linksStripMutes = try c.decodeIfPresent(Bool.self, forKey: .linksStripMutes) ?? false
         stereoPair = try c.decodeIfPresent(Int.self, forKey: .stereoPair)
         intoStereo = try c.decodeIfPresent(Bool.self, forKey: .intoStereo) ?? false
+        upmix = try c.decodeIfPresent(Bool.self, forKey: .upmix) ?? false
         if stereoPair == nil, try decoder.container(keyedBy: LegacyKeys.self).decodeIfPresent(Bool.self, forKey: .firstTwoOnly) == true {
             stereoPair = 0
         }
@@ -675,6 +680,8 @@ public enum InputMixStorage {
         public var chainKey: String
         /// The channel of a strip (nil: the whole source).
         public var channel: Int? = nil
+        /// `channel` is a part of its upmix (0 L, 1 R, 2 C, 3 LFE).
+        public var upmix: Bool? = nil
 
         public init(kind: MixSource.Kind, chainKey: String, channel: Int? = nil) {
             self.kind = kind

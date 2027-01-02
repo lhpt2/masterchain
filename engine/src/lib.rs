@@ -170,37 +170,81 @@ impl Section {
     }
 }
 
-/// A stereo input upmixed to L, R, C and LFE: L and R high-passed as they are, the center their
-/// mid ((L + R) / 2) high-passed at -3 dB, the LFE the mid low-passed – a Linkwitz-Riley
-/// crossover (24 dB/octave), so high and low parts add up flat. Each part is worked out in its
-/// own source (its own chain and fader): this is one part's filters.
+/// A stereo input upmixed to L, R, C and LFE. The center is what both sides have in common:
+/// the mid ((L + R) / 2) by how alike the sides are (their similarity, 1 only for the same
+/// signal on both, squared so what is only panned a little stays where it is), taken off L and
+/// R and given to C (+3 dB: as loud as on two speakers). The LFE is the mid low-passed; L, R
+/// and C are high-passed – a Linkwitz-Riley crossover (24 dB/octave), so highs and lows add up
+/// flat. Each part is worked out in its own source (its own chain and fader): this is one
+/// part's state (each works out the same center share of the same input).
+#[derive(Clone, Copy, Debug)]
+pub struct UpmixSettings {
+    pub crossover: f64,
+    pub center_gain: f32,
+    pub lfe_gain: f32,
+    /// L and R not high-passed.
+    pub full_range: bool,
+}
+
+impl Default for UpmixSettings {
+    fn default() -> Self {
+        UpmixSettings { crossover: DEFAULT_UPMIX_CROSSOVER, center_gain: 1.0, lfe_gain: 1.0, full_range: false }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Upmix {
     sections: [Section; 2],
     made_for: (usize, u64, u64),
+    /// The center share, smoothed (about 50 ms).
+    share: f32,
 }
 
 impl Upmix {
+    /// How alike two sides are: 2 |Σ l·r| / (Σ l² + Σ r²), 0…1.
+    fn similarity(l: &[f32], r: &[f32]) -> f32 {
+        let (mut lr, mut power) = (0f64, 0f64);
+        for (a, b) in l.iter().zip(r) {
+            lr += (*a as f64) * (*b as f64);
+            power += (*a as f64) * (*a as f64) + (*b as f64) * (*b as f64);
+        }
+        if power < 1e-12 { 0.0 } else { (2.0 * lr.abs() / power).min(1.0) as f32 }
+    }
+
     /// Part `part` (0 L, 1 R, 2 C, 3 LFE) of `l` and `r` into both.
-    fn part(&mut self, part: usize, crossover: f64, rate: f64, l: &mut [f32], r: &mut [f32]) {
-        if rate <= 0.0 {
+    fn part(&mut self, part: usize, settings: &UpmixSettings, rate: f64, l: &mut [f32], r: &mut [f32]) {
+        if rate <= 0.0 || l.is_empty() {
             return;
         }
+        let crossover = settings.crossover;
+        let filtered = part >= 2 || !settings.full_range;
         let key = (part, crossover.to_bits(), rate.to_bits());
         if self.made_for != key {
             let section = Section::butterworth(part != 3, crossover, rate);
             self.sections = [section, section];
             self.made_for = key;
         }
-        for (a, b) in l.iter_mut().zip(r.iter_mut()) {
+        // The center share: ramped over the block from the last one.
+        let target = Self::similarity(l, r).powi(2);
+        let keep = (-(l.len() as f64) / (rate * 0.05)).exp() as f32;
+        let (from, to) = (self.share, target + (self.share - target) * keep);
+        self.share = to;
+        let step = (to - from) / l.len() as f32;
+        for (k, (a, b)) in l.iter_mut().zip(r.iter_mut()).enumerate() {
+            let share = from + step * (k + 1) as f32;
+            let mid = (*a + *b) * 0.5;
             let x = match part {
-                0 => *a,
-                1 => *b,
-                2 => (*a + *b) * 0.5 * std::f32::consts::FRAC_1_SQRT_2,
-                _ => (*a + *b) * 0.5,
+                0 => *a - share * mid,
+                1 => *b - share * mid,
+                2 => share * mid * std::f32::consts::SQRT_2 * settings.center_gain,
+                _ => mid * settings.lfe_gain,
             };
-            let first = self.sections[0].run(x);
-            let y = self.sections[1].run(first);
+            let y = if filtered {
+                let first = self.sections[0].run(x);
+                self.sections[1].run(first)
+            } else {
+                x
+            };
             *a = y;
             *b = y;
         }
@@ -556,6 +600,11 @@ pub struct Params {
     source_detail: AtomicBool,
     /// Where upmixes split off their LFE (Hz, f64 bits).
     upmix_crossover: AtomicU64,
+    /// Upmixes: the center's and the LFE's gain (linear, f32 bits); L and R full range (not
+    /// high-passed).
+    upmix_center_gain: AtomicU32,
+    upmix_lfe_gain: AtomicU32,
+    upmix_full_range: AtomicBool,
     /// Per mix source: linear gain before its chain (its input gain).
     source_gains: Vec<AtomicU32>,
     /// The Mac's mix (the captured stereo sum: all applications in no input mix): its linear
@@ -601,6 +650,9 @@ impl Params {
                 .collect(),
             source_detail: AtomicBool::new(false),
             upmix_crossover: AtomicU64::new(DEFAULT_UPMIX_CROSSOVER.to_bits()),
+            upmix_center_gain: AtomicU32::new(1f32.to_bits()),
+            upmix_lfe_gain: AtomicU32::new(1f32.to_bits()),
+            upmix_full_range: AtomicBool::new(false),
             source_gains: (0..MAX_SOURCES).map(|_| AtomicU32::new(1f32.to_bits())).collect(),
             main_gain: AtomicU32::new(1f32.to_bits()),
             main_balance: [AtomicU32::new(1f32.to_bits()), AtomicU32::new(1f32.to_bits())],
@@ -714,6 +766,15 @@ impl Params {
     /// Whether the mix sources' RMS and loudness are measured (they cost a little). Live.
     pub fn set_source_detail(&self, on: bool) {
         self.source_detail.store(on, Ordering::Relaxed);
+    }
+
+    /// Upmixes: the center's and the LFE's level (dB, -24…+24), and whether L and R stay full
+    /// range (not high-passed; the LFE then doubles their lows).
+    pub fn set_upmix_levels(&self, center_db: f64, lfe_db: f64, full_range: bool) {
+        let gain = |db: f64| if db.is_finite() { 10f64.powf(db.clamp(-24.0, 24.0) / 20.0) as f32 } else { 1.0 };
+        self.upmix_center_gain.store(gain(center_db).to_bits(), Ordering::Relaxed);
+        self.upmix_lfe_gain.store(gain(lfe_db).to_bits(), Ordering::Relaxed);
+        self.upmix_full_range.store(full_range, Ordering::Relaxed);
     }
 
     /// Where upmixes split off their LFE (Hz; 40…250).
@@ -1347,8 +1408,13 @@ impl Core {
             // An upmix's part: made of both sides, on both (mono).
             if let MixInput::Upmix { part, .. } = input {
                 let rate = f64::from_bits(params.sample_rate.load(Ordering::Relaxed));
-                let crossover = f64::from_bits(params.upmix_crossover.load(Ordering::Relaxed));
-                self.upmixes[k].part(part, crossover, rate, l, r);
+                let settings = UpmixSettings {
+                    crossover: f64::from_bits(params.upmix_crossover.load(Ordering::Relaxed)),
+                    center_gain: f32::from_bits(params.upmix_center_gain.load(Ordering::Relaxed)),
+                    lfe_gain: f32::from_bits(params.upmix_lfe_gain.load(Ordering::Relaxed)),
+                    full_range: params.upmix_full_range.load(Ordering::Relaxed),
+                };
+                self.upmixes[k].part(part, &settings, rate, l, r);
             }
             // Its input gain, before the chain.
             let gain = f32::from_bits(params.source_gains[k].load(Ordering::Relaxed));

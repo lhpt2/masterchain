@@ -93,6 +93,14 @@ extension RouterModel {
         Stored.defaults.object(forKey: Keys.multichannelSilentAfter) as? Double ?? 60
     }
 
+    /// The upmixes' center and LFE levels and L/R full range (Settings → Mixer) to the engine.
+    package func pushUpmixLevels() {
+        let d = Stored.defaults
+        router.upmixLevels = (d.object(forKey: Keys.upmixCenterDB) as? Double ?? 0,
+                              d.object(forKey: Keys.upmixLFEDB) as? Double ?? 6,
+                              d.bool(forKey: Keys.upmixFullRange))
+    }
+
     package func followPlayedChannels() {
         router.followTapWidths()
         var mixes = inputMixes

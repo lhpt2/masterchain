@@ -161,6 +161,7 @@ package final class StereoRouter {
         mc_engine_set_limits(rustEngine, limits, limits.count)
         mc_engine_set_source_detail(rustEngine, sourceDetail)
         mc_engine_set_upmix_crossover(rustEngine, upmixCrossover)
+        mc_engine_set_upmix_levels(rustEngine, upmixLevels.center, upmixLevels.lfe, upmixLevels.fullRange)
         mc_engine_set_limit_after_post(rustEngine, limiterAfterPost)
         mc_engine_set_safety_limit(rustEngine, safetyLimit)
         // Everything, not only levels (an engine new or set up anew).
@@ -427,6 +428,13 @@ package final class StereoRouter {
     package var upmixCrossover: Double = 120 {
         didSet {
             if let rustEngine { mc_engine_set_upmix_crossover(rustEngine, upmixCrossover) }
+        }
+    }
+
+    /// Upmixes: the center's and the LFE's level (dB), L and R full range. Live.
+    package var upmixLevels: (center: Double, lfe: Double, fullRange: Bool) = (0, 6, false) {
+        didSet {
+            if let rustEngine { mc_engine_set_upmix_levels(rustEngine, upmixLevels.center, upmixLevels.lfe, upmixLevels.fullRange) }
         }
     }
 

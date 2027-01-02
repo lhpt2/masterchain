@@ -119,6 +119,10 @@ package enum Keys {
     /// Where upmixes (a stereo source to L, R, C, LFE) split off their LFE, in Hz (Settings →
     /// Mixer).
     package static let upmixCrossover = "upmixCrossover"
+    /// Upmixes: the center's and the LFE's level (dB), and L and R full range (Settings → Mixer).
+    package static let upmixCenterDB = "upmixCenterDB"
+    package static let upmixLFEDB = "upmixLFEDB"
+    package static let upmixFullRange = "upmixFullRange"
     package static let mixerShowsIdleSources = "mixerShowsIdleSources"
     package static let mixerShowsGroupBar = "mixerShowsGroupBar"
     package static let mixerShowsLoudness = "mixerShowsLoudness"

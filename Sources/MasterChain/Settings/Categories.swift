@@ -52,6 +52,9 @@ struct MixerSettings: View {
     @AppStorage(Keys.multichannelNarrowAfter) private var narrowAfter = 5.0
     @AppStorage(Keys.multichannelSilentAfter) private var silentAfter = 60.0
     @AppStorage(Keys.upmixCrossover) private var upmixCrossover = 120.0
+    @AppStorage(Keys.upmixCenterDB) private var upmixCenter = 0.0
+    @AppStorage(Keys.upmixLFEDB) private var upmixLFE = 6.0
+    @AppStorage(Keys.upmixFullRange) private var upmixFullRange = false
 
     var body: some View {
         Section("Mixer") {
@@ -93,6 +96,19 @@ struct MixerSettings: View {
                 }
                 .onChange(of: upmixCrossover) { model.router.upmixCrossover = upmixCrossover }
                 .help("Stereo sources upmixed to L, R, C and LFE (their channels menu): the LFE takes what is below this, L, R and C what is above (24 dB per octave)")
+                Picker("Upmix: center level", selection: $upmixCenter) {
+                    ForEach([-6.0, -3, 0, 3, 6, 9, 12], id: \.self) { Text(String(format: "%+.0f dB", $0)).tag($0) }
+                }
+                .onChange(of: upmixCenter) { model.pushUpmixLevels() }
+                .help("The center (what both sides have in common, taken off L and R); 0 dB: as loud as it was on both")
+                Picker("Upmix: LFE level", selection: $upmixLFE) {
+                    ForEach([-6.0, -3, 0, 3, 6, 9, 12], id: \.self) { Text(String(format: "%+.0f dB", $0)).tag($0) }
+                }
+                .onChange(of: upmixLFE) { model.pushUpmixLevels() }
+                .help("The LFE (the lows below the crossover); 0 dB: as loud as they were")
+                Toggle("Upmix: L and R full range", isOn: $upmixFullRange)
+                    .onChange(of: upmixFullRange) { model.pushUpmixLevels() }
+                    .help("L and R keep their lows (not high-passed): for speakers without a subwoofer crossover – the LFE then plays the lows once more")
             #endif
             Button("Input mixer…") { model.showMixer() }
         }

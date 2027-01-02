@@ -754,23 +754,41 @@ fn an_upmix_splits_the_lows_off_into_the_lfe() {
     let part = |p: usize, l: f32, r: f32| {
         let mut upmix = Upmix::default();
         let (mut a, mut b) = (vec![l; n], vec![r; n]);
-        upmix.part(p, 120.0, rate, &mut a, &mut b);
+        upmix.part(p, &UpmixSettings::default(), rate, &mut a, &mut b);
         (a[n - 1], b[n - 1])
     };
     assert!((part(3, 0.5, 0.3).0 - 0.4).abs() < 1e-3);
     for p in 0..3 {
         assert!(part(p, 0.5, 0.3).0.abs() < 1e-3);
     }
-    // 2 kHz: L and R as they are, the center their mid at -3 dB, no LFE.
+    // 2 kHz: the same on both sides – all in the center (as loud as on both), none in L or R.
+    let n = 24_000;
     let tone: Vec<f32> = (0..n).map(|i| (2.0 * std::f32::consts::PI * 2000.0 * i as f32 / rate as f32).sin()).collect();
     let peak = |p: usize, right: f32| {
         let mut upmix = Upmix::default();
         let (mut a, mut b) = (tone.clone(), tone.iter().map(|s| s * right).collect::<Vec<_>>());
-        upmix.part(p, 120.0, rate, &mut a, &mut b);
-        a[n / 2..].iter().fold(0f32, |m, s| m.max(s.abs()))
+        for (x, y) in a.chunks_mut(256).zip(b.chunks_mut(256)) {
+            upmix.part(p, &UpmixSettings::default(), rate, x, y);
+        }
+        a[n * 9 / 10..].iter().fold(0f32, |m, s| m.max(s.abs()))
     };
-    assert!((peak(0, 0.0) - 1.0).abs() < 0.02);
-    assert!((peak(1, 1.0) - 1.0).abs() < 0.02);
-    assert!((peak(2, 1.0) - 0.707).abs() < 0.02);
+    assert!((peak(2, 1.0) - 1.414).abs() < 0.03, "{}", peak(2, 1.0));
+    assert!(peak(0, 1.0) < 0.02);
+    assert!(peak(1, 1.0) < 0.02);
     assert!(peak(3, 1.0) < 0.01);
+    // Only on the left: stays left, nothing in the center.
+    assert!((peak(0, 0.0) - 1.0).abs() < 0.02);
+    assert!(peak(2, 0.0) < 0.01);
+    // Opposite phases (wide): not the center.
+    assert!(peak(2, -1.0) < 0.01);
+    // Full range: L keeps its lows; the LFE louder by its gain.
+    let mut upmix = Upmix::default();
+    let full = UpmixSettings { full_range: true, lfe_gain: 2.0, ..UpmixSettings::default() };
+    let (mut a, mut b) = (vec![0.5; 4800], vec![0.0; 4800]);
+    upmix.part(0, &full, rate, &mut a, &mut b);
+    assert_eq!(a[4799], 0.5);
+    let mut lfe = Upmix::default();
+    let (mut a, mut b) = (vec![0.5; 4800], vec![0.5; 4800]);
+    lfe.part(3, &full, rate, &mut a, &mut b);
+    assert!((a[4799] - 1.0).abs() < 1e-3);
 }

@@ -515,6 +515,19 @@ pub unsafe extern "C" fn mc_engine_set_upmix_crossover(engine: *mut McEngine, hz
     })
 }
 
+/// Upmixes: the center's and the LFE's level (dB), L and R full range (not high-passed). Live.
+///
+/// # Safety
+/// `engine` as described in `masterchain.h`.
+#[no_mangle]
+pub unsafe extern "C" fn mc_engine_set_upmix_levels(engine: *mut McEngine, center_db: f64, lfe_db: f64, full_range: bool) {
+    guarded((), || {
+        if let Some(e) = engine.as_ref() {
+            e.params.set_upmix_levels(center_db, lfe_db, full_range);
+        }
+    })
+}
+
 /// Whether the mix sources' RMS and loudness are measured. Live.
 ///
 /// # Safety

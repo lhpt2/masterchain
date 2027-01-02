@@ -172,6 +172,9 @@ void mc_engine_set_post_gains(McEngine *engine, const float *gains, size_t count
 void mc_engine_set_source_detail(McEngine *engine, bool on);
 /* Where upmixes (kinds 6-8 of McSourceInput) split off their LFE (Hz, 40-250). Live. */
 void mc_engine_set_upmix_crossover(McEngine *engine, double hz);
+/* Upmixes: the center's and the LFE's level (dB, -24 to +24); L and R full range (not
+ * high-passed). Live. */
+void mc_engine_set_upmix_levels(McEngine *engine, double center_db, double lfe_db, bool full_range);
 /* A mix source's RMS level after its chain (linear), and its loudness (LUFS; NaN: none). */
 void mc_engine_source_rms(McEngine *engine, size_t source, float *left, float *right);
 void mc_engine_source_loudness(McEngine *engine, size_t source, float *momentary, float *short_term);

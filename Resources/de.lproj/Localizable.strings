@@ -364,6 +364,12 @@
 "Mix down to stereo" = "Auf Stereo heruntermischen";
 "Upmix to L, R, C, LFE" = "Hochmischen auf L, R, C, LFE";
 "Upmix: LFE below" = "Upmix: LFE unterhalb";
+"Upmix: center level" = "Upmix: Center-Pegel";
+"Upmix: LFE level" = "Upmix: LFE-Pegel";
+"Upmix: L and R full range" = "Upmix: L und R mit vollem Frequenzgang";
+"The center (what both sides have in common, taken off L and R); 0 dB: as loud as it was on both" = "Der Center (was beiden Seiten gemeinsam ist, aus L und R herausgenommen); 0 dB: so laut wie vorher auf beiden";
+"The LFE (the lows below the crossover); 0 dB: as loud as they were" = "Der LFE (die Tiefen unterhalb der Trennfrequenz); 0 dB: so laut wie vorher";
+"L and R keep their lows (not high-passed): for speakers without a subwoofer crossover – the LFE then plays the lows once more" = "L und R behalten ihre Tiefen (kein Hochpass): für Lautsprecher ohne Subwoofer-Weiche – der LFE spielt die Tiefen dann zusätzlich";
 "%lld Hz" = "%lld Hz";
 "Stereo sources upmixed to L, R, C and LFE (their channels menu): the LFE takes what is below this, L, R and C what is above (24 dB per octave)" = "Auf L, R, C und LFE hochgemischte Stereo-Quellen (ihr Kanalmenü): der LFE bekommt, was darunter liegt, L, R und C, was darüber liegt (24 dB pro Oktave)";
 "On no output" = "Auf keinem Ausgang";

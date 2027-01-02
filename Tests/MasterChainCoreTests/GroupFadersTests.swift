@@ -73,9 +73,14 @@ final class GroupFadersTests: XCTestCase {
         faders.setDB(-12, of: music.id, linkedBy: groups)
         XCTAssertEqual(faders.mixes[0].volumeDB, -12)
         XCTAssertEqual(faders.mixes[1].volumeDB, -16)
-        // Mimic: voice sets music to its value.
+        // Voice (mimic) moved from -16 to -13: music, a VCA fader, follows by as much (-9).
+        faders.setDB(-13, of: voice.id, linkedBy: groups)
+        XCTAssertEqual(faders.mixes[0].volumeDB, -9)
+        // Both mimic: to the same value.
+        groups.setVCA(music.id, false)
         faders.setDB(-3, of: voice.id, linkedBy: groups)
         XCTAssertEqual(faders.mixes[0].volumeDB, -3)
+        groups.setVCA(music.id, true)
         // Stored and read back with it; a stored group from before it reads as mimic.
         link = groups[0]
         let data = try? JSONEncoder().encode([link])

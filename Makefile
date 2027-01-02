@@ -110,7 +110,9 @@ else
   else
     RUST_TARGETS := x86_64-apple-darwin
   endif
-  SWIFT_ARCHS :=
+  # Named: a build system that builds release for both by default (swiftbuild) would else want
+  # an Intel half of the Rust library, which is only built for this Mac.
+  SWIFT_ARCHS := --arch $(HOST_ARCH)
   ARCH_NAME   := $(HOST_ARCH)
 endif
 

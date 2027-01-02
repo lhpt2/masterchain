@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Build: a build for this Mac only names its architecture to Swift too – a build system that builds release for Intel as well (swiftbuild) failed to link (the Rust library is built for this Mac only).
 ## 9.4 – 2027-01-02
 
 - Multichannel and upmixed strips show their source's input gain and polarity at the top, as a stereo strip does (for all their channels).

@@ -54,6 +54,14 @@ extension RouterModel {
 
     private static var numberedOutputNames: [Int: String] = [:]
 
+    /// The outputs a mix's channel plays on, by name ("3: Monitor L, 5: Sub"); empty: none.
+    package func outputNames(of mix: InputMix, channel: Int) -> String {
+        let names = selectedDevice?.channelNames ?? []
+        return mix.outputs(ofChannel: channel)
+            .map { names.indices.contains($0) ? names[$0] : Self.numberedOutputName($0 + 1) }
+            .joined(separator: ", ")
+    }
+
     /// An output pair as the mixer names it: its channels' names if they have any, else its
     /// numbers ("Outputs 1/2").
     package func outputPairTitle(_ pair: Int) -> String {

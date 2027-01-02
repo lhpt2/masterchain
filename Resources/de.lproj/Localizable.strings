@@ -362,6 +362,8 @@
 "Never" = "Nie";
 "How long a multichannel source is silent before it counts as stereo again (its mix back to two meters) – paused shorter, it stays as it was" = "Wie lange eine Mehrkanal-Quelle still ist, bevor sie wieder als Stereo gilt (ihr Mix wieder mit zwei Metern) – kürzer pausiert, bleibt sie, wie sie war";
 "Mix down to stereo" = "Auf Stereo heruntermischen";
+"On no output" = "Auf keinem Ausgang";
+"Plays on %@" = "Spielt auf %@";
 "Solo in this mix: it plays only its soloed sources" = "Solo in diesem Mix: Er spielt nur seine Solo-Quellen";
 "Reset width" = "Breite zurücksetzen";
 "Reset height" = "Höhe zurücksetzen";

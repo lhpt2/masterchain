@@ -198,6 +198,12 @@ private struct ChannelColumn: View {
     let source: MixSource
     let strip: Int
 
+    /// Which outputs a mix channel plays on, by name.
+    private func outputsHelp(_ channel: Int) -> Text {
+        let outputs = model.outputNames(of: mix, channel: channel)
+        return outputs.isEmpty ? Text("On no output") : Text("Plays on \(outputs)")
+    }
+
     var body: some View {
         let key = source.stripKey(strip)
         let name = "\(strip + 1)"
@@ -257,8 +263,11 @@ private struct ChannelColumn: View {
                         model.updateSource(source.id, in: mix.id) { $0.setStripTarget(strip, channel) }
                     } label: {
                         let title = InputMix.channelName(channel, of: channels)
-                        if channel == target { Label(title, systemImage: "checkmark") } else { Text(title) }
+                        let outputs = model.outputNames(of: mix, channel: channel)
+                        let shown = outputs.isEmpty ? title : "\(title) → \(outputs)"
+                        if channel == target { Label(shown, systemImage: "checkmark") } else { Text(shown) }
                     }
+                    .help(outputsHelp(channel))
                 }
             } label: {
                 Text(InputMix.channelName(target, of: channels)).font(.caption)
@@ -266,7 +275,7 @@ private struct ChannelColumn: View {
             .menuStyle(.borderlessButton)
             .fixedSize()
             .frame(height: stripFooterHeight, alignment: .top)
-            .help(Text("The mix channel channel \(name) plays on"))
+            .help(Text("The mix channel channel \(name) plays on") + Text(verbatim: "\n") + outputsHelp(target))
         }
         .padding(2)
         .contentShape(Rectangle())

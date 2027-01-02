@@ -11,7 +11,7 @@ version uses too.
 
 ## Unreleased
 
-- Multichannel sources: whether more than two channels play is told more reliably – a channel counts above -60 dB (not noise or an upmix's leak), more channels once heard two seconds running, back to stereo (two meters) after 5 s of sound on two. Their strip shows its channels ("6 ch") as a button where a stereo strip has its input gain, and the channel names in the columns' FX bars, so the fader height bar is as high as in the other strips.
+- Multichannel sources: whether more than two channels play is told more reliably – a channel counts above -60 dB (not noise or an upmix's leak), more channels once heard two seconds running, back to stereo (two meters) after 5 s of sound on two. Their strip shows its channels ("6 ch") above the fader height bar as a stereo strip does, and the channel names in the columns' FX bars, so the fader height bar is as high as in the other strips.
 ## 9.3 – 2027-01-02
 
 - Fixed: a double-click on a mix or source fader set 0 dB again (the fader dragged live put its old value back when the click ended).

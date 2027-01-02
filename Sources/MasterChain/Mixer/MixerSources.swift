@@ -157,19 +157,9 @@ struct MultichannelSourceStrip: View {
             }
             // Its head clicked: all its columns marked.
             .onTapGesture { model.clickStrips((0 ..< source.strips).map { .source(mix: mix.id, source: source.id, strip: $0) }) }
-            // Its channels ("6 ch"), where a stereo strip has its input gain: as high as that,
-            // so the fader height bar is at the same height in all strips.
-            Menu {
-                ChannelsPicker(mix: mix, source: source)
-            } label: {
-                Text("\(source.strips) ch").font(.caption2.weight(.semibold)).foregroundStyle(.primary)
-            }
-            .menuStyle(.button)
-            .buttonStyle(.borderless)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .frame(maxWidth: .infinity, minHeight: 22, maxHeight: 22)
-            .help(Text("Its channels: as it plays or chosen; more than two get a chain each"))
+            // Where a stereo strip has its input gain: as high, so the fader height bar is at the
+            // same height in all strips.
+            Color.clear.frame(height: 22)
             HStack(alignment: .top, spacing: 2) {
                 ForEach(0 ..< source.strips, id: \.self) { strip in
                     // Equal shares of the strip's width; each column draws inside its own.
@@ -226,6 +216,19 @@ private struct ChannelColumn: View {
                 Text(InputMix.channelName(strip, of: source.strips)).font(.caption2.weight(.bold))
                     .lineLimit(1).fixedSize()
             }
+            // Its channels ("6 ch") above the bar, as in a stereo strip: under the first column
+            // (the others as high, empty).
+            Menu {
+                ChannelsPicker(mix: mix, source: source)
+            } label: {
+                Text("\(source.strips) ch").font(.caption2)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .opacity(strip == 0 ? 1 : 0)
+            .allowsHitTesting(strip == 0)
+            .help(Text("Its channels: as it plays or chosen; more than two get a chain each"))
             FaderHeightHandleIfLists()
             // Like every other strip's: red while muted.
             MuteButton(muted: muted) {

@@ -9,6 +9,10 @@ Full); entries marked with an edition refer to those.
 From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine that the Linux
 version uses too.
 
+## Unreleased
+
+- Volume overlay: the linked strips that moved with it on a line of their own, with the chain symbol, the overlay wider then (they were squeezed into the name's line).
+
 ## 9.5 – 2027-01-02
 
 - `Tools/build-base-device.sh`: builds and installs a BlackHole of its own ("MasterChainBase 16ch") to make MasterChain's devices on, for surround.

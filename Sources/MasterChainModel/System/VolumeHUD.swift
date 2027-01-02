@@ -97,6 +97,11 @@ package final class VolumeHUD {
     private func present() {
         let panel = panel ?? makePanel()
         self.panel = panel
+        // Wider and higher with linked strips (their names on a line of their own).
+        let size = state.message == nil && state.linked != nil ? Self.linkedSize : Self.size
+        if panel.frame.size != size {
+            panel.setContentSize(size)
+        }
         position(panel)
         // Clickable only where its speaker mutes something.
         panel.ignoresMouseEvents = state.message != nil || state.toggleMute == nil
@@ -133,6 +138,9 @@ package final class VolumeHUD {
             }
         }
     }
+
+    fileprivate static let size = NSSize(width: 220, height: 110)
+    fileprivate static let linkedSize = NSSize(width: 320, height: 134)
 
     private func makePanel() -> NSPanel {
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 220, height: 110),
@@ -198,8 +206,7 @@ package final class VolumeHUD {
                 }
                 .frame(height: 6)
                 HStack(spacing: 6) {
-                    // What moved with it through its links: "(🔗 Mix 2, Out 3/4)".
-                    (Text(state.label) + (state.linked.map { Text(" (") + Text(Image(systemName: "link")) + Text(" \($0))") } ?? Text("")))
+                    Text(state.label)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -209,9 +216,22 @@ package final class VolumeHUD {
                     Text(state.muted ? String(localized: "Muted") : "\(Int((state.level * 100).rounded())) %")
                         .font(.caption.weight(.semibold).monospacedDigit())
                 }
+                // What moved with it through its links, on a line of its own: "🔗 Mix 2, Out 3/4".
+                if let linked = state.linked {
+                    HStack(spacing: 4) {
+                        Image(systemName: "link")
+                        Text(linked)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Spacer(minLength: 0)
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
             }
             .padding(16)
-            .frame(width: 220, height: 110)
+            .frame(width: state.linked == nil ? VolumeHUD.size.width : VolumeHUD.linkedSize.width,
+                   height: state.linked == nil ? VolumeHUD.size.height : VolumeHUD.linkedSize.height)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
         }
 

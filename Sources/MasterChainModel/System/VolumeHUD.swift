@@ -11,6 +11,8 @@ package final class VolumeHUD {
         @Published package var label = ""
         /// The linked strips whose faders moved with it (nil: none).
         @Published package var linked: String?
+        /// A window being made: a spinner.
+        @Published package var loading = false
         /// Mutes or unmutes what it shows (a click on its speaker); nil: not clickable.
         var toggleMute: (() -> Void)?
         /// A notice instead of a volume (undo, redo), with its symbol.
@@ -27,6 +29,7 @@ package final class VolumeHUD {
     package func show(level: Double, muted: Bool, label: String, linked: String? = nil,
                       toggleMute: (() -> Void)? = nil) {
         state.toggleMute = toggleMute
+        state.loading = false
         state.message = nil
         state.level = level
         state.muted = muted
@@ -35,8 +38,31 @@ package final class VolumeHUD {
         present()
     }
 
+    /// A spinner while a window is made (until `hideLoading`).
+    package func showLoading() {
+        state.toggleMute = nil
+        state.message = nil
+        state.loading = true
+        let panel = panel ?? makePanel()
+        self.panel = panel
+        position(panel)
+        panel.ignoresMouseEvents = true
+        panel.alphaValue = 1
+        panel.orderFrontRegardless()
+        panel.display()
+        generation += 1
+        hideTask?.cancel()
+    }
+
+    package func hideLoading() {
+        guard state.loading else { return }
+        state.loading = false
+        fadeOut(generation: generation)
+    }
+
     /// A short notice (undo, redo) in the same place.
     package func show(message: String, symbol: String) {
+        state.loading = false
         state.toggleMute = nil
         state.message = message
         state.symbol = symbol
@@ -110,7 +136,12 @@ package final class VolumeHUD {
         let muteClicked: () -> Void
 
         package var body: some View {
-            if let message = state.message {
+            if state.loading {
+                Spinner()
+                    .frame(width: 32, height: 32)
+                    .frame(width: 220, height: 110)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+            } else if let message = state.message {
                 VStack(spacing: 10) {
                     Image(systemName: state.symbol)
                         .font(.system(size: 30, weight: .medium))
@@ -175,6 +206,23 @@ package final class VolumeHUD {
                 return "speaker.wave.2.fill"
             }
             return "speaker.wave.3.fill"
+        }
+    }
+
+    /// AppKit's spinner: its animation runs on a thread of its own, so it turns while the main
+    /// thread builds a window.
+    private struct Spinner: NSViewRepresentable {
+        func makeNSView(context _: Context) -> NSProgressIndicator {
+            let spinner = NSProgressIndicator()
+            spinner.style = .spinning
+            spinner.controlSize = .regular
+            spinner.usesThreadedAnimation = true
+            spinner.startAnimation(nil)
+            return spinner
+        }
+
+        func updateNSView(_ spinner: NSProgressIndicator, context _: Context) {
+            spinner.startAnimation(nil)
         }
     }
 }

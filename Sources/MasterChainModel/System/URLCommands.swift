@@ -46,10 +46,28 @@ extension RouterModel {
     package func run(_ url: URL) {
         guard url.scheme?.lowercased() == "masterchain" else { return }
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let command = (url.host ?? url.path).lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let action = items.first { $0.name.lowercased() == "action" }?.value?.lowercased()
+        // A window opened (it can take a moment to build): a spinner first, drawn before the
+        // window is made (its animation runs off the main thread while that is busy).
+        let windows: Set<String> = ["overview", "mixer", "matrix", "rules", "graph", "effects", "settings", "rack"]
+        if windows.contains(command), action != "hide" {
+            hud.showLoading()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in
+                guard let self else { return }
+                runNow(url, command: command, items: items)
+                // once the window has been laid out
+                DispatchQueue.main.async { [weak self] in self?.hud.hideLoading() }
+            }
+            return
+        }
+        runNow(url, command: command, items: items)
+    }
+
+    private func runNow(_ url: URL, command: String, items: [URLQueryItem]) {
         func value(_ key: String) -> String? {
             items.first { $0.name.lowercased() == key }?.value
         }
-        let command = (url.host ?? url.path).lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "/"))
 
         switch command {
         case "start": if !audioState.isRunning {

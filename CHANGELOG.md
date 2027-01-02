@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- A window opened by a `masterchain://` command (overview, mixer and its tabs, effects, settings, rack – from a controller, the modue plugin, the command line) shows a spinner where the volume overlay appears while it is made.
 - Shorter marks for channels: a placeholder's "(empty)" (German "(leer)"), an interface's that isn't there "(missing)" ("(fehlt)"), were "(placeholder)" and "(not there)".
 - Output pair names of an interface that isn't there: the mark once, at the end – "HDMI L/R (not there)", was "HDMI L (not there)/R (not there)"; a numbered one without the word "Output": "3/4 (not there)", "3/4 (placeholder)".
 - Volume overlay: a muted fader's level stays shown, greyed out (was an empty bar).

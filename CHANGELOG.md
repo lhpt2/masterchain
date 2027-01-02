@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Upmix: the center is found per band (200 Hz – 1 kHz and 1 – 6 kHz, each with its own share; none below or above, so bass and air stay in L and R), all bands in phase (Linkwitz-Riley splits with allpasses), without latency. Fewer artefacts: a voice no longer pulls every other instrument into the center with it.
 - Upmix: the center is taken out of L and R – what both sides have in common (by how alike they are, smoothed over about 50 ms) goes to C, as loud as it was on two speakers; what is panned stays on its side. Settings → Mixer: the center's and the LFE's level (-6 … +12 dB; the LFE +6 dB at first), and L and R full range (not high-passed).
 - Upmix: a stereo source in a multichannel mix can play as L, R, C and LFE ("Upmix to L, R, C, LFE" in its channels menu) – a strip each with its own chain. L and R high-passed, the center their mid at -3 dB high-passed, the LFE the mid low-passed; a Linkwitz-Riley crossover (24 dB/octave, 60–200 Hz in Settings → Mixer, 120 Hz at first), so highs and lows add up flat. In a stereo mix it plays L and R with the LFE on both.
 - Mixer: a mix shows as multichannel (a meter per channel, a row per channel in its channel matrix – else L and R) only while one of its multichannel sources shows its channels' strips. One hidden as idle ("Show idle" options) leaves it a plain stereo mix there; it switches over once such strips show.

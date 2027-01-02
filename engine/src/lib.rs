@@ -170,13 +170,7 @@ impl Section {
     }
 }
 
-/// A stereo input upmixed to L, R, C and LFE. The center is what both sides have in common:
-/// the mid ((L + R) / 2) by how alike the sides are (their similarity, 1 only for the same
-/// signal on both, squared so what is only panned a little stays where it is), taken off L and
-/// R and given to C (+3 dB: as loud as on two speakers). The LFE is the mid low-passed; L, R
-/// and C are high-passed – a Linkwitz-Riley crossover (24 dB/octave), so highs and lows add up
-/// flat. Each part is worked out in its own source (its own chain and fader): this is one
-/// part's state (each works out the same center share of the same input).
+/// How upmixes sound (Settings → Mixer).
 #[derive(Clone, Copy, Debug)]
 pub struct UpmixSettings {
     pub crossover: f64,
@@ -192,22 +186,100 @@ impl Default for UpmixSettings {
     }
 }
 
+/// The bands an upmix looks for its center in (Hz): below the first and above the last it
+/// extracts none (bass and air stay where they are, as in multiband Pro Logic II style
+/// steering); each band between them has its own.
+pub const UPMIX_BAND_EDGES: [f64; 3] = [200.0, 1000.0, 6000.0];
+
+impl Section {
+    /// A second-order allpass (Q 1/√2): what a Linkwitz-Riley split's two halves add up to –
+    /// the bands that don't go through a split get it, so all stay in phase.
+    fn allpass(frequency: f64, rate: f64) -> Self {
+        let w = 2.0 * std::f64::consts::PI * frequency.min(rate * 0.45) / rate;
+        let (sin, cos) = w.sin_cos();
+        let alpha = sin / (2.0 * std::f64::consts::FRAC_1_SQRT_2);
+        let a0 = 1.0 + alpha;
+        Section {
+            b: [((1.0 - alpha) / a0) as f32, (-2.0 * cos / a0) as f32, 1.0],
+            a: [(-2.0 * cos / a0) as f32, ((1.0 - alpha) / a0) as f32],
+            z: [0.0; 2],
+        }
+    }
+}
+
+/// A Linkwitz-Riley split (24 dB/octave): low and high.
+#[derive(Clone, Copy, Debug, Default)]
+struct Split {
+    low: [Section; 2],
+    high: [Section; 2],
+}
+
+impl Split {
+    fn new(frequency: f64, rate: f64) -> Self {
+        let (l, h) = (Section::butterworth(false, frequency, rate), Section::butterworth(true, frequency, rate));
+        Split { low: [l, l], high: [h, h] }
+    }
+
+    fn run(&mut self, x: f32) -> (f32, f32) {
+        let a = self.low[0].run(x);
+        let b = self.high[0].run(x);
+        (self.low[1].run(a), self.high[1].run(b))
+    }
+}
+
+/// One side cut into the four bands (in phase: each has every split's allpass).
+#[derive(Clone, Copy, Debug, Default)]
+struct Bands {
+    splits: [Split; 3],
+    /// Band 0 after splits 1 and 2, band 1 after split 2.
+    allpasses: [Section; 3],
+}
+
+impl Bands {
+    fn new(rate: f64) -> Self {
+        let e = UPMIX_BAND_EDGES;
+        Bands {
+            splits: [Split::new(e[0], rate), Split::new(e[1], rate), Split::new(e[2], rate)],
+            allpasses: [Section::allpass(e[1], rate), Section::allpass(e[2], rate), Section::allpass(e[2], rate)],
+        }
+    }
+
+    fn run(&mut self, x: f32) -> [f32; 4] {
+        let (a, rest) = self.splits[0].run(x);
+        let (b, rest) = self.splits[1].run(rest);
+        let (c, d) = self.splits[2].run(rest);
+        let a = self.allpasses[0].run(a);
+        let a = self.allpasses[1].run(a);
+        let b = self.allpasses[2].run(b);
+        [a, b, c, d]
+    }
+}
+
+/// A stereo input upmixed to L, R, C and LFE. The center is what both sides have in common,
+/// found per band (200 Hz – 1 kHz, 1 – 6 kHz; none below or above): the band's mid
+/// ((L + R) / 2) by how alike its sides are (their similarity after Avendano & Jot, 1 only for
+/// the same signal on both, squared so what is only panned a little stays where it is, smoothed
+/// over about 50 ms), taken off L and R and given to C (+3 dB: as loud as on two speakers). The
+/// LFE is the mid low-passed; L, R and C are high-passed (unless L and R are full range) – a
+/// Linkwitz-Riley crossover (24 dB/octave), all bands in phase, so everything adds up flat.
+/// Each part is worked out in its own source (its own chain and fader): this is one part's
+/// state (each works out the same shares of the same input). No latency: a band's share
+/// follows what it measured up to the block before.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Upmix {
     sections: [Section; 2],
+    bands: [Bands; 2],
+    /// The LFE's allpasses (in phase with the bands).
+    lfe_allpasses: [Section; 3],
     made_for: (usize, u64, u64),
-    /// The center share, smoothed (about 50 ms).
-    share: f32,
+    /// Per band: the center share (smoothed), and what the last block measured.
+    shares: [f32; 4],
+    measured: [f32; 4],
 }
 
 impl Upmix {
     /// How alike two sides are: 2 |Σ l·r| / (Σ l² + Σ r²), 0…1.
-    fn similarity(l: &[f32], r: &[f32]) -> f32 {
-        let (mut lr, mut power) = (0f64, 0f64);
-        for (a, b) in l.iter().zip(r) {
-            lr += (*a as f64) * (*b as f64);
-            power += (*a as f64) * (*a as f64) + (*b as f64) * (*b as f64);
-        }
+    fn similarity(lr: f64, power: f64) -> f32 {
         if power < 1e-12 { 0.0 } else { (2.0 * lr.abs() / power).min(1.0) as f32 }
     }
 
@@ -222,22 +294,48 @@ impl Upmix {
         if self.made_for != key {
             let section = Section::butterworth(part != 3, crossover, rate);
             self.sections = [section, section];
+            self.bands = [Bands::new(rate), Bands::new(rate)];
+            let e = UPMIX_BAND_EDGES;
+            self.lfe_allpasses = [Section::allpass(e[0], rate), Section::allpass(e[1], rate), Section::allpass(e[2], rate)];
             self.made_for = key;
         }
-        // The center share: ramped over the block from the last one.
-        let target = Self::similarity(l, r).powi(2);
+        // The shares: ramped over the block towards what the last one measured (only the
+        // middle bands have one).
         let keep = (-(l.len() as f64) / (rate * 0.05)).exp() as f32;
-        let (from, to) = (self.share, target + (self.share - target) * keep);
-        self.share = to;
-        let step = (to - from) / l.len() as f32;
+        let mut from = [0f32; 4];
+        let mut step = [0f32; 4];
+        for band in 1..3 {
+            let target = self.measured[band].powi(2);
+            from[band] = self.shares[band];
+            let to = target + (self.shares[band] - target) * keep;
+            step[band] = (to - from[band]) / l.len() as f32;
+            self.shares[band] = to;
+        }
+        let mut lr = [0f64; 4];
+        let mut power = [0f64; 4];
         for (k, (a, b)) in l.iter_mut().zip(r.iter_mut()).enumerate() {
-            let share = from + step * (k + 1) as f32;
-            let mid = (*a + *b) * 0.5;
-            let x = match part {
-                0 => *a - share * mid,
-                1 => *b - share * mid,
-                2 => share * mid * std::f32::consts::SQRT_2 * settings.center_gain,
-                _ => mid * settings.lfe_gain,
+            let x = if part == 3 {
+                let mid = (*a + *b) * 0.5;
+                let p = self.lfe_allpasses[0].run(mid);
+                let p = self.lfe_allpasses[1].run(p);
+                self.lfe_allpasses[2].run(p) * settings.lfe_gain
+            } else {
+                let left = self.bands[0].run(*a);
+                let right = self.bands[1].run(*b);
+                let mut x = 0f32;
+                for band in 0..4 {
+                    let (bl, br) = (left[band], right[band]);
+                    lr[band] += (bl as f64) * (br as f64);
+                    power[band] += (bl as f64) * (bl as f64) + (br as f64) * (br as f64);
+                    let share = from[band] + step[band] * (k + 1) as f32;
+                    let mid = (bl + br) * 0.5;
+                    x += match part {
+                        0 => bl - share * mid,
+                        1 => br - share * mid,
+                        _ => share * mid * std::f32::consts::SQRT_2 * settings.center_gain,
+                    };
+                }
+                x
             };
             let y = if filtered {
                 let first = self.sections[0].run(x);
@@ -247,6 +345,9 @@ impl Upmix {
             };
             *a = y;
             *b = y;
+        }
+        for band in 0..4 {
+            self.measured[band] = Self::similarity(lr[band], power[band]);
         }
     }
 }

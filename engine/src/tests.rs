@@ -786,7 +786,14 @@ fn an_upmix_splits_the_lows_off_into_the_lfe() {
     let full = UpmixSettings { full_range: true, lfe_gain: 2.0, ..UpmixSettings::default() };
     let (mut a, mut b) = (vec![0.5; 4800], vec![0.0; 4800]);
     upmix.part(0, &full, rate, &mut a, &mut b);
-    assert_eq!(a[4799], 0.5);
+    assert!((a[4799] - 0.5).abs() < 1e-3);
+    // The bands add up flat (allpasses, no ripple): an impulse keeps its energy.
+    let mut bands = Upmix::default();
+    let (mut a, mut b) = (vec![0f32; 48_000], vec![0f32; 48_000]);
+    a[0] = 1.0;
+    bands.part(0, &full, rate, &mut a, &mut b);
+    let energy: f32 = a.iter().map(|s| s * s).sum();
+    assert!((energy - 1.0).abs() < 0.01, "{energy}");
     let mut lfe = Upmix::default();
     let (mut a, mut b) = (vec![0.5; 4800], vec![0.5; 4800]);
     lfe.part(3, &full, rate, &mut a, &mut b);

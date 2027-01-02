@@ -9,7 +9,7 @@ Full); entries marked with an edition refer to those.
 From 1.1 on (`rust-foundation`), the Full edition runs on the shared Rust engine that the Linux
 version uses too.
 
-## Unreleased
+## 9.5 – 2027-01-02
 
 - `Tools/build-base-device.sh`: builds and installs a BlackHole of its own ("MasterChainBase 16ch") to make MasterChain's devices on, for surround.
 - README: surround needs a multichannel device to make MasterChain's devices on (BlackHole 16ch, ideally a build of its own).

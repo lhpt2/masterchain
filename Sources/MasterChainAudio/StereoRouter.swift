@@ -211,7 +211,8 @@ package final class StereoRouter {
             }
         }
         mc_engine_set_sources(rustEngine, inputs, inputs.count)
-        let gains = plan.sources.map { sourceInputGains[$0.chainKey] ?? 1 }
+        // A source's input gain (and polarity) for all its strips, not only its first.
+        let gains = plan.sources.map { sourceInputGains[$0.sourceKey ?? $0.chainKey] ?? 1 }
         mc_engine_set_source_gains(rustEngine, gains, gains.count)
         // The engine's own sum of the main tap plays nowhere: the mixes play it ("Everything else", a source).
         mc_engine_set_main_gain(rustEngine, 0)

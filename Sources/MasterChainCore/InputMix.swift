@@ -682,6 +682,8 @@ public enum InputMixStorage {
         public var channel: Int? = nil
         /// `channel` is a part of its upmix (0 L, 1 R, 2 C, 3 LFE).
         public var upmix: Bool? = nil
+        /// The whole source's chain key: its input gain and polarity are for all its strips.
+        public var sourceKey: String? = nil
 
         public init(kind: MixSource.Kind, chainKey: String, channel: Int? = nil) {
             self.kind = kind

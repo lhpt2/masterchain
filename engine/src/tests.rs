@@ -799,3 +799,4 @@ fn an_upmix_splits_the_lows_off_into_the_lfe() {
     lfe.part(3, &full, rate, &mut a, &mut b);
     assert!((a[4799] - 1.0).abs() < 1e-3);
 }
+

@@ -1085,6 +1085,9 @@ pub struct EngineSource {
     /// `channel` is a part of its upmix (0 L, 1 R, 2 C, 3 LFE), not one of its own channels.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub upmix: bool,
+    /// The whole source's chain key (its input gain and polarity are for all its strips).
+    #[serde(rename = "sourceKey")]
+    pub source_key: String,
 }
 
 /// The sources of all mixes with their chains, each chain once, in order of first use (a source
@@ -1099,9 +1102,11 @@ pub fn engine_sources(mixes: &[InputMix]) -> Vec<EngineSource> {
         .flat_map(|s| {
             let strips = s.strips();
             if strips == 1 {
-                vec![EngineSource { kind: s.kind.clone(), chain_key: s.chain_key(), channel: None, upmix: false }]
+                vec![EngineSource { kind: s.kind.clone(), chain_key: s.chain_key(), channel: None, upmix: false, source_key: s.chain_key() }]
             } else {
-                (0..strips).map(|k| EngineSource { kind: s.kind.clone(), chain_key: s.strip_key(k), channel: Some(k), upmix: s.upmix }).collect()
+                (0..strips)
+                    .map(|k| EngineSource { kind: s.kind.clone(), chain_key: s.strip_key(k), channel: Some(k), upmix: s.upmix, source_key: s.chain_key() })
+                    .collect()
             }
         })
         .take(MAX_ENGINE_SOURCES)

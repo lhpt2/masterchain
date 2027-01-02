@@ -571,7 +571,7 @@ struct SourceMeters: View {
 }
 
 /// Above a strip's meters: the highest peak since the last click (in dBFS), red once it reached
-/// 0 dBFS – a clip lamp that stays lit until clicked, whatever the meters did since.
+/// over 0 dBFS (a limiter at 0 dB reaches it, not over) – a clip lamp that stays lit until clicked, whatever the meters did since.
 struct PeakReadout: View {
     @Environment(RouterModel.self) private var model
     let level: Float
@@ -599,7 +599,7 @@ struct PeakReadout: View {
                 if new > highest {
                     highest = new
                 }
-                if new >= 1, !clipped {
+                if new > 1, !clipped {
                     model.viewState.clips.insert(key)
                 }
             }

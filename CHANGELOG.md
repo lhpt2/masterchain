@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Smoother faders: the running applications are asked of macOS once a second (not on every redraw of the mixer), and the mixes' sources for the chains' layout are kept until the mixes change (not worked out of all mixes many times per redraw).
 - Smoother faders (all of them): the main thread no longer lists every audio process on each redraw of the mixer (programs without an app, kept a second) or every two seconds for the stereo mix's exclusions (now read off the main thread); the scenes menu no longer reads every scene file on each redraw, the interface combination isn't decoded anew on each.
 - Removed: exporting the mixes as a REAPER track template or project, and importing mixes from REAPER (the mixer's ⋯ menu → REAPER). Chains (`.RfxChain`) and JSFX presets stay in REAPER's formats.
 - Fixed: moving output strips (dragged or *Move left*/*Move right*) and the link symbol's OFF state didn't show until something else redrew the mixer.

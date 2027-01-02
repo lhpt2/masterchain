@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Mixer: the link symbol's third state – off for one movement: the fader moves alone once (a drag, a double click, a key), then its link is back as it was. Click cycles mimic → VCA → off.
 - Mixer: output strips can be put in any order – drag one by its speaker icon onto another to put it before that one (kept).
 - Mixer: fader links per fader as VCA or mimic – click the link symbol in a strip. A VCA fader moves the others of its link by as many dB (their distances kept); a mimic fader (as before) sets them to its value. 
 - Mono outputs play their left side only, at its level, instead of (L + R) / 2: something on the left only (a mono source) lost half its level (−6 dB). Route what a mono output should play onto its left side. The Mono button of a stereo output (a check) stays (L + R) / 2.

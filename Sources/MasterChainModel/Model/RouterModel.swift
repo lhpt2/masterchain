@@ -414,6 +414,11 @@ package final class RouterModel {
     @ObservationIgnored package var deviceLastHeard: [String: Date] = [:]
     /// Counts changes of the output strips' order (stored in the defaults): the mixer redraws.
     package var outputOrderChanged = 0
+    /// Strips whose links are off for their next fader movement (the link symbol's third
+    /// state): it moves alone, then the link is back as it was (VCA or mimic).
+    package var linksSuspended: Set<UUID> = []
+    /// A fader is being dragged now (a movement ends with the drag).
+    @ObservationIgnored package var faderDragging = false
 
     /// The processes that play, read at most once a second (for all strips together), in the
     /// background (Core Audio can take long to answer, with Bluetooth devices especially).

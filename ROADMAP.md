@@ -2,12 +2,6 @@
 
 ## Next big topics
 
-- **Multichannel outputs (urgent, under way)** – surround outputs of 4, 6 or 8 channels are
-  there (Settings → Audio, the channel list; one strip, fader, mute and limiter, a meter per
-  channel; a mix's channels onto them by number). Still to do: the effect chain over all its
-  channels (now its first pair only; multichannel JSFX and Audio Units), the limiter and safety
-  mute linked over all of them, the matrix and the overview showing it as one output, the
-  channel roles (L, R, C, LFE, Ls, Rs) shown.
 - **Overview and mixer as one** – both show chains of the same entities (mixes, sources,
   outputs): the mixer as strips, the overview as columns/rows of plugin interfaces with the
   mixer below. Idea: one workspace where every strip can unfold into its plugin column (the

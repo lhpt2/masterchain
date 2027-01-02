@@ -547,8 +547,7 @@ struct CombinedChannelsColumn: View {
     var body: some View {
         let channels = combination.channels(inputs: inputs)
         VStack(alignment: .leading, spacing: 6) {
-            let outputs = InterfaceCombination.outputLayout(channels)
-            Text(inputs ? String(localized: "Inputs: \(channels.count)") : String(localized: "Outputs: \(outputs.count)"))
+            Text(inputs ? String(localized: "Inputs: \(channels.count)") : String(localized: "Outputs: \((channels.count + 1) / 2)"))
                 .font(.headline)
             if inputs {
                 ForEach(Array(channels.enumerated()), id: \.offset) { number, channel in
@@ -556,84 +555,46 @@ struct CombinedChannelsColumn: View {
                 }
                 Button("Add an input") { onChange(channels + [.init()]) }
             } else {
-                // The outputs: mono (one channel), stereo (a pair) or surround (several pairs).
-                ForEach(Array(outputs.enumerated()), id: \.offset) { _, output in
-                    self.output(output.pair, width: output.width, channels)
+                // The outputs: each pair of channels one, stereo or mono.
+                ForEach(0 ..< (channels.count + 1) / 2, id: \.self) { pair in
+                    output(pair, channels)
                 }
                 HStack {
-                    Button("Add a stereo output") { edit { $0.appendOutput(width: 2) } }
-                    Button("Add a mono output") { edit { $0.appendOutput(width: 1) } }
-                    #if MULTICHANNEL
-                        Menu("Add a surround output") {
-                            ForEach(Self.surroundWidths, id: \.self) { width in
-                                Button(Self.widthTitle(width)) { edit { $0.appendOutput(width: width) } }
-                            }
-                        }
-                        .fixedSize()
-                    #endif
+                    Button("Add a stereo output") { edit { $0.appendOutput(mono: false) } }
+                    Button("Add a mono output") { edit { $0.appendOutput(mono: true) } }
                 }
             }
         }
     }
 
-    #if MULTICHANNEL
-        private static let surroundWidths = InterfaceCombination.outputWidths.filter { $0 > 2 }
-    #endif
-
-    private static func widthTitle(_ width: Int) -> String {
-        switch width {
-        case 1: String(localized: "Mono")
-        case 2: String(localized: "Stereo")
-        case 4: String(localized: "4 channels (quad)")
-        case 6: String(localized: "6 channels (5.1)")
-        case 8: String(localized: "8 channels (7.1)")
-        default: String(localized: "\(width) channels")
-        }
-    }
-
-    /// An output: its name (the mixer's), mono, stereo or surround, its channels – each with
-    /// your name for it and the interface channel it plays on.
-    private func output(_ pair: Int, width: Int, _ channels: [InterfaceCombination.Channel]) -> some View {
+    /// An output: its name (the mixer's), stereo or mono, its channels – each with your name for
+    /// it and the interface channel it plays on.
+    private func output(_ pair: Int, _ channels: [InterfaceCombination.Channel]) -> some View {
         let first = 2 * pair
-        let count = min(width, channels.count - first)
+        let mono = channels[first].mono == true
+        let hasSecond = first + 1 < channels.count
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Text(model.outputPairName(pair) ?? String(localized: "Output \(pair + 1)"))
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
                 Spacer()
-                #if MULTICHANNEL
-                    Picker("", selection: Binding(get: { width }, set: { new in edit { $0.setOutputWidth(new, pair: pair) } })) {
-                        ForEach(InterfaceCombination.outputWidths, id: \.self) { width in
-                            Text(Self.widthTitle(width)).tag(width)
-                        }
-                    }
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .fixedSize()
-                    .help("Mono: on one channel, (L + R) / 2. Stereo: on two. Surround: on more – the outputs after it become its channels")
-                #else
-                    Picker("", selection: Binding(get: { width == 1 }, set: { on in edit { $0.setMonoOutput(on, pair: pair) } })) {
-                        Text("Stereo").tag(false)
-                        Text("Mono").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .fixedSize()
-                    .help("Stereo: on two channels. Mono: on one, (L + R) / 2 – its second channel is free then")
-                #endif
+                Picker("", selection: Binding(get: { mono }, set: { on in edit { $0.setMonoOutput(on, pair: pair) } })) {
+                    Text("Stereo").tag(false)
+                    Text("Mono").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .controlSize(.small)
+                .fixedSize()
+                .help("Stereo: on two channels. Mono: on one, (L + R) / 2 – its second channel is free then")
                 Button(role: .destructive) { edit { $0.removeOutput(pair) } } label: { Image(systemName: "minus.circle") }
                     .buttonStyle(.borderless)
                     .help("Remove this output (the ones after it move up)")
             }
-            ForEach(0 ..< max(count, 0), id: \.self) { offset in
-                row(first + offset, channels[first + offset], channels, removable: false)
-            }
-            if width > 2 {
-                Text("Its channels in the order of a mix's (5.1: L, R, C, LFE, Ls, Rs)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            row(first, channels[first], channels, removable: false)
+            if hasSecond, !mono {
+                row(first + 1, channels[first + 1], channels, removable: false)
             }
         }
         .padding(6)

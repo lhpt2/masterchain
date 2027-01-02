@@ -30,25 +30,11 @@ struct OutputFader: View {
             Ticking(.meter) {
                 let levels = model.outputMeters(pair)
                 let rms = model.outputRMS(pair)
-                // A surround output: a meter per channel (its pairs'), the peak of all of them.
-                let output = model.output(ofPair: pair)
-                let pairs = model.pairs(ofOutput: pair)
-                let peak: Float = pairs.map { (p: Int) -> Float in let l = model.outputMeters(p); return max(l.left, l.right) }.max() ?? 0
                 VStack(spacing: 2) {
-                    PeakReadout(level: output.width > 2 ? peak : max(levels.left, levels.right), key: "out-\(pair)")
+                    PeakReadout(level: max(levels.left, levels.right), key: "out-\(pair)")
                     HStack(spacing: 2) {
-                        if output.width > 2 {
-                            ForEach(0 ..< output.width, id: \.self) { channel in
-                                let p = output.pair + channel / 2
-                                let l = model.outputMeters(p)
-                                let r = model.outputRMS(p)
-                                VerticalLevelMeter(level: channel % 2 == 0 ? l.left : l.right, width: 5,
-                                                   rms: channel % 2 == 0 ? r.left : r.right)
-                            }
-                        } else {
-                            VerticalLevelMeter(level: levels.left, width: 6, rms: rms.left)
-                            VerticalLevelMeter(level: levels.right, width: 6, rms: rms.right)
-                        }
+                        VerticalLevelMeter(level: levels.left, width: 6, rms: rms.left)
+                        VerticalLevelMeter(level: levels.right, width: 6, rms: rms.right)
                         if model.mixerState.mixerShowsLoudness {
                             let loudness = model.router.pairLoudness(pair)
                             LoudnessMeter(momentary: loudness.momentary, shortTerm: loudness.shortTerm)
@@ -90,9 +76,8 @@ struct OutputControls: View {
             model.updateVolume(for: pair) { $0.muted.toggle() }
         }
         .midiLearnable(.output(pair), .mute)
-        // A mono output of its own (Settings → Audio): always mono. A surround output: none.
+        // A mono output of its own (Settings → Audio): always mono.
         let monoOutput = model.isMonoOutput(pair)
-        if model.output(ofPair: pair).width <= 2 {
         Toggle(isOn: Binding(get: { monoOutput || volume.mono }, set: { on in model.updateVolume(for: pair) { $0.mono = on } })) {
             Text("Mono").font(.caption2.weight(.semibold))
         }
@@ -103,7 +88,6 @@ struct OutputControls: View {
         .help(monoOutput
             ? Text("A mono output (Settings → Audio, the channel list): it plays (L + R) / 2 on its one channel")
             : Text("Hear these outputs in mono ((L + R) / 2 on both), to check the mix – the routing stays as it is"))
-        }
     }
 }
 

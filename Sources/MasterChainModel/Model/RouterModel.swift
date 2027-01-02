@@ -158,17 +158,7 @@ package final class RouterModel {
     /// MasterChain's mono outputs (Settings → Audio, the channel list).
     package var monoPairMask: UInt64 {
         let outputs = InterfaceCombination.isCombined(selectedUID) ? (InterfaceCombination.current?.monoOutputMask ?? 0) : 0
-        // A surround output: no mono check (its pairs aren't left and right).
-        var volumes = volumesFollowingSurround(audioState.pairVolumes)
-        for pair in volumes.indices where output(ofPair: pair).width > 2 {
-            volumes[pair].mono = false
-        }
-        return Self.monoMask(volumes) | outputs
-    }
-
-    /// The brickwall limiters to the engine (a surround output's later pairs: its first one's).
-    package func pushLimits() {
-        router.setLimits(volumesFollowingSurround(audioState.pairVolumes).map { $0.limitDB.map { Float(Decibels.gain($0)) } ?? 0 })
+        return Self.monoMask(audioState.pairVolumes) | outputs
     }
 
     /// Whether output pair `pair` is a mono output of its own (not only switched to mono).
@@ -178,107 +168,6 @@ package final class RouterModel {
 
     package func pushMonoPairs() {
         router.setMonoPairs(monoPairMask)
-    }
-
-    // MARK: Surround outputs (Settings → Audio, the channel list)
-
-    /// For each output pair, the first pair of its output (a surround output's later pairs:
-    /// its first one; every other pair: itself).
-    package var outputLeads: [Int] {
-        guard InterfaceCombination.isCombined(selectedUID), let leads = InterfaceCombination.current?.outputLeads else {
-            return Array(0 ..< pairCount)
-        }
-        return (0 ..< pairCount).map { $0 < leads.count ? leads[$0] : $0 }
-    }
-
-    /// An output pair's output: its first pair and channel count (1 mono, 2 stereo, more:
-    /// surround).
-    package func output(ofPair pair: Int) -> (pair: Int, width: Int) {
-        guard InterfaceCombination.isCombined(selectedUID), let combination = InterfaceCombination.current else { return (pair, 2) }
-        return combination.output(ofPair: pair)
-    }
-
-    /// The pairs of the output that starts at `pair` (one, but for a surround output).
-    package func pairs(ofOutput pair: Int) -> [Int] {
-        let output = output(ofPair: pair)
-        return Array(output.pair ..< min(output.pair + (max(output.width, 2) + 1) / 2, max(pairCount, output.pair + 1)))
-    }
-
-    /// A later pair of a surround output (its strip, fader and menu entries are its first pair's).
-    package func isLaterSurroundPair(_ pair: Int) -> Bool {
-        let leads = outputLeads
-        return pair < leads.count && leads[pair] != pair
-    }
-
-    /// The pair volumes as played: a surround output's later pairs with its first pair's volume,
-    /// mute and limiter.
-    package func volumesFollowingSurround(_ volumes: [PairVolume]) -> [PairVolume] {
-        let leads = outputLeads
-        var result = volumes
-        for pair in result.indices where pair < leads.count && leads[pair] != pair && leads[pair] < volumes.count {
-            result[pair] = volumes[leads[pair]]
-            result[pair].mono = false
-        }
-        return result
-    }
-
-    /// The outputs shown as strips: the active pairs, a surround output once (by its first pair).
-    package var outputStripPairs: [Int] {
-        let leads = outputLeads
-        var seen = Set<Int>()
-        return chainPairs.map { $0 < leads.count ? leads[$0] : $0 }.filter { seen.insert($0).inserted }.sorted()
-    }
-
-    /// Whether any pair of an output is muted for safety.
-    package func isSafetyMuted(output pair: Int) -> Bool {
-        pairs(ofOutput: pair).contains { $0 < 64 && audioState.safetyMuted & (1 << UInt64($0)) != 0 }
-    }
-
-    /// An output's safety mute released (all its pairs).
-    package func releaseSafetyMute(output pair: Int) {
-        let mask = pairs(ofOutput: pair).reduce(UInt64(0)) { $0 | ($1 < 64 ? 1 << UInt64($1) : 0) }
-        router.resetSafety(mask)
-        checkSafetyMute()
-    }
-
-    /// Whether a mix plays on an output: on a surround output, each of its channels (as many as
-    /// both have) on the output's channel of the same number.
-    package func mix(_ mix: InputMix, playsOnOutput pair: Int) -> Bool {
-        let output = output(ofPair: pair)
-        guard output.width > 2 else { return mix.outputPairs.contains(pair) }
-        let count = min(mix.channels, output.width)
-        return count > 0 && (0 ..< count).allSatisfy { mix.outputs(ofChannel: $0).contains(2 * output.pair + $0) }
-    }
-
-    /// A mix onto an output or off it (a surround output: channel by channel, see above; off:
-    /// none of its channels plays there any more).
-    package func setMix(_ id: UUID, onOutput pair: Int, _ on: Bool) {
-        let output = output(ofPair: pair)
-        guard output.width > 2 else {
-            if let index = inputMixes.firstIndex(where: { $0.id == id }) {
-                setMix(index, onPair: output.pair, on)
-            }
-            return
-        }
-        let first = 2 * output.pair
-        let span = first ..< first + output.width
-        updateMix(id) { mix in
-            for channel in 0 ..< max(mix.channels, mix.outputs.count) {
-                for target in mix.outputs(ofChannel: channel) where span.contains(target) {
-                    mix.setOutput(target, ofChannel: channel, false)
-                }
-            }
-            if on {
-                for channel in 0 ..< min(mix.channels, output.width) {
-                    mix.setOutput(first + channel, ofChannel: channel, true)
-                }
-            }
-        }
-    }
-
-    package func toggleMix(_ id: UUID, onOutput pair: Int) {
-        guard let mix = inputMixes.first(where: { $0.id == id }) else { return }
-        setMix(id, onOutput: pair, !self.mix(mix, playsOnOutput: pair))
     }
 
     package static let sourceInputGainRange: ClosedRange<Double> = -24 ... 24

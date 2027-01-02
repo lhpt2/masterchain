@@ -12,8 +12,7 @@ struct OutputsGroup: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         HStack(alignment: .top, spacing: 4) {
-            // A surround output as one strip (by its first pair).
-            ForEach(model.outputStripPairs, id: \.self) { pair in
+            ForEach(model.chainPairs, id: \.self) { pair in
                 OutputStrip(pair: pair)
             }
         }
@@ -81,9 +80,9 @@ struct OutputStrip: View {
 
             FaderHeightHandleIfLists()
 
-            if model.isSafetyMuted(output: pair) {
+            if pair < 64, model.audioState.safetyMuted & (1 << UInt64(pair)) != 0 {
                 Button {
-                    model.releaseSafetyMute(output: pair)
+                    model.releaseSafetyMute(pair: pair)
                 } label: {
                     Label("Safety mute", systemImage: "exclamationmark.octagon.fill")
                         .font(.caption2.weight(.bold))
@@ -205,9 +204,9 @@ struct PairSourcesMenu: View {
     var body: some View {
         Menu {
             ForEach(Array(model.inputMixes.enumerated()), id: \.element.id) { index, mix in
-                let on = model.mix(mix, playsOnOutput: pair)
+                let on = mix.outputPairs.contains(pair)
                 Button {
-                    model.toggleMix(mix.id, onOutput: pair)
+                    model.toggleMix(mix.id, onPair: pair)
                 } label: {
                     if on {
                         Label(model.mixName(index), systemImage: "checkmark")
@@ -226,7 +225,7 @@ struct PairSourcesMenu: View {
 
     private var title: String {
         var names: [String] = []
-        for (index, mix) in model.inputMixes.enumerated() where model.mix(mix, playsOnOutput: pair) {
+        for (index, mix) in model.inputMixes.enumerated() where mix.outputPairs.contains(pair) {
             names.append(model.mixName(index))
         }
         return names.isEmpty ? String(localized: "Nothing") : names.joined(separator: ", ")

@@ -300,7 +300,7 @@ struct InputMixerView: View {
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .help("More: idle MasterChain devices, the graph, rules for applications, REAPER export and import, audio processes (diagnosis)")
+                .help("More: idle MasterChain devices, the graph, rules for applications, audio processes (diagnosis)")
             }
             GeometryReader { geo in
                 // All mixes side by side in their order, and the outputs. A mix pinned (its pin): docked

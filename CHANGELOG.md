@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Volume overlay: linked strips that don't fit by name are shown short (outputs by their numbers, others abbreviated), so all of them are seen.
 - Mixer's Audio tab: "All settings…" at the top, outside the scrolling form.
 - Volume overlay: the linked strips that moved with it on a line of their own, with the chain symbol, the overlay wider then (they were squeezed into the name's line).
 

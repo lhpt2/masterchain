@@ -121,7 +121,7 @@ extension RouterModel {
 
     /// The volume overlay's note: the strips whose faders move with these through their links
     /// (not these themselves, not while their links are suspended), by name; nil: none.
-    package func linkedOverlayNames(of members: [UUID]) -> String? {
+    package func linkedOverlayNames(of members: [UUID]) -> VolumeHUD.Linked? {
         let moving = Set(members)
         var linked = Set<UUID>()
         for member in members where !linksSuspended.contains(member) {
@@ -129,8 +129,17 @@ extension RouterModel {
         }
         linked.subtract(moving)
         guard !linked.isEmpty else { return nil }
-        let names = groupableStrips.filter { linked.contains($0.id) }.map(\.title)
-        return names.isEmpty ? nil : names.joined(separator: ", ")
+        let strips = groupableStrips.filter { linked.contains($0.id) }
+        guard !strips.isEmpty else { return nil }
+        // Short too, for when they don't fit: all of them seen matters more than their names.
+        return VolumeHUD.Linked(full: strips.map(\.title).joined(separator: ", "),
+                                short: strips.map { $0.shortTitle ?? Self.abbreviated($0.title) }.joined(separator: " "))
+    }
+
+    /// A strip's name cut short: a mix source's without its mix, at most 5 characters.
+    private static func abbreviated(_ title: String) -> String {
+        let name = title.split(separator: ": ").last.map(String.init) ?? title
+        return name.count <= 5 ? name : String(name.prefix(4)) + "."
     }
 
     /// Where a group member's strip is (nil: gone).

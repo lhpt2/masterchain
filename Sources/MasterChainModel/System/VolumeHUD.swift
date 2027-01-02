@@ -5,12 +5,18 @@ import SwiftUI
 /// (macOS doesn't show its own one when MasterChain swallows the keys).
 @MainActor
 package final class VolumeHUD {
+    /// The linked strips that moved with it: by name, and short (numbers, abbreviations).
+    package struct Linked: Equatable {
+        package var full: String
+        package var short: String
+    }
+
     private final class State: ObservableObject {
         @Published package var level: Double = 0
         @Published package var muted = false
         @Published package var label = ""
         /// The linked strips whose faders moved with it (nil: none).
-        @Published package var linked: String?
+        @Published package var linked: Linked?
         /// Mutes or unmutes what it shows (a click on its speaker); nil: not clickable.
         var toggleMute: (() -> Void)?
         /// A notice instead of a volume (undo, redo), with its symbol.
@@ -24,7 +30,7 @@ package final class VolumeHUD {
     /// Incremented on every `show`, so a fade-out from an older call doesn't hide a newer one.
     private var generation = 0
 
-    package func show(level: Double, muted: Bool, label: String, linked: String? = nil,
+    package func show(level: Double, muted: Bool, label: String, linked: Linked? = nil,
                       toggleMute: (() -> Void)? = nil) {
         state.toggleMute = toggleMute
         state.message = nil
@@ -220,9 +226,12 @@ package final class VolumeHUD {
                 if let linked = state.linked {
                     HStack(spacing: 4) {
                         Image(systemName: "link")
-                        Text(linked)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
+                        // Their names if they fit, else short – all of them, rather than
+                        // the first few by name.
+                        ViewThatFits(in: .horizontal) {
+                            Text(linked.full).lineLimit(1)
+                            Text(linked.short).lineLimit(1).truncationMode(.tail)
+                        }
                         Spacer(minLength: 0)
                     }
                     .font(.caption)

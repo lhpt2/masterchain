@@ -17,11 +17,33 @@ public enum OutputNames {
             if name.hasPrefix(number) {
                 return String(name.dropFirst(number.count))
             }
-            return name == numberedName(channel + 1) ? nil : name
+            let numbered = numberedName(channel + 1)
+            // "Output 3 (not there)": the word and the number say nothing the pair's numbers
+            // don't – its mark alone.
+            if name.hasPrefix(numbered + " ("), name.hasSuffix(")") {
+                return String(name.dropFirst(numbered.count + 1))
+            }
+            return name == numbered ? nil : name
         }
         guard channels.contains(where: { nameOf($0) != nil }) else { return nil }
         let given = channels.map { nameOf($0) ?? String($0 + 1) }
         guard given.count == 2 else { return given.first }
+        if given[0] == given[1], given[0].hasPrefix("(") {
+            return given[0]
+        }
+        // The same mark after both ("(not there)"): once, at the end – "HDMI L/R (not there)".
+        if let open = given[0].lastIndex(of: "("), given[0].hasSuffix(")") {
+            let mark = String(given[0][open...])
+            if given[1].hasSuffix(" " + mark), given[0].count > mark.count + 1 {
+                let bare = given.map { String($0.dropLast(mark.count + 1)) }
+                return pairName(of: bare) + " " + mark
+            }
+        }
+        return pairName(of: given)
+    }
+
+    /// Two channels' names as one: a shared beginning up to a word's end once.
+    private static func pairName(of given: [String]) -> String {
         let common = given[0].commonPrefix(with: given[1])
         // Cut where a word ends, so "Main L" / "Main R" keeps "Main " and not "Main L"'s half.
         if let space = common.lastIndex(of: " "), common.distance(from: common.startIndex, to: space) >= 2 {

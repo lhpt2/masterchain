@@ -18,6 +18,14 @@ final class OutputNamesTests: XCTestCase {
         XCTAssertEqual(name(1, ["1: a", "2: b", "3: Monitor Left", "4: Monitor Right"]), "Monitor Left/Right")
     }
 
+    /// The same mark after both (an interface not there): once, at the end.
+    func testSharedMark() {
+        XCTAssertEqual(name(0, ["1: HDMI L (not there)", "2: HDMI R (not there)"]), "HDMI L/R (not there)")
+        XCTAssertEqual(name(0, ["1: Out (not there)", "2: Out (not there)"]), "Out / Out (not there)")
+        // Only numbered: the mark alone (the pair's numbers go in front of it).
+        XCTAssertEqual(name(1, ["a", "b", "Output 3 (placeholder)", "Output 4 (placeholder)"]), "(placeholder)")
+    }
+
     /// A mono output: its left channel's name alone.
     func testMono() {
         XCTAssertEqual(OutputNames.pairName(1, channelNames: ["1: a", "2: b", "3: Sub", "Output 4"], mono: true) { "Output \($0)" }, "Sub")

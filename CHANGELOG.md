@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Output pair names of an interface that isn't there: the mark once, at the end – "HDMI L/R (not there)", was "HDMI L (not there)/R (not there)"; a numbered one without the word "Output": "3/4 (not there)", "3/4 (placeholder)".
 - Volume overlay: a muted fader's level stays shown, greyed out (was an empty bar).
 - Remote control: output pairs by their names in the feedback (`/masterchain/output/n/name`: "5/6 HDMI", was only "5/6") and in the volume overlay. `/masterchain/overlay` with a fader's volume address shows its volume overlay without moving it (the modue plugin does on a fader select).
 - Volume keys: louder or softer no longer unmutes muted outputs and mixes – they stay muted (their level still changes); the mute key unmutes them.

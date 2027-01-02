@@ -80,19 +80,21 @@ public struct Faders: Equatable, Sendable {
         follow(id, from: before, to: db, linkedBy: groups)
     }
 
-    /// After a strip's fader moved (from `before` to `db`): the others of its links follow – to
-    /// the same value, or (a VCA fader) by as many dB, each within its own range.
+    /// After a strip's fader moved (from `before` to `db`): the others of its links follow – by
+    /// as many dB where the moved one or the follower is a VCA fader (a VCA fader keeps its
+    /// distance, whoever moves), else to the same value; each within its own range.
     public mutating func follow(_ id: UUID, from before: Double?, to db: Double, linkedBy groups: [MixerGroup]) {
         let linked = groups.linkedMixes(of: id)
         guard !linked.isEmpty else { return }
-        guard groups.isVCA(id), let before, before.isFinite, db.isFinite else {
-            setDB(db, of: linked)
-            return
-        }
-        let delta = db - before
+        let delta = before.flatMap { $0.isFinite && db.isFinite ? db - $0 : nil }
+        let driverVCA = groups.isVCA(id)
         for other in linked {
             guard let current = self.db(of: other) else { continue }
-            setDB(current.isFinite ? current + delta : db, of: [other])
+            if let delta, driverVCA || groups.isVCA(other), current.isFinite {
+                setDB(current + delta, of: [other])
+            } else {
+                setDB(db, of: [other])
+            }
         }
     }
 }

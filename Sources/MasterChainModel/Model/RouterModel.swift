@@ -412,11 +412,19 @@ package final class RouterModel {
     /// Not observed: the mixer's strips write it while they are drawn – observed, every write
     /// redrew all of them again, over and over (the mixer made the whole Mac slow).
     @ObservationIgnored package var deviceLastHeard: [String: Date] = [:]
-    /// Counts changes of the output strips' order (stored in the defaults): the mixer redraws.
-    package var outputOrderChanged = 0
+    /// Counts changes of the output strips' order (stored in the defaults): the mixer redraws
+    /// (observed in `mixerState`; this class isn't).
+    package var outputOrderChanged: Int {
+        get { mixerState.outputOrderChanged }
+        set { mixerState.outputOrderChanged = newValue }
+    }
+
     /// Strips whose links are off for their next fader movement (the link symbol's third
     /// state): it moves alone, then the link is back as it was (VCA or mimic).
-    package var linksSuspended: Set<UUID> = []
+    package var linksSuspended: Set<UUID> {
+        get { mixerState.linksSuspended }
+        set { mixerState.linksSuspended = newValue }
+    }
     /// A fader is being dragged now (a movement ends with the drag).
     @ObservationIgnored package var faderDragging = false
     /// Strips whose link comes back once the mouse button is up (see `followLinks`).

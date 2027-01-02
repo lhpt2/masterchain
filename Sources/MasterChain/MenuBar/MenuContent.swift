@@ -297,18 +297,25 @@ struct ContentView: View {
             }
             if model.viewState.outputClipped {
                 // the waveform with "!" in the menu bar: why it is there, and how it goes
-                HStack(spacing: 6) {
-                    Image(systemName: "waveform.badge.exclamationmark").foregroundStyle(.red)
-                    Text("An output reached 0 dBFS (its clip lamp in the mixer is lit).")
-                        .font(.callout)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer()
-                    #if !MINIMAL
-                        Button("Show") { model.showMixer() }
+                // The buttons on a line of their own: next to the text they were squeezed to "…".
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: "waveform.badge.exclamationmark").foregroundStyle(.red)
+                        Text("An output reached 0 dBFS (its clip lamp in the mixer is lit).")
+                            .font(.callout)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    HStack(spacing: 6) {
+                        Spacer()
+                        #if !MINIMAL
+                            Button("Show") { model.showMixer() }
+                                .controlSize(.small)
+                                .fixedSize()
+                        #endif
+                        Button("Reset") { model.viewState.clips.removeAll() }
                             .controlSize(.small)
-                    #endif
-                    Button("Reset") { model.viewState.clips.removeAll() }
-                        .controlSize(.small)
+                            .fixedSize()
+                    }
                 }
             }
 

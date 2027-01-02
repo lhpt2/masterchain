@@ -361,9 +361,11 @@ extension RouterModel {
         // Playing to the output that is captured (not only to a MasterChain device, as a browser
         // whose tabs all play there). (Capturing every interface: wherever they play.)
         let captured: String? = capturesAllDevices ? nil : (captureDevice?.uid ?? CA.defaultOutputDeviceUID())
+        // "MasterChain System": its sub-devices count as it (see `systemDeviceUIDs`).
+        let capturedUIDs: Set<String>? = captured.map { $0 == MasterChainDevices.systemUID ? MasterChainDevices.systemDeviceUIDs() : [$0] }
         refreshPlayingProcesses()
         let playing = processesRead.processes.filter { process in
-            (process.outputDevices.isEmpty || captured.map { process.outputDevices.contains($0) } ?? true)
+            (process.outputDevices.isEmpty || capturedUIDs.map { !$0.isDisjoint(with: process.outputDevices) } ?? true)
         }.map(\.bundleID)
         let inMixes = Set(InputMixStorage.capturedApps(inputMixes))
         return runningApps().filter { app in

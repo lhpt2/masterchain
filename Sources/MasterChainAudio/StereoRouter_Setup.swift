@@ -118,9 +118,10 @@ extension StereoRouter {
 
     static func onMasterChainDevices(capturesAll: Bool, tapsSystemDevice: Bool) -> [AudioObjectID] {
         guard capturesAll || tapsSystemDevice else { return [] }
+        let system = tapsSystemDevice ? MasterChainDevices.systemDeviceUIDs() : []
         return CA.audioProcessInfos().filter { process in
             !process.outputDevices.isEmpty && (tapsSystemDevice
-                ? !process.outputDevices.contains(MasterChainDevices.systemUID)
+                ? process.outputDevices.allSatisfy { !system.contains($0) }
                 : process.outputDevices.allSatisfy { $0.hasPrefix(MasterChainDevices.uidPrefix) && $0 != MasterChainDevices.systemUID })
         }.map(\.object)
     }

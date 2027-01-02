@@ -37,6 +37,14 @@ package enum MasterChainDevices {
     package static let systemUID = uidPrefix + "system"
     package static let systemName = "MasterChain System"
 
+    /// What a process playing to "MasterChain System" may be said to play to: the device, or
+    /// one of its sub-devices – Core Audio names the one it is made on (e.g. BlackHole) for
+    /// some applications (Electron's, e.g. VacuumTube), which then counted as playing elsewhere:
+    /// left out of the stereo mix, in no mix, silent.
+    package static func systemDeviceUIDs() -> Set<String> {
+        Set([systemUID] + (CA.aggregateSubDevices(ofUID: systemUID)?.uids ?? []))
+    }
+
     package static func uid(_ number: Int) -> String {
         uidPrefix + "tab\(number)"
     }

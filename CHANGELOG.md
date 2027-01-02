@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Applications that Core Audio says play to the device "MasterChain System" is made on (e.g. BlackHole) instead of to it – Electron apps such as VacuumTube – count as playing to the system output: they were left out of the stereo mix and never routed to the mix for new applications, and played nowhere.
 - Opening or moving a window no longer writes current.mcscene and settings.cson: only a change of MasterChain's own settings does (macOS keeps window frames in the same defaults, and every change there counted).
 - The spinner for a window being opened says which: Overview, Mixer, Matrix, Effects, Settings, Rack and so on.
 - Less work on the main thread: the routing matrix uses the known feedback inputs instead of asking Core Audio for each row while drawing; the application rules look up only the applications that play, by their bundle ID.

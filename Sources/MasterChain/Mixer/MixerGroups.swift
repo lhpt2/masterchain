@@ -211,3 +211,20 @@ struct VolumeKeysMembersMenu: View {
         .help(Text("The strips the volume keys move"))
     }
 }
+
+/// A strip's switch for the volume keys' group (an output pair's, a mix's): a checkbox with a
+/// speaker, narrow enough for any strip (the name in its tooltip) – the same as the groups bar's.
+struct VolumeKeysToggle: View {
+    @Environment(RouterModel.self) private var model
+    let strip: UUID
+
+    var body: some View {
+        Toggle(isOn: Binding(get: { model.followsVolumeKeys(strip) }, set: { model.setFollowsVolumeKeys(strip, $0) })) {
+            Image(systemName: "speaker.wave.2").font(.caption)
+        }
+        .toggleStyle(.checkbox)
+        .controlSize(.small)
+        .fixedSize()
+        .help("Volume keys: the keyboard's volume keys (and OSC) move this fader, as the others in the group (Volume keys in the groups bar)")
+    }
+}

@@ -152,6 +152,8 @@ struct MixStrip: View {
                 #if MULTICHANNEL
                     ChannelMatrixButton(mix: mix)
                 #endif
+                Spacer(minLength: 0)
+                VolumeKeysToggle(strip: mix.id)
             }
             .frame(maxWidth: .infinity, minHeight: stripFooterHeight, maxHeight: stripFooterHeight, alignment: .topLeading)
         }

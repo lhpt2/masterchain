@@ -125,14 +125,7 @@ struct OutputStrip: View {
             // Below the fader (as high as the other strips' footers): the volume keys and the
             // latency to these outputs.
             HStack(spacing: 4) {
-                Toggle(isOn: Binding(get: { volume.followsVolumeKeys },
-                                     set: { on in model.updateVolume(for: pair) { $0.followsVolumeKeys = on } }))
-                {
-                    Text("Volume keys").font(.caption).lineLimit(1)
-                }
-                .toggleStyle(.checkbox)
-                .controlSize(.small)
-                .help("The keyboard's volume keys change these outputs")
+                VolumeKeysToggle(strip: RouterModel.outputStripID(pair))
                 Spacer(minLength: 0)
                 PostFaderButton(chain: model.postChain(pair), hardwareVolume: model.pairUsesHardwareVolume(pair))
                 OutputLatencyText(pair: pair)

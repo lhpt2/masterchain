@@ -421,6 +421,11 @@ package final class RouterModel {
     @ObservationIgnored package var faderDragging = false
     /// Strips whose link comes back once the mouse button is up (see `followLinks`).
     @ObservationIgnored package var linkReleaseWatched: Set<UUID> = []
+    /// While links are off: the mouse monitor, whether this press moved one of their faders, and
+    /// whether the press that turned one off is still to end.
+    @ObservationIgnored package var linkClickMonitor: Any?
+    @ObservationIgnored package var linkPressMoved = false
+    @ObservationIgnored package var linkClickArmed = false
 
     /// The processes that play, read at most once a second (for all strips together), in the
     /// background (Core Audio can take long to answer, with Bluetooth devices especially).

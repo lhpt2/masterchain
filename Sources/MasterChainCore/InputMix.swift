@@ -73,6 +73,11 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
         var stereo: Bool
     }
 
+    /// Its sources' shapes: what the engine's source list and captures depend on.
+    var sourcesShape: [MixSource.Shape] {
+        sources.map(\.shape)
+    }
+
     public var engineShape: EngineShape {
         EngineShape(id: id, sources: sources.map(\.shape), outputs: outputs, intoMixes: intoMixes, intoRoutes: intoRoutes,
                     intoChannels: intoChannels, chainsPerChannel: chainsPerChannel, stereo: stereo)
@@ -678,24 +683,27 @@ public enum InputMixStorage {
     /// the engine runs each once; its index here is its index in the engine. (Asked often by
     /// the views: the last answer is kept while the mixes stay the same.)
     public static func sources(_ mixes: [InputMix]) -> [Source] {
-        lastSources.answer(for: mixes) { MixerCore.call("sources", mixes: mixes) ?? [] }
+        lastSources.answer(for: mixes.map(\.sourcesShape)) { MixerCore.call("sources", mixes: mixes) ?? [] }
     }
 
-    private static let lastSources = LastAnswer<[InputMix], [Source]>()
+    /// Kept by what the answer depends on (not the levels: a fader drag asks again and again).
+    private static let lastSources = LastAnswer<[[MixSource.Shape]], [Source]>()
 
     /// What all mixes capture on their own (each once, in order of first use): applications and
     /// devices, by `MixSource.Kind.key`. Their index here is the engine's application index.
     public static func captures(_ mixes: [InputMix]) -> [String] {
-        lastCaptures.answer(for: mixes) { MixerCore.call("captures", mixes: mixes) ?? [] }
+        lastCaptures.answer(for: mixes.map(\.sourcesShape)) { MixerCore.call("captures", mixes: mixes) ?? [] }
     }
 
-    private static let lastCaptures = LastAnswer<[InputMix], [String]>()
+    private static let lastCaptures = LastAnswer<[[MixSource.Shape]], [String]>()
 
     /// The applications all mixes take (each once, in order of first use): the ones captured
     /// on their own.
     public static func capturedApps(_ mixes: [InputMix]) -> [String] {
-        MixerCore.call("capturedApps", mixes: mixes) ?? []
+        lastApps.answer(for: mixes.map(\.sourcesShape)) { MixerCore.call("capturedApps", mixes: mixes) ?? [] }
     }
+
+    private static let lastApps = LastAnswer<[[MixSource.Shape]], [String]>()
 
     /// Whether a process (its bundle ID) belongs to an application: the app itself or one of
     /// its helpers (bundle IDs below the app's, e.g. com.google.Chrome.helper).

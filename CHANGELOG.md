@@ -22,6 +22,7 @@ version uses too.
 - Multichannel sources: whether more than two channels play is told more reliably – a channel counts above -60 dB (not noise or an upmix's leak), more channels once heard two seconds running, back to stereo (two meters) after 5 s of sound on two. Their strip shows its channels ("6 ch") above the fader height bar as a stereo strip does, and the channel names in the columns' FX bars, so the fader height bar is as high as in the other strips.
 ## 9.3 – 2027-01-02
 
+- The mixer's "More" menu no longer mentions the REAPER export and import (removed) in its tooltip.
 - Fixed: a double-click on a mix or source fader set 0 dB again (the fader dragged live put its old value back when the click ended).
 - Smoother still: the running applications are read in the background (the main thread stalled once a second for them), and the outputs' numbered names ("Output n") are localized once, not for every channel on every redraw.
 - Mix and source faders dragged live: while dragged, a fader shows its value itself and takes it straight to the engine; the mixes (undo, saving, remote feedback) get it when it is let go – the mixer is no longer drawn anew on every step. Faders in a link, and several marked strips, move as before (the others follow on every step).

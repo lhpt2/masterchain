@@ -345,6 +345,9 @@ package final class MixerState {
 
     /// The VCA and mute groups of mixes (see `RouterModel.mixerGroups`).
     package var mixerGroups: [MixerGroup] = RouterModel.storedMixerGroups()
+    /// See `RouterModel.outputOrderChanged` and `linksSuspended`.
+    package var outputOrderChanged = 0
+    package var linksSuspended: Set<UUID> = []
 
     /// The input matrix marks the sources in no mix (for a while, after "Show unassigned sources").
     package var highlightsUnassigned = false

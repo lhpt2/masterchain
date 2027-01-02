@@ -65,7 +65,9 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
                     guard !self.isOverlay else { return }
                     window.orderOut(nil)
                     window.alphaValue = 1
-                    self.restoreNormalWindow()
+                    // It keeps the overlay's look while hidden: changing it lays the whole
+                    // overview out anew (a large part of the next overlay's delay). Shown as a
+                    // window, it gets the normal look back then.
                 }
             }
         } else {
@@ -84,8 +86,14 @@ final class OverviewWindow: NSObject, NSWindowDelegate {
 
     /// The overlay's look: no title bar (only the content – on glass if "Glass windows" is on,
     /// else on the window's background –, with rounded corners and a shadow); back: a normal window.
+    /// The look it has now (nil: not set yet): set again only when it changes.
+    private var overlayLook: Bool?
+    private var glassLook = false
+
     private func setOverlayLook(_ overlay: Bool) {
-        guard let window else { return }
+        guard let window, overlayLook != overlay || overlay && glassLook != (model?.viewState.glassWindows ?? false) else { return }
+        overlayLook = overlay
+        glassLook = model?.viewState.glassWindows ?? false
         window.titleVisibility = overlay ? .hidden : .visible
         for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
             window.standardWindowButton(button)?.isHidden = overlay

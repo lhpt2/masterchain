@@ -27,7 +27,10 @@ extension RouterModel {
     package func addGroup(_ kind: MixerGroup.Kind, members: [UUID]) {
         let count = mixerGroups.filter { $0.kind == kind }.count + 1
         let name = kind == .link ? String(localized: "Link \(count)") : String(localized: "Mute \(count)")
-        mixerGroups.append(MixerGroup(name: name, kind: kind, members: members))
+        var group = MixerGroup(name: name, kind: kind, members: members)
+        // In a link, a strip is VCA at first (its fader moves the others by as much, not to its value).
+        if kind == .link { group.vcaMembers = members }
+        mixerGroups.append(group)
     }
 
     package func updateGroup(_ id: UUID, _ change: (inout MixerGroup) -> Void) {
@@ -55,13 +58,19 @@ extension RouterModel {
     package func toggleMember(_ mix: UUID, of group: UUID) {
         var joined = false
         updateGroup(group) { group in
-            if group.members.contains(mix) { group.members.removeAll { $0 == mix } } else { group.members.append(mix); joined = true }
+            if group.members.contains(mix) {
+                group.members.removeAll { $0 == mix }
+                group.vcaMembers.removeAll { $0 == mix }
+            } else {
+                group.members.append(mix)
+                joined = true
+                // In a link, VCA at first (as in its other links).
+                if group.kind == .link, !group.vcaMembers.contains(mix) { group.vcaMembers.append(mix) }
+            }
         }
-        // Joining a link: the mix (or output) takes the others' value.
-        if joined, let group = mixerGroups.first(where: { $0.id == group }), group.kind == .link,
-           let other = group.members.first(where: { $0 != mix }), let db = faderDB(of: other)
-        {
-            setFaderDB(of: mix, db)
+        // Joining a link as VCA, it keeps its value: nothing to take.
+        if joined, mixerGroups.contains(where: { $0.id == group && $0.kind == .link }) {
+            mixerGroups.setVCA(mix, true)
         }
     }
 

@@ -163,12 +163,21 @@ extension RouterModel {
         mixerGroups.setVCA(member, on)
     }
 
-    /// Its link off for its next movement (or back on): its mode (VCA or mimic) stays.
+    /// Its link off for its next movement (or back on): its mode (VCA or mimic) stays. Not
+    /// moved within 5 s, it is back on by itself.
     package func toggleLinkSuspended(_ member: UUID) {
         if linksSuspended.contains(member) {
             linksSuspended.remove(member)
-        } else {
-            linksSuspended.insert(member)
+            return
+        }
+        linksSuspended.insert(member)
+        let stamp = UUID()
+        linkSuspensionStamps[member] = stamp
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.linkSuspensionStamps[member] == stamp, !self.faderDragging else { return }
+                self.linksSuspended.remove(member)
+            }
         }
     }
 

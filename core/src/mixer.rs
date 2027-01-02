@@ -1004,6 +1004,47 @@ pub fn engine_plan(mixes: &[InputMix], multichannel: bool) -> EnginePlan {
     EnginePlan { sources, mixes: plan, lanes, order }
 }
 
+// MARK: Levels alone (a fader drag)
+
+/// The mixes' levels as the app sends them on a fader drag, a flat list of numbers: per mix its
+/// volume (dB), mute, solo (1/0), pan and the number of its sources; per source its level (dB),
+/// pan, mute, solo, then its strips' levels (their number, then each) and its muted strips
+/// (their number, then each). Taken into `mixes` if it fits them (the same mixes and sources),
+/// else `None` and nothing changes.
+pub fn take_levels(mixes: &mut [InputMix], levels: &[f64]) -> Option<()> {
+    let mut at = 0;
+    let mut next = || -> Option<f64> {
+        let v = *levels.get(at)?;
+        at += 1;
+        Some(v)
+    };
+    let mut taken = mixes.to_vec();
+    for mix in &mut taken {
+        mix.volume_db = next()?;
+        mix.muted = next()? != 0.0;
+        mix.solo = next()? != 0.0;
+        mix.pan = next()?;
+        if next()? as usize != mix.sources.len() {
+            return None;
+        }
+        for source in &mut mix.sources {
+            source.gain_db = next()?;
+            source.pan = next()?;
+            source.muted = next()? != 0.0;
+            source.solo = next()? != 0.0;
+            let n = next()? as usize;
+            source.strip_gains = (0..n).map(|_| next()).collect::<Option<_>>()?;
+            let n = next()? as usize;
+            source.muted_strips = (0..n).map(|_| next().map(|v| v as i64)).collect::<Option<_>>()?;
+        }
+    }
+    if next().is_some() {
+        return None;
+    }
+    mixes.clone_from_slice(&taken);
+    Some(())
+}
+
 // MARK: What is saved, and what the engine runs
 
 /// A source as the engine runs it: one source (or one channel of it, a strip) through one chain.
@@ -1209,6 +1250,19 @@ mod tests {
         assert_eq!(down.mixes[0].sources.len(), 5);
     }
 
+
+    #[test]
+    fn levels_alone_from_a_flat_list() {
+        let mut mixes = vec![mix("a", vec![app("x")])];
+        let levels = [-6.0, 0.0, 1.0, 0.5, 1.0, -3.0, -1.0, 1.0, 0.0, 2.0, -1.5, -2.0, 1.0, 1.0];
+        take_levels(&mut mixes, &levels).unwrap();
+        assert_eq!((mixes[0].volume_db, mixes[0].solo, mixes[0].pan), (-6.0, true, 0.5));
+        let s = &mixes[0].sources[0];
+        assert_eq!((s.gain_db, s.pan, s.muted, s.strip_gains.clone(), s.muted_strips.clone()), (-3.0, -1.0, true, vec![-1.5, -2.0], vec![1]));
+        assert!(take_levels(&mut mixes, &levels[..5]).is_none(), "too short");
+        assert!(take_levels(&mut mixes, &[0.0, 0.0, 0.0, 0.0, 2.0]).is_none(), "other sources");
+        assert_eq!(mixes[0].volume_db, -6.0, "left as it was");
+    }
     #[test]
     fn facts_ride_along_in_the_json() {
         let v = with_facts(&mix("5.1", vec![surround(6)]), true);

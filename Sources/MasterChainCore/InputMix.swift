@@ -60,6 +60,31 @@ public struct InputMix: Codable, Equatable, Identifiable, Sendable {
 
     /// What is worked out of it: see `Facts`. Asked of the Rust foundation when first read
     /// after a change (copies made along the way, e.g. for the engine, never ask).
+    /// All of it but its and its sources' levels: what the engine runs of it otherwise. The same
+    /// for two mixes that differ only in levels (a fader drag).
+    public struct EngineShape: Equatable, Sendable {
+        var id: UUID
+        var sources: [MixSource.Shape]
+        var outputs: [[Int]]
+        var intoMixes: [UUID]
+        var intoRoutes: [String: Int]
+        var intoChannels: [String: [String: [Int]]]
+        var chainsPerChannel: Bool
+        var stereo: Bool
+    }
+
+    public var engineShape: EngineShape {
+        EngineShape(id: id, sources: sources.map(\.shape), outputs: outputs, intoMixes: intoMixes, intoRoutes: intoRoutes,
+                    intoChannels: intoChannels, chainsPerChannel: chainsPerChannel, stereo: stereo)
+    }
+
+    /// The levels of mixes as the engine takes them on a fader drag (`mc_mixer_push_levels`).
+    public static func levels(of mixes: [InputMix]) -> [Double] {
+        mixes.flatMap { mix in
+            [mix.volumeDB, mix.muted ? 1 : 0, mix.solo ? 1 : 0, mix.pan, Double(mix.sources.count)] + mix.sources.flatMap(\.levels)
+        }
+    }
+
     /// A level changing (a fader drag) leaves the rest as it is: only its gain is asked anew.
     public var facts: Facts {
         var facts = factsBox.value { MixerCore.facts(of: self) ?? Facts() }
@@ -389,8 +414,14 @@ public struct MixSource: Codable, Equatable, Identifiable, Sendable {
         }
     }
 
+    /// Its levels, for `InputMix.levels`.
+    var levels: [Double] {
+        [gainDB, pan, muted ? 1 : 0, solo ? 1 : 0, Double(stripGains.count)] + stripGains
+            + [Double(mutedStrips.count)] + mutedStrips.map(Double.init)
+    }
+
     /// What the mix's facts depend on of it (not its levels).
-    struct Shape: Equatable {
+    public struct Shape: Equatable, Sendable {
         var id: UUID
         var key: String
         var chain: String?

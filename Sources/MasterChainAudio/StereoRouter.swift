@@ -162,6 +162,8 @@ package final class StereoRouter {
         mc_engine_set_source_detail(rustEngine, sourceDetail)
         mc_engine_set_limit_after_post(rustEngine, limiterAfterPost)
         mc_engine_set_safety_limit(rustEngine, safetyLimit)
+        // Everything, not only levels (an engine new or set up anew).
+        plannedShape = nil
         pushMixes()
     }
 
@@ -170,6 +172,15 @@ package final class StereoRouter {
     /// a mix of more lanes (`InputMix.lanes`) gets the others after all mixes' first ones. What
     /// the engine takes is worked out by the Rust foundation at once (`EnginePlan`).
     package func pushMixes() {
+        // Only levels changed (a fader drag): straight to the engine, no plan of all mixes.
+        let shape = mixes.map(\.engineShape)
+        if let rustEngine, shape == plannedShape, capturedApps == plannedApps, sourceInputGains == plannedInputGains {
+            let levels = InputMix.levels(of: mixes)
+            if mc_mixer_push_levels(rustEngine, levels, levels.count) { return }
+        }
+        plannedShape = shape
+        plannedApps = capturedApps
+        plannedInputGains = sourceInputGains
         let plan = EnginePlan.of(mixes)
         engineLanes = plan.lanes
         guard let rustEngine else { return }
@@ -237,6 +248,11 @@ package final class StereoRouter {
             pushMixes()
         }
     }
+
+    /// What the last plan was made of (a push that changes only levels takes the quick way).
+    private var plannedShape: [InputMix.EngineShape]?
+    private var plannedApps: [String] = []
+    private var plannedInputGains: [String: Float] = [:]
 
     /// A push of the mixes is on its way (`setMixes`), and when the last one went.
     private var mixesPushPending = false

@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Mix and source faders as quick as the output faders: a drag that changes only levels sends them to the Rust foundation as a list of numbers (`mc_mixer_push_levels`), which sets the engine's gains itself – no JSON, no plan of all mixes in the app.
 - Mute buttons and single steps reach the engine at once again; only steps faster than a frame (a fader drag) are pushed together.
 - Mix and source faders smoother still: a level changing asks only the gains anew (not the channels, strips and routing worked out of a mix), and the steps of a drag that come together go to the engine as one push.
 - Faders of mixes (multichannel ones most) no longer lag: what is worked out of a mix or source is asked of the Rust foundation only when read (not for every copy made on the way to the engine), the mixes cross as JSON once per call instead of twice, and the captured applications are kept while the mixes stay the same.

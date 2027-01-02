@@ -403,6 +403,12 @@ void mc_control_forget(McControl *control, size_t index);
    Returns JSON (free with mc_string_free), NULL for an unknown operation or unfitting arguments. */
 char *mc_mixer(const char *operation, const char *arguments);
 
+/* A fader drag: the mixes of the last "plan" with new levels, a flat list (per mix: volume dB,
+   mute, solo, pan, source count; per source: level dB, pan, mute, solo, strip level count and
+   levels, muted strip count and strips), their gains straight to the engine. False if the
+   levels don't fit those mixes (push them whole then). */
+bool mc_mixer_push_levels(McEngine *engine, const double *levels, size_t count);
+
 /* The same plugin in another format (Audio Unit <-> CLAP). Binary states cross as base64 text;
    the returned strings are freed with mc_string_free (NULL: none). */
 bool mc_plugin_is_same(const char *name, const char *vendor, const char *clap_name, const char *clap_vendor, const char *clap_id);

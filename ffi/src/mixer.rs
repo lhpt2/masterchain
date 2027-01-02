@@ -30,7 +30,11 @@ fn run(operation: &str, args: &Opaque) -> Option<String> {
         "followingLinkedGain" => facts(&mixer::following_linked_gain(&mixes, &field::<MixSource>(args, "changed")?, field(args, "mix")?)),
         "linkedGain" => to_json(&mixer::linked_gain(&mixes, &field::<String>(args, "key")?, field(args, "except")?)),
         "removingMix" => to_json(&mixer::removing_mix(&field::<Vec<u8>>(args, "routes")?, field(args, "index")?)),
-        "plan" => to_json(&mixer::engine_plan(&mixes, multichannel)),
+        "plan" => {
+            // Kept for the levels alone (`mc_mixer_push_levels`).
+            *PLANNED.lock().unwrap_or_else(|e| e.into_inner()) = Some((mixes.clone(), multichannel));
+            to_json(&mixer::engine_plan(&mixes, multichannel))
+        }
         "nestingOrder" => to_json(&mixer::nesting_order(&mixes)),
         "wouldNest" => to_json(&mixer::would_nest(&mixes, field(args, "mix")?, field(args, "target")?)),
         "facts" => to_json(&mixer::with_facts(&field::<InputMix>(args, "mix")?, multichannel)),
@@ -56,6 +60,37 @@ fn run(operation: &str, args: &Opaque) -> Option<String> {
         }
         _ => None,
     }
+}
+
+/// The mixes of the last plan (and whether multichannel): a fader drag changes only their levels.
+static PLANNED: std::sync::Mutex<Option<(Vec<InputMix>, bool)>> = std::sync::Mutex::new(None);
+
+/// A fader drag: the mixes of the last plan (`mc_mixer("plan", …)`) with new levels (a flat
+/// list, see `masterchain_core::mixer::take_levels`), their gains and balances straight to the
+/// engine – no JSON. False if the levels don't fit those mixes (then the app pushes them whole).
+///
+/// # Safety
+/// `engine` from `mc_engine_new` (or null); `levels` `count` numbers.
+#[no_mangle]
+pub unsafe extern "C" fn mc_mixer_push_levels(engine: *mut crate::engine::McEngine, levels: *const f64, count: usize) -> bool {
+    guarded(false, || {
+        if engine.is_null() || levels.is_null() {
+            return false;
+        }
+        let levels = std::slice::from_raw_parts(levels, count);
+        let mut planned = PLANNED.lock().unwrap_or_else(|e| e.into_inner());
+        let Some((mixes, multichannel)) = planned.as_mut() else { return false };
+        if mixer::take_levels(mixes, levels).is_none() {
+            return false;
+        }
+        for mix in mixer::engine_plan(mixes, *multichannel).mixes {
+            let entries: Vec<crate::engine::McMixSource> =
+                mix.sources.iter().map(|s| crate::engine::McMixSource { source: s.source as u32, gain_left: s.left, gain_right: s.right }).collect();
+            crate::engine::mc_engine_set_balance(engine, mix.index, mix.balance[0], mix.balance[1]);
+            crate::engine::mc_engine_set_mix(engine, mix.index, true, mix.gain, entries.as_ptr(), entries.len());
+        }
+        true
+    })
 }
 
 /// An operation on mixes (see `masterchain_core::mixer`): `"sources"`, `"captures"`,
@@ -115,6 +150,13 @@ mod tests {
         let source = call("editSource", r#"{"source":{"kind":{"input":{"channel":0}}},"op":"setStripGainDB","args":{"strip":1,"db":-6}}"#).unwrap();
         assert!(source.contains(r#""stripGains":[0,-6]"#), "{source}");
         assert!(call("edit", &format!(r#"{{"mix":{wide},"op":"nope","args":{{}}}}"#)).is_none());
+        let engine = unsafe { crate::engine::mc_engine_new(4, None, std::ptr::null_mut()) };
+        assert!(!engine.is_null());
+        call("plan", &format!(r#"{{"mixes":[{wide}],"multichannel":true}}"#)).unwrap();
+        let fits = [-6.0, 0.0, 0.0, 0.0, 1.0, -3.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+        assert!(unsafe { mc_mixer_push_levels(engine, fits.as_ptr(), fits.len()) });
+        assert!(!unsafe { mc_mixer_push_levels(engine, fits.as_ptr(), 4) });
+        unsafe { crate::engine::mc_engine_free(engine) };
         let tables = call("tables", "{}").unwrap();
         assert!(tables.contains(r#"["L","R","C","LFE","Ls","Rs","7""#));
     }

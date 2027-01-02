@@ -157,9 +157,8 @@ struct MultichannelSourceStrip: View {
             }
             // Its head clicked: all its columns marked.
             .onTapGesture { model.clickStrips((0 ..< source.strips).map { .source(mix: mix.id, source: source.id, strip: $0) }) }
-            // Where a stereo strip has its input gain: as high, so the fader height bar is at the
-            // same height in all strips.
-            Color.clear.frame(height: 22)
+            // Its input gain (and polarity), as on a stereo strip: for all its channels.
+            SourceInputGain(chainKey: source.chainKey)
             HStack(alignment: .top, spacing: 2) {
                 ForEach(0 ..< source.strips, id: \.self) { strip in
                     // Equal shares of the strip's width; each column draws inside its own.

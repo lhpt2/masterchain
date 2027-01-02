@@ -58,6 +58,9 @@ pub enum Command {
     MuteGroup { group: u32, on: Option<bool> },
     /// Send all feedback again (a controller that just started and knows nothing yet).
     Refresh,
+    /// Show a fader's volume overlay without moving it (a controller chose it): the fader as its
+    /// volume address names it.
+    Overlay { target: Target },
 }
 
 fn value(message: &Message) -> Option<f64> {
@@ -151,6 +154,11 @@ pub fn command(config: &Config, message: &Message) -> Option<Command> {
         "MC_OUTPUT_CHAIN_BYPASS" => Command::ChainBypass { output: *t.first()?, on: switch(kind, message)? },
         "MC_OUTPUT_CHAIN" if kind == 's' => Command::LoadChain { output: *t.first()?, name: text()? },
         "MC_REFRESH" => Command::Refresh,
+        // The fader by its volume address ("/masterchain/output/3/volume", "/track/2/volume").
+        "MC_OVERLAY" if kind == 's' => match command(config, &Message::new(text()?, vec![Arg::Float(0.0)]))? {
+            Command::Volume { target, .. } => Command::Overlay { target },
+            _ => return None,
+        },
         "MC_SCENE" if kind == 's' => Command::Scene { name: text()? },
         "MC_SAFETY_MUTE" => Command::SafetyMute { on: switch(kind, message)? },
         "MC_MUTE_GROUP" => Command::MuteGroup { group: *t.first()?, on: switch(kind, message)? },
@@ -680,6 +688,11 @@ mod tests {
         let toggle = Message::new("/masterchain/group/2/mute/toggle", vec![]);
         assert_eq!(command(&config, &toggle), Some(Command::MuteGroup { group: 2, on: None }));
         assert_eq!(command(&config, &Message::new("/masterchain/refresh", vec![])), Some(Command::Refresh));
+        let overlay = |a: &str| command(&config, &Message::new("/masterchain/overlay", vec![Arg::Str(a.into())]));
+        assert_eq!(overlay("/masterchain/output/3/volume"), Some(Command::Overlay { target: Target::Output(3) }));
+        assert_eq!(overlay("/track/2/volume"), Some(Command::Overlay { target: Target::Track(2) }));
+        assert_eq!(overlay("/masterchain/volumekeys/volume"), Some(Command::Overlay { target: Target::VolumeKeys }));
+        assert_eq!(overlay("/masterchain/refresh"), None);
         // every track gets feedback unless a pattern file limits it
         let many = State { tracks: (0..20).map(|_| Strip { name: "x".into(), ..Default::default() }).collect(), ..Default::default() };
         assert!(feedback(&config, None, &many).iter().any(|m| m.address == "/track/20/name"));

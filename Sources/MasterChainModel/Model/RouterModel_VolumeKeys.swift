@@ -74,7 +74,7 @@ extension RouterModel {
     package func volumeKeysState() -> (level: Double, muted: Bool, label: String)? {
         let following = volumeKeyPairs()
         let mixes = inputMixes.filter { mixIDs(audioState.volumeKeyMixes).contains($0.id) }
-        let labels = following.indices.filter { following[$0].followsVolumeKeys }.map(pairLabel) + mixes.map { displayName(ofMix: $0.id) }
+        let labels = following.indices.filter { following[$0].followsVolumeKeys }.map(numberedPairLabel) + mixes.map { displayName(ofMix: $0.id) }
         guard !labels.isEmpty else { return nil }
         let summary = Volume.summary(following)
         let level = summary?.level ?? mixes.map { MixVolumeStep.level(ofDB: $0.volumeDB) }.max() ?? 0
@@ -139,7 +139,7 @@ extension RouterModel {
         })
         if let summary = Volume.summary(changed) {
             let pairs = changed.indices.filter { changed[$0].followsVolumeKeys }
-            hud.show(level: summary.level, muted: summary.muted, label: pairs.map(pairLabel).joined(separator: " · "),
+            hud.show(level: summary.level, muted: summary.muted, label: pairs.map(numberedPairLabel).joined(separator: " · "),
                      linked: linkedOverlayNames(of: pairs.map(Self.outputStripID) + keyMixes),
                      toggleMute: { [weak self] in self?.setVolumeKeysMuted(nil) })
         }

@@ -11,6 +11,7 @@ version uses too.
 
 ## Unreleased
 
+- Remote control: output pairs by their names in the feedback (`/masterchain/output/n/name`: "5/6 HDMI", was only "5/6") and in the volume overlay. `/masterchain/overlay` with a fader's volume address shows its volume overlay without moving it (the modue plugin does on a fader select).
 - Volume keys: louder or softer no longer unmutes muted outputs and mixes – they stay muted (their level still changes); the mute key unmutes them.
 - Volume overlay: a click on its speaker mutes or unmutes what it shows (the volume keys' outputs and mixes, or the fader a controller moved); it stays a moment longer.
 - Mixer: the volume keys' checkbox below the fader is on mix strips too (not only outputs), and narrow – a speaker instead of the words, the name in its tooltip – so it fits any strip.

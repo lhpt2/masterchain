@@ -417,6 +417,7 @@ MC_OUTPUT_CHAIN_BYPASS b/masterchain/output/@/bypass t/masterchain/output/@/bypa
 MC_OUTPUT_CHAIN s/masterchain/output/@/chain
 MC_SCENE s/masterchain/scene
 MC_REFRESH t/masterchain/refresh
+MC_OVERLAY s/masterchain/overlay
 MC_VOLUME_KEYS_VOLUME n/masterchain/volumekeys/volume
 MC_VOLUME_KEYS_MUTE b/masterchain/volumekeys/mute t/masterchain/volumekeys/mute/toggle
 MC_VOLUME_KEYS_NAME s/masterchain/volumekeys/name

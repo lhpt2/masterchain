@@ -261,6 +261,7 @@ package final class RemoteControl {
                 model.setVolumeKeysLevel(position)
             case "mute":
                 model.setVolumeKeysMuted(command.on)
+            case "overlay": break
             default: return
             }
             if let keys = model.volumeKeysState() {
@@ -271,13 +272,16 @@ package final class RemoteControl {
         }
         let target = command.target.flatMap(strip)
         switch command.command {
-        case "volume":
+        // "overlay": the same overlay, the fader not moved (a controller chose it).
+        case "volume", "overlay":
             guard let target else { return }
             switch target {
             case let .mix(id):
                 let db = command.db ?? command.position.map { FaderCurve.decibels(at: $0, range: InputMix.volumeRange) }
                 if let db {
                     model.updateMix(id) { $0.volumeDB = min(max(db, InputMix.volumeRange.lowerBound), InputMix.volumeRange.upperBound) }
+                }
+                do {
                     if let mix = model.inputMixes.first(where: { $0.id == id }) {
                         showOverlay(level: MixVolumeStep.level(ofDB: mix.volumeDB), muted: mix.muted, label: model.displayName(ofMix: id), strip: id,
                                     toggleMute: { [weak model] in model?.updateMix(id) { $0.muted.toggle() } })
@@ -287,6 +291,8 @@ package final class RemoteControl {
                 let db = command.db ?? command.position.map { FaderCurve.decibels(at: $0, range: MixSource.gainRange) }
                 if let db {
                     model.updateSource(id, in: mix) { $0.gainDB = min(max(db, MixSource.gainRange.lowerBound), MixSource.gainRange.upperBound) }
+                }
+                do {
                     if let source = model.inputMixes.first(where: { $0.id == mix })?.sources.first(where: { $0.id == id }) {
                         showOverlay(level: FaderCurve.position(source.gainDB, range: MixSource.gainRange), muted: source.muted,
                                     label: model.sourceName(source.kind), strip: id,
@@ -298,9 +304,11 @@ package final class RemoteControl {
                 let level = command.position ?? command.db.map { sqrt(Decibels.gain($0)) }
                 if let level {
                     model.updateVolume(for: pair) { $0.level = min(max(level, 0), 1) }
+                }
+                do {
                     if model.pairVolumes.indices.contains(pair) {
                         let volume = model.pairVolumes[pair]
-                        showOverlay(level: volume.level, muted: volume.muted, label: model.pairLabel(pair),
+                        showOverlay(level: volume.level, muted: volume.muted, label: model.numberedPairLabel(pair),
                                     strip: RouterModel.outputStripID(pair),
                                     toggleMute: { [weak model] in model?.updateVolume(for: pair) { $0.muted.toggle() } })
                     }
@@ -565,7 +573,8 @@ package final class RemoteControl {
         let outputs: [State.Strip] = (0 ..< model.pairCount).map { pair in
             let volume = pair < volumes.count ? volumes[pair] : PairVolume()
             let gain = volume.level * volume.level
-            var strip = State.Strip(name: model.pairLabel(pair), position: volume.level,
+            // Its numbers and name ("5/6 HDMI"), as the mixer shows it.
+            var strip = State.Strip(name: model.numberedPairLabel(pair), position: volume.level,
                                     db: Decibels.of(gain, floor: -150), muted: volume.muted, fx: effects(pair))
             strip.color = PairColor.hex(NSColor(model.pairColorValue(pair)))
             let left = 2 * pair < channels.count ? channels[2 * pair] : 0

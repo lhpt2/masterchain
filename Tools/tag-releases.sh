@@ -94,6 +94,7 @@ tags=(
   "v9.2 ca574ef MasterChain 9.2: OSC for mixes and sources by number and name; fader links as VCA or mimic; output strips in any order; mono outputs play L; strips as many as channels play"
   "v9.3 28e32e7 MasterChain 9.3: mixer logic in Rust; smooth mix and source faders (dragged live, main thread freed); REAPER mixer export/import removed"
   "v9.4 6f24179 MasterChain 9.4: upmix of stereo to L/R/C/LFE (multiband center, crossover); mix down to stereo; captures follow their device and width; input gain on all channels; channel names in the matrix"
+  "v9.4.1 13af15b MasterChain 9.4.1: output meters after the limiter, clip lamp only above 0 dBFS; link groups join as VCA; menu bar clip buttons readable; build for this Mac only fixed"
 )
 
 names=()

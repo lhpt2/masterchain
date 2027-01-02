@@ -419,6 +419,8 @@ package final class RouterModel {
     package var linksSuspended: Set<UUID> = []
     /// A fader is being dragged now (a movement ends with the drag).
     @ObservationIgnored package var faderDragging = false
+    /// Which suspension is the latest per strip (an older one's timeout leaves it alone).
+    @ObservationIgnored package var linkSuspensionStamps: [UUID: UUID] = [:]
 
     /// The processes that play, read at most once a second (for all strips together), in the
     /// background (Core Audio can take long to answer, with Bluetooth devices especially).
